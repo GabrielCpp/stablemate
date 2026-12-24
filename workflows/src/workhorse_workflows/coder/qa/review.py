@@ -122,6 +122,17 @@ def flag_findings(verdicts: list[FlagVerdict], differences: list[FlagDifference]
     ]
 
 
+def judged_findings(
+    result: QaReviewResult, criteria: list[str], reds: list[BaseRed], flags: list[FlagDifference], story_path: str
+) -> list[QaFinding]:
+    """Every finding the end review's verdicts hold for the developer."""
+    return [
+        *unmet_findings(result.verdicts, criteria, story_path),
+        *regression_findings(result.base_verdicts, reds),
+        *flag_findings(result.flag_verdicts, flags),
+    ]
+
+
 def red_label(red: BaseRed) -> str:
     """The red play as a reader names it: the service, and the journey when there is one."""
     return f"`{red.service}` journey `{red.journey}`" if red.journey else f"`{red.service}` calls"

@@ -835,7 +835,7 @@ def test_a_product_edit_outside_the_book_is_refused_and_sent_back_unlanded(
     resolve: _Resolve,
 ) -> None:
     """The seat edits the book only, so a changed product path must not ride into the story's commit."""
-    book()
+    scripted = book()
     agent = _Agent(lane, stray="README.md")
     resolve.park = True
 
@@ -843,6 +843,7 @@ def test_a_product_edit_outside_the_book_is_refused_and_sent_back_unlanded(
         drive_flow(_flow(), env(), agent)
 
     assert "`README.md`" in agent.args[1]["report"], agent.args[1]["report"]
+    assert not scripted.argv["run"], scripted.argv["run"]
     assert not any("play " in c for c in _commits(lane, git)), _commits(lane, git)
 
 
@@ -1079,7 +1080,7 @@ def test_a_refused_book_commit_is_logged_with_each_path_and_sent_to_the_seat(
     with caplog.at_level(logging.WARNING), pytest.raises(_Parked):
         drive_flow(_flow(), env(), agent)
 
-    logged = [record.getMessage() for record in caplog.records if "the book commit was refused" in record.getMessage()]
+    logged = [record.getMessage() for record in caplog.records if "the book commit would refuse" in record.getMessage()]
     assert logged and all("`README.md`" in line for line in logged), caplog.text
     assert "`README.md`" in agent.args[1]["report"], agent.args[1]["report"]
 

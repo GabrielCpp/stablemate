@@ -30,7 +30,8 @@ from workhorse_workflows.coder.qa.nodes import (
     write_qa_plan,
 )
 from workhorse_workflows.coder.qa.reports import gate, overran_again_text, overran_text, reopened_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
-from workhorse_workflows.coder.qa.review import flag_findings, regression_findings, review_gaps, unmet_findings
+from workhorse_workflows.coder.qa.review import judged_findings, review_gaps
+from workhorse_workflows.coder.qa.strays import stray_edits
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.resolve.resolve import Resolve
@@ -205,6 +206,8 @@ class Qa(Workflow):
         if not (Path(self.ctx.spec_dir) / COVERAGE_FILE).is_file():
             text = gate("the coverage plan", f"`{COVERAGE_FILE}` is missing from the spec dir. Walk the behaviour model and write it.")
             return Continue(result, self.write, work=work.facing([text]), overran=overran)
+        if strays := self._strays():
+            return Continue(result, self.write, work=work.facing([gate("the files the turn left", strays)]), overran=overran)
         return Continue(
             result,
             self.play,
@@ -313,9 +316,10 @@ class Qa(Workflow):
         flags = self.call(read_flag_differences, self.ctx.spec_dir).differences
         seat = [QaFinding.model_validate(f) for f in findings]
         unmet: list[QaFinding] = []
+        carry = {"findings": findings, "unreached": unreached, "change_read": change_read}
         if criteria or reds or flags:
             target = self.output(stack_target)
-            if parked := self._hold_or_ensure(work, "judge", {"findings": findings, "unreached": unreached, "change_read": change_read}):
+            if parked := self._hold_or_ensure(work, "judge", carry):
                 return parked
             review = f"qa-review:{self.ctx.story_slug}"
             if not work.problems:
@@ -335,25 +339,13 @@ class Qa(Workflow):
                         },
                     )
             except AgentTimeout as exc:
-                carry = {"findings": findings, "unreached": unreached, "change_read": change_read}
                 return Continue(
                     None, self.operator, question=cut_notes("The end review", exc), state="judge", value=work, carry=carry
                 )
-            gaps = review_gaps(result, len(criteria), len(reds), len(flags))
+            gaps = review_gaps(result, len(criteria), len(reds), len(flags)) or self._strays()
             if gaps:
-                return Continue(
-                    result,
-                    self.judge,
-                    work=work.facing([gate("the end review", gaps)]),
-                    findings=findings,
-                    unreached=unreached,
-                    change_read=change_read,
-                )
-            unmet = [
-                *unmet_findings(result.verdicts, criteria, self.ctx.story_path),
-                *regression_findings(result.base_verdicts, reds),
-                *flag_findings(result.flag_verdicts, flags),
-            ]
+                return Continue(result, self.judge, work=work.facing([gate("the end review", gaps)]), **carry)
+            unmet = judged_findings(result, criteria, reds, flags, self.ctx.story_path)
             self.call(
                 write_qa_review, self.ctx.spec_dir, criteria, result.verdicts, reds, result.base_verdicts, flags, result.flag_verdicts
             )
@@ -378,6 +370,10 @@ class Qa(Workflow):
             return Continue(None, self.write, work=work.facing([gate("the book commit", refused)]))
         self._retire("passed")
         return Done(Outcome(status="passed"))
+
+    def _strays(self) -> str:
+        """The refusal the book commit would give for the paths the last turn left, or empty."""
+        return self.call(stray_edits, self.output(covered_services).services, self._preexisting()).refused
 
     def _commit(self) -> str:
         """Commit what the seat wrote to the books, and return the refusal, if any."""

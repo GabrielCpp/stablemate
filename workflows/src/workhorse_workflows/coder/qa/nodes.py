@@ -17,8 +17,8 @@ from ostler.book.sources import story_commits
 from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.coder.qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
 from workhorse_workflows.coder.qa.edited_journeys import edited_journeys
+from workhorse_workflows.coder.qa.strays import qa_changes
 from workhorse_workflows.coder.run_branch import commit as commits
-from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import committed_files, story_base
 from workhorse_workflows.coder.qa.value import (
@@ -34,17 +34,14 @@ from workhorse_workflows.coder.qa.value import (
 from workhorse_workflows.coder.qa.value import DocumentationGate
 from workhorse_workflows.coder.run_branch.value import StoryCommitted
 from workhorse_workflows.coder.run_branch.story_commit import uncommitted_paths
-from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
+from workhorse_workflows.coder.run_branch.leftover import untouched_since
 from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
     book_command,
     indexed_plan,
-    is_compiled,
     keeps_stamps,
     left_behind,
     left_behind_refusal,
-    outside_paths,
-    uncommitted_book_files,
 )
 from workhorse_workflows.kit import (
     GitError,
@@ -815,34 +812,10 @@ def commit_service_book(
 ) -> StoryCommitted:
     """Commit the changed paths under each covered service's book. A product path the seat changed outside those folders is returned in `refused`, and nothing is committed."""
     slug = story_slug or "story"
-    book = find_book_root(repo_dir)
-    held = {name: service_app(repo_dir, workspace, name) for name in services}
-    packages = {name: sa.package if sa is not None else find_book_package(repo_dir) for name, sa in held.items()}
-    code = [sa.app for sa in held.values() if sa is not None] or [find_repo_root(repo_dir)]
-    modules = [module_name(packages[name], name) for name in services]
-    imported = {path for module in modules for path in outside_paths(book, module)}
-    taken = set(uncommitted_book_files(book, modules))
-    excluded = not_product_roots(repo_dir)
-    inside: list[str] = []
-    stray: list[str] = []
-    for root in dict.fromkeys((book, *code)):
-        excused = untouched_since(root, tuple(preexisting or ()))
-        for rel in uncommitted_paths(root):
-            if rel in excused or story_folder.is_gate_context(rel) or is_compiled(rel):
-                continue
-            if root == book and rel in taken:
-                inside.append(rel)
-            elif is_product(root, rel, excluded):
-                stray.append(rel)
-    if stray:
-        listing = "\n".join(f"- `{rel}`" for rel in stray)
-        return StoryCommitted(
-            refused=(
-                "These paths changed outside the covered services' books, and the book pass may "
-                f"edit only under {', '.join(book_dir(packages[n], n) + '/' for n in services)}:\n\n{listing}\n\n"
-                "Restore each one."
-            )
-        )
+    changes = qa_changes(services, preexisting, repo_dir, workspace)
+    book, inside = changes.book, changes.inside
+    if changes.refused:
+        return StoryCommitted(refused=changes.refused)
     if not inside:
         logger.info("the book pass left no uncommitted book path for %s", slug)
         return StoryCommitted()
@@ -857,7 +830,7 @@ def commit_service_book(
     except GitError as exc:
         listing = ", ".join(f"`{rel}`" for rel in inside)
         return StoryCommitted(refused=f"git refused the commit for {slug} in {book} of {listing}: {exc}")
-    left = left_behind_refusal(left_behind(book, sorted(imported)))
+    left = left_behind_refusal(left_behind(book, sorted(changes.imported)))
     if left:
         return StoryCommitted(committed=landed, refused=left)
     logger.info("committed %d service book path(s) for %s", len(inside), slug)
