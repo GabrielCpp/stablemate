@@ -21,7 +21,6 @@ from workhorse_workflows.coder.qa.nodes import (
     PLAN_FILE,
     book_check,
     book_plan,
-    book_run,
     book_scope,
     commit_service_book,
     covered_services,
@@ -30,6 +29,7 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
+from workhorse_workflows.coder.qa.replay import replay
 from workhorse_workflows.coder.qa.reports import gate, left_red_text, overran_again_text, overran_text, reopened_text, reported_red, uncovered_text, unnarrowed_text, unproven_text, unselected_text
 from workhorse_workflows.coder.qa.review import judged_findings, review_gaps
 from workhorse_workflows.coder.qa.strays import stray_edits
@@ -272,7 +272,7 @@ class Qa(Workflow):
                 "playing %d call(s) and %d journey(s) of %s", len(direct_calls), len(direct_titles), name, extra={"activity": True}
             )
             play = self.call(
-                book_run, name, direct_calls, target.lease, out_dir, direct_titles, True, direct=plan.direct, cells=held.cells
+                replay, name, direct_calls, target.lease, out_dir, direct_titles, self.ctx.spec_dir, direct=plan.direct, cells=held.cells
             )
             played = True
             exits[name] = play.exit_code

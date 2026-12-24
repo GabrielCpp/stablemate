@@ -701,8 +701,9 @@ def book_run(
     workspace: str = "",
     module: str = "",
     cells: dict[str, str] | None = None,
+    kept: list[str] | None = None,
 ) -> BookPlay:
-    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed. The first play of the service reloads the data when `fresh`, and so does each play over cells, because it replays journeys that already left their data behind. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
+    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed, and the `kept` ones an earlier pass proved. The first play of the service reloads the data when `fresh`, and so does each play over cells, because it replays journeys that already left their data behind. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
@@ -715,11 +716,10 @@ def book_run(
         return BookPlay(exit_code=0, output="nothing selected to play")
     laps = [([], wanted), (only, [])] if direct else [(only, []), ([], wanted)]
     laps = [(calls, titles) for calls, titles in laps if calls or titles]
-    journeys_green = False
-    reload = fresh
+    journeys_green, reload = not wanted, fresh
     outputs: list[str] = []
     for named_calls, titles in laps:
-        skip = wanted if direct and named_calls and journeys_green else []
+        skip = [*(kept or []), *wanted] if direct and named_calls and journeys_green else []
         for module in modules:
             if len(modules) == 1:
                 named, target = named_calls, out_dir
