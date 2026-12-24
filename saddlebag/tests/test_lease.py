@@ -70,6 +70,12 @@ def test_a_periodic_token_is_renewed_until_the_block_ends(failures: int) -> None
     assert set(token.asked) == {None}
 
 
+def test_a_periodic_token_is_renewed_before_what_is_left_of_it_ends() -> None:
+    token = FakeToken({"ttl": 2, "renewable": True, "period": 86400}, grants=86400)
+    with lease.held(token):
+        assert token.renewed.wait(DEADLINE)
+
+
 def test_a_periodic_token_with_a_limit_says_the_limit() -> None:
     made = datetime.now(UTC) - timedelta(days=1)
     token = FakeToken({"ttl": 3600, "renewable": True, "period": 3600, "creation_time": int(made.timestamp()), "explicit_max_ttl": 86400 * 10})
