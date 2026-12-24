@@ -161,6 +161,7 @@ class CodeReach:
         self.used: dict[int, Named] = {}
         self.whole_files: dict[str, str] = {}
         self.answers: dict[int, list[Symbol]] = {}
+        self.hashes: dict[int, str] = {}
 
     def source(self, path: str) -> str:
         return blobs(self.root, self.rev, [path])[path].decode("utf-8", "replace")
@@ -294,8 +295,8 @@ class CodeReach:
 
     def answering(self, kind: Symbol) -> list[Symbol]:
         """The members a call on a value of this type can run: its own, and those of every type that stands in for it."""
-        scope = self.scope_of(kind.path)
         if id(kind) not in self.answers:
+            scope = self.scope_of(kind.path)
             found = [*self.members_of(kind.name, scope)]
             if kind.abstract and kind.declared:
                 language = self.units[kind.path].language
@@ -306,6 +307,11 @@ class CodeReach:
                         found += held
             self.answers[id(kind)] = found
         return self.answers[id(kind)]
+
+    def hash_of(self, symbol: Symbol) -> str:
+        if id(symbol) not in self.hashes:
+            self.hashes[id(symbol)] = short_hash(meaning(self.units[symbol.path], symbol))
+        return self.hashes[id(symbol)]
 
     def starts(self, path: str, name: str | None) -> list[Symbol]:
         symbols = self.units[path].symbols
@@ -344,7 +350,7 @@ class CodeReach:
                     waiting.append(used)
         texts: dict[str, list[str]] = defaultdict(list)
         for symbol in done.values():
-            texts[f"{symbol.path}::{symbol.name}"].append(short_hash(meaning(self.units[symbol.path], symbol)))
+            texts[f"{symbol.path}::{symbol.name}"].append(self.hash_of(symbol))
             if self.units[symbol.path].whole:
                 out.whole.add(symbol.path)
         out.symbols = {key: "".join(sorted(found)) for key, found in texts.items()}
