@@ -126,6 +126,7 @@ def test_searches_answer_at_once_while_the_pages_change(shop: Path) -> None:
     def search(at: int) -> tuple[int, str, str]:
         write(notes(shop) / f"note-{at}.md", f"# Note {at}\n\nThe shelf number {at} holds a lamp.\n")
         done = ostler_process(shop, "search", "parcel thirty days", "--json")
+        assert done.returncode == 0, f"exit {done.returncode}: {done.stderr or done.stdout}"
         return done.returncode, json.loads(done.stdout)[0]["node"], done.stderr
 
     with ThreadPoolExecutor(8) as pool:
