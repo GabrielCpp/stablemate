@@ -10,15 +10,25 @@ from ostler.servicebook.cases import Key
 from ostler.servicebook.conditions import CaseTarget
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.outcomes import Outcomes
+from ostler.servicebook.states import From, declared
 
 
 @contextmanager
-def arranging(outcomes: Outcomes, values: Mapping[Key, str]) -> Iterator[None]:
-    before, outcomes.arranged = outcomes.arranged, dict(values)
+def arranging(outcomes: Outcomes, values: Mapping[Key, str], of: Any = None) -> Iterator[None]:
+    before = outcomes.arranged, outcomes.foretold
+    outcomes.arranged, outcomes.foretold = dict(values), {} if of is None else foretold(outcomes, of, values)
     try:
         yield
     finally:
-        outcomes.arranged = before
+        outcomes.arranged, outcomes.foretold = before
+
+
+def foretold(outcomes: Outcomes, of: Any, values: Mapping[Key, str]) -> dict[int, frozenset[str]]:
+    """The replies of each call below an element that the named case folds, by the call."""
+    return {
+        id(outcomes.library.find(each.element)): frozenset(map(str, each.collapse[values[below.__name__, name]]))
+        for below in outcomes.reader.chain(of) for name, each in declared(below).items()
+        if isinstance(each, From) and each.collapse and (below.__name__, name) in values}
 
 
 def named(outcomes: Outcomes, of: Any, expect: Any) -> dict[Key, str]:

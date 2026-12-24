@@ -130,7 +130,7 @@ class Player:
             return self.turn(step.flag, account, on=step.on)
         if isinstance(step, proving.Until):
             of = self.library.find(step.request.of)
-            with expecting.arranging(self.judge.outcomes, expecting.named(self.judge.outcomes, of, step.request.expect)):
+            with expecting.arranging(self.judge.outcomes, expecting.named(self.judge.outcomes, of, step.request.expect), of):
                 return self._until(step, of)
         if isinstance(step, proving.Counted):
             return self.entries.counting.count(step)
@@ -141,7 +141,7 @@ class Player:
         of = self.library.yielded(step)
         expect = getattr(step, "expect", None)
         case = expecting.named(self.judge.outcomes, of, expect)
-        with expecting.arranging(self.judge.outcomes, case):
+        with expecting.arranging(self.judge.outcomes, case, of):
             if issubclass(of, (words.Screen, words.Interaction)):
                 return self.pages.perform(of, step.actor, step.sends)
             strict = self.library.home(of).service.format >= 1

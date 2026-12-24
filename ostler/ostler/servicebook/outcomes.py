@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ostler.servicebook import asking, words
-from ostler.servicebook.case_parts import about_what_is_kept, kept, unsent
+from ostler.servicebook.case_parts import about_what_is_kept, kept, replies, unsent
 from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
 from ostler.servicebook.lists import ANYTHING, counted, listed
 from ostler.servicebook.loading import BookError, Library
@@ -54,14 +54,17 @@ class Outcomes:
         self.seen_rows: dict[int, set[tuple[tuple[frozenset[str], ...], str]]] = {}
         self.state_values: dict[int, str] = {}
         self.arranged: dict[Key, str] = {}
+        self.foretold: dict[int, frozenset[str]] = {}
 
     def meant(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None = None, *,
               overheard: bool = False, unsettled: bool = False) -> list[Row]:
-        """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost.
+        """The cases a request may be: what it sends is known, a state may be any of its values, and nothing is lost unless a named case folds it.
         What the play arranged and an earlier answer settled stands, and a call a page made itself may meet any value of a condition.
         An unsettled request may be about any record, so what the last write left says nothing of the one it meets."""
-        allowed = self.allowed(of, asked, met, overheard=overheard, unsettled=unsettled)
-        return [row for row in self.rows(of) if all(values & each for each, values in zip(allowed.values(), row.values, strict=True))]
+        allowed, due = self.allowed(of, asked, met, overheard=overheard, unsettled=unsettled), self.foretold.get(id(of), set()) if overheard else set()
+        spread = [(each, each | {*group.failures}) for each, group in zip(allowed.values(), self.reader.groups(of).values(), strict=True)]
+        return [row for row in self.rows(of) if all(
+            values & each[bool(due & replies(row.out[0]))] for each, values in zip(spread, row.values, strict=True))]
 
     def rows(self, of: Any) -> list[Row]:
         """Every case of an element, told apart by all its values."""
@@ -70,7 +73,7 @@ class Outcomes:
     def allowed(self, of: Any, asked: Asked, met: Mapping[Key, frozenset[str]] | None, *,
                  overheard: bool = False, unsettled: bool = False, chosen: bool = False) -> dict[Key, set[str]]:
         """The values each thing may have for this request. A choice the code makes for itself is the normal one unless `chosen`."""
-        groups, fixed, known = self.reader.groups(of), self._sent(of, asked), {**(met or {}), **self._collapsed(of, asked, met)}
+        groups, fixed, known = self.reader.groups(of), self._sent(of, asked, overheard=overheard), {**(met or {}), **self._collapsed(of, asked, met)}
         return {
             key: {self.arranged[key]} if key in self.arranged
             else {*known[key]} if key in known and unsent(group, fixed)
@@ -115,7 +118,7 @@ class Outcomes:
                     self.state_values[id(self.library.find(effect.state))] = effect.now
             same = [each.values for each, other in rows if str(other) == str(answer)]
             view.met = {key: frozenset().union(*(values[at] for values in same)) for at, key in enumerate(self.reader.groups(of))}
-            view.met = {**view.met, (of.__name__, REPLY): frozenset({str(answer.case_name), str(answer.code)})}
+            view.met = {**view.met, (of.__name__, REPLY): replies(answer)}
             view.cells = dict(answer.fields)
             return Met(view, self._whole_lists(of, asked, answer), list(self._made(of, row, answer, asked, view)))
         if not missed:
@@ -206,8 +209,8 @@ class Outcomes:
             self._may_be(of, group, None, asked) if kept(group) or isinstance(group, Condition) else {*group.names} - {*group.failures})
                    for key, group in groups.items()}
         rows, _ = self.reader.rows(of, frozenset(groups))
-        met = [row.out[0] for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))]
-        return frozenset(name for each in met if isinstance(each, Answer) for name in (str(each.case_name), str(each.code)))
+        return frozenset().union(*(
+            replies(row.out[0]) for row in rows if all(values & allowed[key] for key, values in zip(groups, row.values, strict=True))))
 
     def proofs(self, of: Any) -> list[Group]:
         """What an element and the layers below it tell apart in the proof of who is asking."""
@@ -226,15 +229,15 @@ class Outcomes:
             return {self.state_values[id(state)]}
         return {*group.names} - {*group.failures}
 
-    def _sent(self, of: Any, asked: Asked) -> dict[int, set[str]]:
-        """The value of each thing the caller gives, by its group."""
-        found = {id(each): each.meets(asked.__dict__.get(name)) for name, each in asking.given(of).items()
-                 if isinstance(each, Group) and not asking.carries(each)}
+    def _sent(self, of: Any, asked: Asked, *, overheard: bool = False) -> dict[int, set[str]]:
+        """The value of each thing the caller gives, by its group. What a page sent that no example spells stays open."""
+        sent = asked.__dict__
+        found = {id(each): each.meets(sent.get(name)) for name, each in asking.given(of).items() if isinstance(each, Group)
+                 and not asking.carries(each) and not (overheard and isinstance(each, Condition) and sent.get(name, MISSING) not in each.names)}
         for group in self.reader.groups(of).values():
-            if isinstance(group, Condition) and (made := group.carried(asked.__dict__)):
+            if isinstance(group, Condition) and (made := group.carried(sent)):
                 found[id(group)] = {made}
-        signed = getattr(asked.actor, "proof", None)
-        return found | {id(each): {each.names[0]} if signed else {MISSING} & {*each.names} for each in self.proofs(of)}
+        return found | {id(each): {each.names[0]} if getattr(asked.actor, "proof", None) else {MISSING} & {*each.names} for each in self.proofs(of)}
 
     def _fits(self, of: Any, answer: Answer, asked: Asked, said: Said) -> View:
         gave = "kept running" if said.open else f"answered {said.code} {short(said.text)}".rstrip()

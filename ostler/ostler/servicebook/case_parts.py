@@ -14,7 +14,7 @@ from typing import Any
 from ostler.servicebook import words
 from ostler.servicebook.conditions import States
 from ostler.servicebook.effects import UNREACHABLE, is_unreachable
-from ostler.servicebook.states import Condition, From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
+from ostler.servicebook.states import Answer, Condition, From, Gives, Group, Impossible, Outcome, Value, Writes, declared, said
 from ostler.servicebook.trust import Key
 
 
@@ -355,6 +355,11 @@ def merged(
                     folded[key] = (Row((*key[0], same_row.values[at] | row.values[at], *key[1]), same_row.out), outcome)
             items = list(folded.values())
     return [row for row, _ in items]
+
+
+def replies(answer: Any) -> frozenset[str]:
+    """The names an answer goes by where a caller folds the answers of a call."""
+    return frozenset({str(answer.case_name), str(answer.code)}) if isinstance(answer, Answer) else frozenset()
 
 
 def unsent(group: Group, fixed: Mapping[int, set[str]]) -> bool:
