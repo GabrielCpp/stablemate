@@ -14,7 +14,7 @@ from ostler.servicebook.commands import play_on
 from ostler.servicebook.invariants import secrets_and_journeys
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.report import Report
-from ostler.servicebook.scenarios import faults, read_manual, scenarios
+from ostler.servicebook.scenarios import faults, read_manual, scenarios, use_cases
 from ostler.servicebook.seen import Sight, read_snapshot
 
 MANUAL = """
@@ -112,6 +112,19 @@ def test_a_use_case_with_no_scenario_is_named_and_fails(root: Path, capsys: pyte
     assert scenarios(library, library.book(MODULE)) == 1
 
     assert "U1 has no scenario: A writer who forgets things wants a note kept." in capsys.readouterr().out
+
+
+def test_a_use_case_in_a_part_of_a_manual_needs_its_scenario(root: Path) -> None:
+    library = opened(root)
+    whole = root / "services" / "desk" / "systems" / "desk" / "manuals" / "notes.md"
+    part = whole.with_suffix("") / "writing.md"
+    part.parent.mkdir()
+    part.write_text(whole.read_text(encoding="utf-8"), encoding="utf-8")
+    whole.write_text("# Notes\n\n- [Writing](notes/writing.md)\n", encoding="utf-8")
+
+    found, refused = use_cases(library, "desk")
+
+    assert ([case.page for case in found], refused) == (["systems/desk/manuals/notes/writing.md"], [])
 
 
 def test_a_use_case_a_scenario_plays_is_covered(root: Path, capsys: pytest.CaptureFixture[str]) -> None:

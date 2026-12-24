@@ -110,7 +110,7 @@ def _take(now: _Open, line: str) -> None:
 
 def manuals(library: Library, repository: str) -> list[tuple[Path, str]]:
     folder = library.root / "services" / repository
-    return [(path, path.relative_to(folder).as_posix()) for path in sorted(folder.glob("systems/*/manuals/*.md")) if path.name != "index.md"]
+    return [(path, path.relative_to(folder).as_posix()) for path in sorted(folder.glob("systems/*/manuals/**/*.md")) if path.name != "index.md"]
 
 
 def use_cases(library: Library, repository: str) -> tuple[list[UseCase], list[str]]:

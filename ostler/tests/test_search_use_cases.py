@@ -41,6 +41,17 @@ def test_a_use_case_is_the_first_hit_of_its_own_words(desk: Path, capsys: pytest
     assert hit["path"] == "services/desk/systems/desk/manuals/notes.md"
 
 
+def test_a_use_case_in_a_part_of_a_manual_is_a_hit_too(desk: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    opened(desk)
+    whole = desk / "services" / "desk" / "systems" / "desk" / "manuals" / "notes.md"
+    whole.with_suffix("").mkdir()
+    whole.rename(whole.with_suffix("") / "writing.md")
+
+    hit = found(desk, capsys, "writer who forgets things")[0]
+
+    assert (hit["root"], hit["type"], hit["path"]) == ("manuals", "use-case", "services/desk/systems/desk/manuals/notes/writing.md")
+
+
 @pytest.mark.parametrize(("scenario", "status"), [
     ("", "status: no test plays this use case"),
     (SCENARIO, "status: a test plays every step ("),

@@ -116,11 +116,11 @@ def systems_folders(start: Path) -> list[Path]:
 
 
 def _designs(start: Path) -> Iterator[Document]:
-    """The system design pages and the manuals: a page in a `manuals` folder is a manual."""
+    """The system design pages and the manuals: a page under a `manuals` folder is a manual."""
     home = books.book_home(start)
     for folder in systems_folders(start):
         for path in markdown_under(folder):
-            manual = path.parent.name == MANUALS and path.name != "index.md"
+            manual = MANUALS in path.relative_to(folder).parts[:-1] and path.name != "index.md"
             yield Document(MANUALS if manual else SYSTEMS, path, "manual" if manual else "design", name=path.relative_to(home).as_posix())
     kept = books.manuals_home(start)
     if kept is not None:
