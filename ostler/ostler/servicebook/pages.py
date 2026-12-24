@@ -22,7 +22,7 @@ from ostler.servicebook.framing import elsewhere, framed, introduced, misfit
 from ostler.servicebook.layout import OnPage, laid_under
 from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
-from ostler.servicebook.nearest import Nearest
+from ostler.servicebook.nearest import Nearest, WaitedOut
 from ostler.servicebook.play import Player
 from ostler.servicebook.raising import Unheard
 from ostler.servicebook.seen import (
@@ -49,7 +49,7 @@ class Pages:
         self.uncompared: set[str] = set()
         self.shown: set[int] = set()
         self.glanced = View(None, "")
-        self.calls, self.around, self.again = Calls(player), self.surrounds(), Unheard()
+        self.calls, self.around, self.again, self.waited = Calls(player), self.surrounds(), Unheard(), WaitedOut(player)
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -116,10 +116,11 @@ class Pages:
                 if target is not of or not heard.may_move_on(rows, self.glance(window)):
                     return self._land(window, of, row, answer)
                 rested = row, answer
+            if len(rows) == 1 and self.waited.holds(nearest.failed):
+                break
         if rested is not None:
             return self._land(window, of, *rested)
-        nearest.failed.mismatch.service += window.lacks()
-        return self.player.past(nearest.failed)
+        return self.waited.past(nearest.failed, window.lacks())
 
     def _fits(self, window: Open, of: type[words.Interaction], row: Row, heard: Heard, account: Account, seen: list[Seen]) -> View:
         if (call := self.calls.unasked(of, row, heard)) is not None:
@@ -239,17 +240,17 @@ class Pages:
     def read(self, window: Open, of: type[words.Screen], actor: words.Actor) -> View:
         """Holds the open page against the book until the two agree or the time is up."""
         account = self.player.account(actor)
-        last: Mismatch | None = None
+        failed: Failed | None = None
         for _ in self.tries(window, SHOWS_SECONDS):
             try:
                 return self.judge(window, of, account)
             except Mismatch as mismatch:
-                last = mismatch
-        assert last is not None
-        last.service += window.lacks()
-        failed = Failed(of.__name__, f"as {actor.role}", last, str(of.source))
-        failed.view = self.glanced
-        return self.player.past(failed)
+                failed = Failed(of.__name__, f"as {actor.role}", mismatch, str(of.source))
+                failed.view = self.glanced
+            if self.waited.holds(failed):
+                break
+        assert failed is not None
+        return self.waited.past(failed, window.lacks())
 
     def _watched(
         self, window: Open, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str

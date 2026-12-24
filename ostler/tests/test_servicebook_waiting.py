@@ -54,7 +54,7 @@ def newspaper(shown: list[str], *, scenario: bool) -> tuple[Newspaper, list[Fail
         aside.append(error)
         return error.view
 
-    player = SimpleNamespace(account=lambda _: SimpleNamespace(known=dict), asked=lambda *_: None, past=past,
+    player = SimpleNamespace(account=lambda _: SimpleNamespace(known=dict), asked=lambda *_: None, past=past, aside=None,
                              judge=SimpleNamespace(outcomes=None), library=None, scenario=scenario, setting_up=nullcontext)
     return Newspaper(player, shown), aside
 

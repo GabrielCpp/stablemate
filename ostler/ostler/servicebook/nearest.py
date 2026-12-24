@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from ostler.servicebook import words
 from ostler.servicebook.judging import Failed
 from ostler.servicebook.seen import parts_of, placed
@@ -27,3 +29,21 @@ class Nearest:
         if self._near is None or near >= self._near:
             self.failed, self._near = failed, near
             failed.view = view
+
+
+class WaitedOut:
+    """The things no part names that a screen kept showing for a full wait. A play that goes on past them waits for them once."""
+
+    def __init__(self, player: Any) -> None:
+        self.player = player
+        self._told: set[tuple[str, str]] = set()
+
+    def holds(self, failed: Failed) -> bool:
+        """Whether the screen shows all the book asks, and beside it only what a full wait already told."""
+        return self.player.aside is not None and failed.mismatch.kind == "Missing" and (failed.element, failed.mismatch.book) in self._told
+
+    def past(self, failed: Failed, lacks: str) -> View:
+        """Tells what the wait came to, and goes on where the play does."""
+        self._told.add((failed.element, failed.mismatch.book))
+        failed.mismatch.service += lacks
+        return self.player.past(failed)

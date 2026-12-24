@@ -14,7 +14,7 @@ from ostler.servicebook.calls import Calls, Heard
 from ostler.servicebook.judging import Account, Failed
 from ostler.servicebook.pages import Pages
 from ostler.servicebook.seen import Seen, read_snapshot
-from ostler.servicebook.values import View
+from ostler.servicebook.values import Mismatch, View
 
 reader = Actor("reader")
 
@@ -109,7 +109,7 @@ class Browser(Pages):
         rows = [SimpleNamespace(out=(each,), values=()) for each in outs]
         outcomes = SimpleNamespace(reader=SimpleNamespace(groups=lambda _: {}), meant=lambda *_: rows, see=lambda _, row: self.met.append(row.out[0]))
         player: Any = SimpleNamespace(
-            account=lambda actor: SimpleNamespace(actor=actor), asked=lambda *_: None, past=self._past,
+            account=lambda actor: SimpleNamespace(actor=actor), asked=lambda *_: None, past=self._past, aside=None,
             judge=SimpleNamespace(outcomes=outcomes), library=SimpleNamespace(find=lambda of: of, home=lambda _: SimpleNamespace(of=lambda _: [Door, Hall, Attic])))
         super().__init__(player)
         self.page: Any = Open(None, Tab(looks), screen=Door)
@@ -300,3 +300,77 @@ def test_a_journey_reads_the_text_of_the_file_an_act_saved(tmp_path: Path) -> No
     browser.page.saved.append(SimpleNamespace(suggested_filename="visit.txt", path=lambda: kept))
 
     assert after(browser).seen.saved == ("Knocked twice",)
+
+
+class Porter(Browser):
+    """A browser whose player goes on past a finding, over screens that name no umbrella."""
+
+    def __init__(self, looks: list[tuple[str, str]], outs: list[Any], goes_on: bool = True) -> None:
+        super().__init__(looks, outs)
+        self.player.aside = self.told.append if goes_on else None
+
+    def _past(self, error: Failed) -> View:
+        self.told.append(error)
+        assert error.view is not None
+        return error.view
+
+    def judge(self, window: Any, of: Any, account: Any, seen: list[Seen] | None = None) -> View:
+        answer = super().judge(window, of, account, seen)
+        if any(each.name == "Umbrella" for each in self.glance(window, seen)):
+            raise Mismatch('names no button "Umbrella"', "showed it", kind="Missing")
+        return answer
+
+    def looked(self, step: Any) -> int:
+        """How many times the step let the page move on before it was told."""
+        count, tab = 0, self.page.page
+        real = tab.wait_for_timeout
+
+        def wait(seconds: float) -> None:
+            nonlocal count
+            count += 1
+            real(seconds)
+
+        tab.wait_for_timeout = wait
+        step(self)
+        tab.wait_for_timeout = real
+        return count
+
+
+CROWDED = ("/houses/7", '- heading "Lamp"\n- button "Umbrella"')
+
+
+def read_hall(browser: Browser) -> Any:
+    return browser.read(browser.page, Hall, reader)
+
+
+@pytest.mark.parametrize("step", [after, read_hall])
+def test_an_unnamed_control_that_was_waited_out_once_is_told_at_once_the_next_time(step: Any) -> None:
+    browser = Porter([CROWDED], [GoesTo(Hall)])
+
+    assert browser.looked(after) > 0
+    assert browser.looked(step) == 0
+    assert [each.mismatch.book for each in browser.told] == ['names no button "Umbrella"'] * 2
+
+
+def test_a_play_that_stops_at_a_finding_waits_in_full_each_time() -> None:
+    browser = Porter([CROWDED], [GoesTo(Hall)], goes_on=False)
+
+    assert browser.looked(after) > 0
+    assert browser.looked(after) > 0
+
+
+def test_a_part_that_is_late_is_waited_for_each_time() -> None:
+    browser = Porter([("/houses/7", '- heading "Dust"')], [GoesTo(Hall)])
+
+    assert browser.looked(after) > 0
+    assert browser.looked(after) > 0
+
+
+def test_a_waited_out_control_ends_no_wait_while_another_case_may_come() -> None:
+    browser = Porter([CROWDED], [GoesTo(Hall)])
+    after(browser)
+    browser.page.page.looks = [CROWDED, CROWDED, ("/houses/7/attic", '- heading "Beam"')]
+    cast(Any, browser.player).judge.outcomes.meant = lambda *_: [SimpleNamespace(out=(each,), values=()) for each in (GoesTo(Hall), GoesTo(Attic))]
+
+    assert after(browser).screen is Attic
+    assert len(browser.told) == 1
