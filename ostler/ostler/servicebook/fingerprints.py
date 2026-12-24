@@ -138,8 +138,10 @@ def _defined(files: dict[str, _File], home: str, name: str) -> Name | None:
         met.add((home, name))
         if name in files[home].defined:
             return home, name
-        home, passed = files[home].taken.get(name, ("", None))
-        name = passed or ""
+        onward = files[home].taken.get(name)
+        if onward is None:
+            return None
+        home, name = onward[0], onward[1] or ""
     return None
 
 
