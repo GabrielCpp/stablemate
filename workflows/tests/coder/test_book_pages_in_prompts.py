@@ -58,7 +58,8 @@ def test_a_judging_turn_states_the_order_of_authority(prompt: str) -> None:
 
 
 def test_the_review_reports_a_conflict_between_levels() -> None:
-    assert "report the conflict and settle neither side" in _render("qa/prompts/qa-review.md")
+    text = _flat("qa/prompts/qa-review.md")
+    assert "give the pair one entry in `conflicts`, settle neither side" in text
 
 
 def test_the_resolver_never_settles_a_conflict_between_levels() -> None:
