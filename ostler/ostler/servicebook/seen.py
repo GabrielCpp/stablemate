@@ -13,7 +13,7 @@ import yaml
 
 from ostler.servicebook import words
 from ostler.servicebook.gestures import Box as BrowserBox
-from ostler.servicebook.gestures import Back, Drag, Drop, Holding, Hover, Outside, Pull
+from ostler.servicebook.gestures import CONTROLS, Back, Drag, Drop, Holding, Hover, Outside, Pull
 from ostler.servicebook.keys import Paste, Press
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.naming import EMAIL, goes_by
@@ -89,11 +89,13 @@ class Sight:
 
     @property
     def shared_ids(self) -> list[str]:
-        """Each accessibility id that two or more controls of the window carry, which no program can tell them apart by."""
+        """Each accessibility id that two or more controls of the window carry, then each control that takes an act and
+        carries none. A program can tell none of them apart."""
         told = Counter(each.id for each in self.items if each.id)
         if not told:
             raise BookError("the page tells no accessibility id, so nothing says whether two controls share one")
-        return sorted(each for each, times in told.items() if times > 1)
+        without = {f'no id: {each.role} "{each.name}"' for each in self.items if each.role in CONTROLS | {"option"} and not each.id}
+        return [*sorted(each for each, times in told.items() if times > 1), *sorted(without)]
 
     @property
     def text(self) -> str:
