@@ -94,10 +94,10 @@ states, the earlier pass did that. Name any other case you notice under the unre
    so the run plays all of it once after this turn and sends every red step back to you together.
    A call is an endpoint class of the book, or an interaction class in a screen book. A journey is
    not a call. `ostler book search <term> --kind endpoint` or `--kind interaction` lists them.
-   `ostler book affected <module> --app <app> --since <base> --story <id>` prints what the workflow will play for the
+   `ostler book affected <module> --app <app> --since <base> --story <id> --out "$(mktemp -d)"` prints what the workflow will play for the
    story's diff, with the story id above as `<id>`. Run it once for each service, with the module, code checkout
    and story base of that service:
-{% for s in service_apps %}   - `ostler book affected {{ s.module }} --app {{ s.app }} --since {{ s.base }} --story <id>`
+{% for s in service_apps %}   - `ostler book affected {{ s.module }} --app {{ s.app }} --since {{ s.base }} --story <id> --out "$(mktemp -d)"`
 {% endfor %}   Run every
    `ostler book` and `ostler env` command from the service's code checkout listed above (or from `{{ workhorse_var('book_root') }}` when no code checkout applies), keeping the leased stack environment variables intact.
 4. **List the claims.** First run `ostler book search <word> --kind company`, `ostler book search <word> --kind team`, `ostler book search <word> --kind product` and `ostler book search <word> --kind decision` once for each main noun of the story, and read what each finds. Run `ostler search <word> --root epics,specs` for the same nouns and read the earlier stories and specs that state the same behaviour, so a claim keeps what they settled. Write every book element in the product's words. Then list every claim the story makes that a call to the service can
