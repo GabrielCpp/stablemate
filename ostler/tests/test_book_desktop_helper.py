@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 import pytest
 
+from ostler.book.desktop import accessible
 from ostler.book.desktophelper import x11
 from ostler.book.desktopsession.session import HELPER
 from ostler.servicebook.windows import ROLE_OF
@@ -25,6 +26,9 @@ ALERT = 2
 OPTION = 3
 PICK_LIST = 4
 PLAIN_LIST = 5
+ENTRY = 6
+STATE_WORDS = ("ACTIVE", "ARMED", "BUSY", "CHECKED", "EDITABLE", "EXPANDED", "FOCUSED", "SELECTED", "ENABLED", "SENSITIVE", "SHOWING",
+               "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY", "EXPANDABLE")
 ENABLED = [1 << 8, 0]
 
 
@@ -35,15 +39,16 @@ class Refused(Exception):
 class Answer:
     """A value as the binding hands it over, with the shape the real app answers it in."""
 
-    def __init__(self, value: Any, boxed: bool = False) -> None:
+    def __init__(self, value: Any, boxed: bool = False, words: bool = False) -> None:
         self.value = value
         self.boxed = boxed
+        self.words = words
 
     def get_type_string(self) -> str:
         if self.boxed:
             return "v"
         if isinstance(self.value, dict):
-            return "a{sv}"
+            return "a{ss}" if self.words else "a{sv}"
         return "as" if isinstance(self.value, list) and self.value and isinstance(self.value[0], str) else "?"
 
     def get_child_value(self, _at: int) -> Answer:
@@ -82,7 +87,7 @@ class Bus:
         self.pending.append((rest[-2], (name, path, interface.rsplit(".", 1)[1], method, arguments), rest[-1]))
 
     def call_finish(self, asked: Any) -> Any:
-        return Answer(self.answer(*asked), boxed=asked[3] == "Get")
+        return Answer(self.answer(*asked), boxed=asked[3] == "Get", words=asked[3] == "GetAttributes")
 
     def iteration(self, _block: bool) -> None:
         self.sending = False
@@ -101,7 +106,7 @@ class Bus:
             raise Refused
         answers = {"GetAll": {"AccessibleId": path, "Name": node.get("name", "")}, "GetRole": node.get("role", BUTTON), "GetState": node.get("state", ENABLED),
                    "GetChildren": [(APP, child) for child in node.get("children", ())], "GetExtents": (1, 2, 30, 40),
-                   "GetText": node.get("text", "")[slice(*arguments)] if method == "GetText" else "", "GetName": "click",
+                   "GetText": node.get("text", "")[slice(*arguments)] if method == "GetText" else "", "GetName": "click", "GetAttributes": node.get("attributes", {}),
                    "GetInterfaces": ["org.a11y.atspi." + kind for kind in node.get("offers", ("Component",))]}
         held = {"CharacterCount": len(node.get("text", "")), "NActions": 1, "CurrentValue": 0.5}
         return held[arguments[1]] if method == "Get" else answers[method]
@@ -116,14 +121,13 @@ class Bus:
 
 
 def loaded(monkeypatch: pytest.MonkeyPatch, bus: Bus) -> Any:
-    states = types.SimpleNamespace(**{name: at for at, name in enumerate(("ACTIVE", "ARMED", "BUSY", "CHECKED", "EDITABLE", "EXPANDED", "FOCUSED",
-        "SELECTED", "ENABLED", "SENSITIVE", "SHOWING", "READ_ONLY", "INDETERMINATE", "PRESSED", "INVALID_ENTRY", "EXPANDABLE"))})
+    states = types.SimpleNamespace(**{name: at for at, name in enumerate(STATE_WORDS)})
     modules = {
         "desktophelper_x11": x11,
         "gi": types.SimpleNamespace(require_version=lambda *_: None),
         "gi.repository.Atspi": types.SimpleNamespace(CoordType=types.SimpleNamespace(WINDOW=1), StateType=states, Role=int,
                                                      role_get_name=lambda role: {BUTTON: "push button", FRAME: "frame", ALERT: "alert", OPTION: "list item",
-                                                                                  PICK_LIST: "list box", PLAIN_LIST: "list"}[role]),
+                                                                                  PICK_LIST: "list box", PLAIN_LIST: "list", ENTRY: "entry"}[role]),
         "gi.repository.Gio": types.SimpleNamespace(DBusCallFlags=types.SimpleNamespace(NONE=0)),
         "gi.repository.GLib": types.SimpleNamespace(Error=Refused, Variant=lambda _shape, values: values,
                                                     MainContext=types.SimpleNamespace(default=lambda: bus)),
@@ -174,9 +178,21 @@ def test_a_node_is_read_with_its_place_its_names_its_box_and_what_it_offers(monk
 
     (window, go), _ = read(monkeypatch, nodes)
 
-    assert window == {"path": [0], "id": "/window", "name": "", "role": "frame", "description": "", "box": (101, 202, 131, 242),
+    assert window == {"path": [0], "id": "/window", "name": "", "role": "frame", "description": "", "placeholder": "", "box": (101, 202, 131, 242),
                       "text": "", "value": None, "states": ["enabled"], "unread": ["busy", "expanded"], "actions": []}
     assert go == {**window, "path": [0, 1], "id": "/go", "role": "push button", "name": "Go", "text": "Go now", "value": 0.5, "actions": ["click"]}
+
+
+def test_a_box_to_write_in_is_read_with_the_text_it_shows_while_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    editable = [1 << STATE_WORDS.index("EDITABLE"), 0]
+    nodes = {ROOT: {"children": ["/window"]}, "/window": {"role": FRAME, "children": ["/box"]},
+             "/box": {"name": "Commands", "role": ENTRY, "state": editable, "attributes": {"placeholder-text": "Type a command"}}}
+
+    (_, box), bus = read(monkeypatch, nodes)
+
+    node = accessible(box)
+    assert (node.hint, node.names) == ("Type a command", ("Commands",))
+    assert [path for path, method in bus.asked if method == "GetAttributes"] == ["/box"]
 
 
 def test_a_button_that_offers_no_press_reads_disabled_when_its_toolkit_calls_it_enabled(monkeypatch: pytest.MonkeyPatch) -> None:

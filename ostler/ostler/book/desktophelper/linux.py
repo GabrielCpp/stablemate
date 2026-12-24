@@ -122,6 +122,8 @@ class Reader:
         places = [GLib.Variant("(i)", (at,)) for at in range(max((count or 0 for count in counts), default=0))]
         names = iter(self.ask([(node, ACTION, "GetName", place) for node, count in zip(nodes, counts, strict=True)
                                for place in places[:count or 0]]))
+        written = [at for at, state in enumerate(states) if state is not None and holds(state, "EDITABLE")]
+        attributes = dict(zip(written, self.ask([(nodes[at], ACCESSIBLE, "GetAttributes", None) for at in written]), strict=True))
         read: list[dict[str, Any] | None] = []
         for at, (path, _) in enumerate(placed):
             role = role_of(roles[at])
@@ -132,6 +134,7 @@ class Reader:
             x, y, width, height = boxes[at]
             read.append({"path": path, "id": properties[at].get("AccessibleId") or "", "name": properties[at].get("Name") or "",
                          "role": role, "description": properties[at].get("Description") or "",
+                         "placeholder": (attributes.get(at) or {}).get("placeholder-text", ""),
                          "box": (x + origin[0], y + origin[1], x + origin[0] + width, y + origin[1] + height), "text": texts[at],
                          "value": values[at], **states_of(states[at], role, actions),
                          "actions": actions})

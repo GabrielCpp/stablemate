@@ -60,7 +60,8 @@ Got = TypeVar("Got")
 @dataclass(frozen=True)
 class Accessible(Node):
     """A node of the window's accessibility tree: where it sits in the tree, its role, its states and its actions. `unread`
-    holds the states the app's system tells nothing of for it. `hint` is the description it carries beside its name."""
+    holds the states the app's system tells nothing of for it. `hint` is the description it carries beside its name, or
+    the text an empty box shows where the system tells it."""
 
     path: tuple[int, ...] = ()
     role: str = ""
@@ -80,7 +81,8 @@ def accessible(raw: Mapping[str, Any]) -> Accessible:
     role = str(raw.get("role") or "")
     return Accessible(str(raw.get("id") or ""), names, role, (int(box[0]), int(box[1]), int(box[2]), int(box[3])),
                       "enabled" in states or "sensitive" in states, text, tuple(raw.get("path") or ()), role, states,
-                      tuple(raw.get("actions") or ()), frozenset(raw.get("unread") or ()), hint)
+                      tuple(raw.get("actions") or ()), frozenset(raw.get("unread") or ()),
+                      hint or str(raw.get("placeholder") or "").strip())
 
 
 class Gone(BookError):
