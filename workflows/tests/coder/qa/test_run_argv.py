@@ -149,3 +149,26 @@ def test_the_run_play_reads_the_copy_the_run_brought_up_not_one_named_after_the_
 
     assert play.exit_code == 0
     assert seen == [str(artifacts), str(artifacts)]
+
+
+def test_a_play_over_cells_reloads_the_data_the_journeys_before_it_left(monkeypatch, tmp_path) -> None:
+    from workhorse_workflows.coder.qa import nodes
+
+    code = tmp_path / "acme"
+    (code / ".git").mkdir(parents=True)
+    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(tmp_path / "book-home"))
+    plays: list[list[str]] = []
+
+    def run(argv, cwd=None, env=None, timeout=None):
+        plays.append(argv)
+        return type("Done", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(nodes, "run_tool", run)
+    for fresh in (True, False):
+        nodes.book_run(
+            logging.getLogger("t"), "api", [], "copy", str(tmp_path / "out"), journeys=["First"], fresh=fresh,
+            repo_dir=str(code), cells={"services.api": "listing"}, module="services.api",
+        )
+
+    assert ["--cells" in argv for argv in plays] == [False, True, False, True]
+    assert ["--fresh-data" in argv for argv in plays] == [True, True, False, False]

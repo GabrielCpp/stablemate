@@ -705,7 +705,7 @@ def book_run(
     module: str = "",
     cells: dict[str, str] | None = None,
 ) -> BookPlay:
-    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed. The first play of the service reloads the data when `fresh`. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
+    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed. The first play of the service reloads the data when `fresh`, and so does each play over cells, because it replays journeys that already left their data behind. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
@@ -749,8 +749,7 @@ def book_run(
             continue
         target = Path(out_dir) / CELLS_OUT / held
         shutil.rmtree(target, ignore_errors=True)
-        play = play_tool(cells_argv(held, listing, copy, str(target), reload), where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
-        reload = False
+        play = play_tool(cells_argv(held, listing, copy, str(target), fresh), where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
         logger.info("book run of %s over its cells exited %d", held, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{held}:\n{play.output}", timeouts=play.timeouts)
