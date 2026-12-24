@@ -31,9 +31,21 @@ digraph Dev {
       node [style="filled", fontsize=10];
       f0__lint__0 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__lint__1 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
-      f0__lint__2 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
+      f0__lint__2 [label="check_story_status\nWhether the turn just taken stamped\nthe story finished.", shape=box, fillcolor=white];
+      f0__lint__3 [label="check_copies\nFindings for each copy this story\nadded in the first repository that\nhas one.", shape=box, fillcolor=white];
+      f0__lint__4 [label="check_repositories\nEvery check a repository declares\nthat refuses what this story changed\nin it.", shape=box, fillcolor=white];
+      f0__lint__5 [label="resolve_check_set\nThe plan's services, then each\nservice a changed file or a changed\nimport reaches.", shape=box, fillcolor=white];
+      f0__lint__6 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__lint__7 [label="run_gate\nRun one of a service's declared gate\ncommands and report whether it\npassed.", shape=box, fillcolor=white];
+      f0__lint__8 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
       f0__lint__0 -> f0__lint__1 [style=invis];
       f0__lint__1 -> f0__lint__2 [style=invis];
+      f0__lint__2 -> f0__lint__3 [style=invis];
+      f0__lint__3 -> f0__lint__4 [style=invis];
+      f0__lint__4 -> f0__lint__5 [style=invis];
+      f0__lint__5 -> f0__lint__6 [style=invis];
+      f0__lint__6 -> f0__lint__7 [style=invis];
+      f0__lint__7 -> f0__lint__8 [style=invis];
     }
     subgraph cluster_f0__operator {
       label="operator"; fontsize=12;
@@ -73,8 +85,8 @@ digraph Dev {
     f0__build__4 -> f0__lint__0 [tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__lint];
     f0__build__4 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__build, lhead=cluster_f0__operator];
     f0__build__4 -> f0__build__0 [tooltip="work"];
-    f0__lint__2 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__lint];
-    f0__lint__2 -> f0__build__0 [tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
+    f0__lint__8 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__lint];
+    f0__lint__8 -> f0__build__0 [tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
     f0__operator__0 -> f0__build__0 [ltail=cluster_f0__operator, lhead=cluster_f0__build];
     f0__operator__0 -> f0__plan__0 [ltail=cluster_f0__operator, lhead=cluster_f0__plan];
     f0__plan__7 -> f0__build__0 [tooltip="work", ltail=cluster_f0__plan, lhead=cluster_f0__build];

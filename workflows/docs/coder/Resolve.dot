@@ -18,17 +18,22 @@ digraph Resolve {
       node [style="filled", fontsize=10];
       f0__decide__0 [label="resolve-operator.md\nResolve an operator block (coder)", shape=note, fillcolor=lightyellow];
     }
-    f0__park [label="park"];
+    subgraph cluster_f0__park {
+      label="park"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__park__0 [label="compose_escalation\nBuild the gate body for one\nescalation, preserving what is\nalready on disk.", shape=box, fillcolor=white];
+    }
     f0__start [label="start"];
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start;
     f0__answer -> f0____end [color=darkgoldenrod];
-    f0__decide__0 -> f0__park [tooltip="resolution, cut", ltail=cluster_f0__decide];
+    f0__decide__0 -> f0__park__0 [tooltip="resolution, cut", ltail=cluster_f0__decide, lhead=cluster_f0__park];
     f0__decide__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__decide];
-    f0__park -> f0__answer [style=dashed, color=darkorange];
+    f0__park__0 -> f0__answer [style=dashed, color=darkorange, ltail=cluster_f0__park];
     f0__start -> f0__decide__0 [lhead=cluster_f0__decide];
-    f0__start -> f0__park;
+    f0__start -> f0__park__0 [lhead=cluster_f0__park];
   }
 
   subgraph cluster_legend {

@@ -63,6 +63,7 @@ digraph Qa {
       f0__play__9 [label="book_run\nPlay the named calls of the\nservice's book against the run's\ncopy of the stack. Named journeys\nare a separate play, because\n`--only` and `--journey` combine as\nAND in one run: after the calls, or\nbefore them when `direct`. A direct\ncalls play that follows green\njourneys skips the journeys that\npassed. The first play of the\nservice reloads the data when\n`fresh`, and so does each play over\ncells, because it replays journeys\nthat already left their data behind.\nThe play has no limit of its own:\nthe book tool stops each journey at\nthe journey's own limit, and\n`timeouts` names the ones it\nstopped.", shape=box, fillcolor=white];
       f0__play__10 [label="play_dependents\nPlay each dependent book's\ninteractions and calls that reach a\nchanged call of `service`. A covered\nservice's book plays its own\nselection, so it is left out. A book\nno play reaches is owed, and so is a\nplay the copy could not judge,\nbecause the copy may not serve that\napp. A book that was red in the\nstory's base play stays red without\nstopping the story. With `stop`, the\nfirst other red ends the plays and\ncomes back with its output.", shape=box, fillcolor=white];
       f0__play__11 [label="added_journeys\nThe journeys the uncommitted books\nof these services hold and their\nlast commit does not. A journey\nmoved between files is not added.", shape=box, fillcolor=white];
+      f0__play__12 [label="last_red_plays\nThe red plays the story's last pass\nleft in its reports, which no play\nhas repeated since.", shape=box, fillcolor=white];
       f0__play__0 -> f0__play__1 [style=invis];
       f0__play__1 -> f0__play__2 [style=invis];
       f0__play__2 -> f0__play__3 [style=invis];
@@ -74,6 +75,7 @@ digraph Qa {
       f0__play__8 -> f0__play__9 [style=invis];
       f0__play__9 -> f0__play__10 [style=invis];
       f0__play__10 -> f0__play__11 [style=invis];
+      f0__play__11 -> f0__play__12 [style=invis];
     }
     subgraph cluster_f0__stamp {
       label="stamp"; fontsize=12;
@@ -135,9 +137,9 @@ digraph Qa {
     f0__operator__0 -> f0__play__0 [ltail=cluster_f0__operator, lhead=cluster_f0__play];
     f0__operator__0 -> f0__write__0 [ltail=cluster_f0__operator, lhead=cluster_f0__write];
     f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
-    f0__play__11 -> f0__judge__0 [tooltip="work, findings, unreached, change_read", ltail=cluster_f0__play, lhead=cluster_f0__judge];
-    f0__play__11 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__play, lhead=cluster_f0__operator];
-    f0__play__11 -> f0__write__0 [tooltip="work, overran", ltail=cluster_f0__play, lhead=cluster_f0__write];
+    f0__play__12 -> f0__judge__0 [tooltip="work, findings, unreached, change_read", ltail=cluster_f0__play, lhead=cluster_f0__judge];
+    f0__play__12 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__play, lhead=cluster_f0__operator];
+    f0__play__12 -> f0__write__0 [tooltip="work, overran", ltail=cluster_f0__play, lhead=cluster_f0__write];
     f0__stamp__2 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__stamp];
     f0__stamp__2 -> f0__write__0 [tooltip="work", ltail=cluster_f0__stamp, lhead=cluster_f0__write];
     f0__start__9 -> f0__write__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__write];
