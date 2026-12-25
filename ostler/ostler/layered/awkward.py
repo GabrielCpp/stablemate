@@ -1,0 +1,94 @@
+import re
+from collections.abc import Iterator
+from typing import Any
+
+from ostler import words
+
+
+def fits(f, v):
+    """Whether a value is one the field allows."""
+    if isinstance(f, type) and isinstance(v, (tuple, list)):
+        return len(v) == len([x for x in vars(f).values() if isinstance(x, words.Field)])
+    facts = getattr(f, "k", {})
+    of: tuple[Any, ...] = getattr(f, "of", ())
+    if of and isinstance(of[0], words.Field):
+        return fits(of[0], v)
+    if len(of) > 1 and isinstance(of[0], str):
+        return v in of
+    if facts.get("shape"):
+        return False
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return facts.get("least", v) <= v <= facts.get("most", v)
+    return not isinstance(v, (str, tuple, list)) or facts.get("least", 0) <= len(v) <= facts.get("longest", len(v))
+
+
+STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d")
+
+
+def awkward(v, same):
+    if isinstance(v, bool):
+        return [not v]
+    if isinstance(v, str):
+        return ["", " ", v + " ", v.upper(), v * 50, "é", "line\nline"]
+    if isinstance(v, int):
+        return [0, -1, v + 1, 10**12]
+    if isinstance(v, float):
+        return [0.0, -v, v / 3, 1e12]
+    if isinstance(v, (list, tuple)):
+        return [] if same else [type(v)()]
+    return []
+
+
+def check(ns):
+    """Calls each rule with awkward values its inputs allow, and says which one stops it."""
+    out = []
+    for name, f in ns.items():
+        if "examples" in getattr(f, "__dict__", {}):
+            out += stopped_by(name, f)
+    return out
+
+
+def names_a_case(said: list[Any], i: int, value: Any) -> bool:
+    """Whether an input is one of a few words that pick a case, so no other word fits."""
+    return bool(
+        isinstance(value, str)
+        and all(isinstance(b[i], str) for b in said)
+        and len({b[i] for b in said}) < len(said) / 2 + 1
+        and len(said) > 2
+        and value.isidentifier()
+    )
+
+
+def stopped_by(name: str, f: Any) -> Iterator[str]:
+    said = [a for a, _ in f.examples]
+    tried: set[str] = set()
+    for example in said:
+        for i, value in enumerate(example):
+            if names_a_case(said, i, value):
+                continue
+            field = f.__annotations__.get(f.__code__.co_varnames[i])
+            if field is None and isinstance(value, str) and STAMP.match(value):
+                continue
+            same = isinstance(value, (list, tuple)) and len(said) > 1 and len({len(b[i]) for b in said}) == 1
+            failure = first_failure(name, f, field, example, i, same, tried)
+            if failure:
+                yield failure
+
+
+def first_failure(
+    name: str, f: Any, field: Any, example: tuple[Any, ...], i: int, same: bool, tried: set[str]
+) -> str | None:
+    """The first awkward value in one input that stops the rule."""
+    value = example[i]
+    for other in awkward(value, same):
+        if not fits(field, other):
+            continue
+        swapped = example[:i] + (other,) + example[i + 1 :]
+        if repr(swapped) in tried:
+            continue
+        tried.add(repr(swapped))
+        try:
+            f(*words.handed(f, swapped))
+        except Exception as e:
+            return f"{name}: the example {example!r:.60} works, and {other!r:.40} in its place stops with {type(e).__name__}. Give a result or None for each value its input allows"
+    return None

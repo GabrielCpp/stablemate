@@ -91,6 +91,9 @@ pythonpath = ["scripts"]
 
 # One ruleset for every subproject — ruff is run from this root (`ruff check .`),
 # so member packages deliberately carry no [tool.ruff] of their own.
+[tool.ruff]
+extend-exclude = ["ostler/tests/layered_books"]
+
 [tool.ruff.lint]
 # `extend-select` so ruff's defaults (E4/E7/E9/F) stay on.
 extend-select = [
@@ -152,6 +155,7 @@ exclude = [
     # record. Nothing imports it; it is prose that happens to be syntactically Python.
     "docs/plans/author-workflow-python/workflow.py",
     "farrier/farrier/_vendor/base_library",
+    "ostler/tests/layered_books",
 ]
 
 [tool.ty.environment]
@@ -193,6 +197,7 @@ exclude = [
     "**/.*",
     "docs/plans/author-workflow-python/workflow.py",
     "farrier/farrier/_vendor/base_library",
+    "ostler/tests/layered_books",
 ]
 
 # A test module imports its own conftest and its `_fakes` siblings by bare name, the

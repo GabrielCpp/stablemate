@@ -82,6 +82,7 @@ from ostler.book.sources import missing_files, no_code
 from ostler.book.staleness import show_stale, write_stamps, write_verified
 from ostler.book.surface import Surface
 from ostler.book.touching import aims, touches
+from ostler.layered import commands as layered
 from ostler.servicebook import checking, commands as new_form
 
 
@@ -278,14 +279,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     sys.path.insert(0, root)
     if args.command in ("branch", "land"):
-        return (cmd_branch if args.command == "branch" else cmd_land)(args, Path(os.getcwd()))
-    if (done := new_form.main(args, root)) is not None:
-        return done
+        return {"branch": cmd_branch, "land": cmd_land}[args.command](args, Path(os.getcwd()))
+    for form in (layered, new_form):
+        if (done := form.main(args, root)) is not None:
+            return done
     new_form.unwrap_legacy(args, parser)
-    if args.command == "files":
-        return cmd_files(args, root)
-    if args.command == "pages":
-        return cmd_pages(args, root)
+    if whole := {"files": cmd_files, "pages": cmd_pages}.get(args.command):
+        return whole(args, root)
     if args.command == "search":
         if args.extra is not None:
             if not args.term.startswith("services."):
