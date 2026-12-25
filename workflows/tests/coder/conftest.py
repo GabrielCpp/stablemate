@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,6 +22,7 @@ from workhorse.pyflow.driver import Resume, drive
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows import coder
+from workhorse_workflows.coder.qa import asking, nodes
 from workhorse_workflows.coder.run_branch import base_branch as stacking
 
 
@@ -264,3 +266,16 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> Hub:
     )
     monkeypatch.setattr(stacking, "find_open_pr", lambda gh, branch: found.prs.get((gh.name, branch)))
     return found
+
+
+@pytest.fixture(autouse=True)
+def scripted_books(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send each question of a reading through `run_tool`, where the tests script the answers."""
+    if request.node.get_closest_marker("one_process"):
+        return
+
+    @contextmanager
+    def separate() -> Iterator[Any]:
+        yield nodes.play_tool
+
+    monkeypatch.setattr(asking, "one_process", separate)
