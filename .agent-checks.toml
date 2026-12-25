@@ -303,6 +303,13 @@ reasons = [
   "notes states what its own app answers at an unknown address, and imports from no other book",
 ]
 
+[[check-clones.coincidence]]
+files = ["ostler/tests/layered_breaks.py", "ostler/tests/layered_books/ticket/entries/ticket_page.py"]
+reasons = [
+  "layered_breaks.py writes the ticket page a second way, with its title editor in a part's own file, to prove that shape is accepted",
+  "ticket_page.py is the page of the ticket sample book, written whole in one file, and a book holds every item it states",
+]
+
 [design-guard]
 "workhorse/workhorse" = "workhorse"
 "workhorse/workhorse/pyflow" = "workhorse"
