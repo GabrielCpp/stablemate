@@ -54,13 +54,13 @@ class Picks(Workflow):
         if not self.ready:
             return Done(None).because("nothing to do")
         self._turn()
-        self.agent("tell the owner", label="tell")
+        self.agent("tell the owner", label="tell", returns=str)
         return Done(None).because("told")
 
     def _turn(self) -> str:
         if self.known:
-            return self.agent("repair it", label="repair")
-        return self.agent("build it", label="build")
+            return self.agent("repair it", label="repair", returns=str)
+        return self.agent("build it", label="build", returns=str)
 
 
 def test_a_turn_under_an_if_is_drawn_on_its_own_side() -> None:
