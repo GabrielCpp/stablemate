@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import re
+import sys
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from ostler import words
@@ -25,6 +28,27 @@ def fits(f, v):
 
 
 STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d")
+
+
+PATIENCE = 2
+
+
+@contextmanager
+def in_time() -> Iterator[None]:
+    """Stops a rule that is still busy after the time a check waits for one value."""
+    until = time.monotonic() + PATIENCE
+
+    def watch(*_: Any) -> Any:
+        if time.monotonic() > until:
+            raise TimeoutError
+        return watch
+
+    before = sys.gettrace()
+    sys.settrace(watch)
+    try:
+        yield
+    finally:
+        sys.settrace(before)
 
 
 def awkward(v, same):
@@ -90,7 +114,10 @@ def first_failure(
             continue
         tried.add(repr(swapped))
         try:
-            f(*words.handed(f, swapped))
+            with in_time():
+                f(*words.handed(f, swapped))
+        except TimeoutError:
+            return f"{name}: the example {example!r:.60} works, and {other!r:.40} in its place is not done after {PATIENCE} seconds. State the least and the most its input allows"
         except Exception as e:
             return f"{name}: the example {example!r:.60} works, and {other!r:.40} in its place stops with {type(e).__name__}. Give a result or None for each value its input allows"
     return None
