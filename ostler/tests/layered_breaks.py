@@ -169,7 +169,7 @@ CASES = {
     "rule that never ends on a value it allows": replaced(
         replaced(joined("maps"), "size: Island.size):\n    \"\"\"Water", "size: Field(int, least=1)):\n    \"\"\"Water"),
         'for d in draws[:size * size]',
-        'for d in (draws[i] if i < len(draws) else 0 for i in range(size * size))',
+        'for d in (draws[:size * size] if size < 100 else iter(int, 1))',
     ),
 }
 

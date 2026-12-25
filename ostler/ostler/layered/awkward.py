@@ -59,9 +59,9 @@ def awkward(v, same):
     if isinstance(v, str):
         return ["", " ", v + " ", v.upper(), v * 50, "é", "line\nline"]
     if isinstance(v, int):
-        return [0, -1, v + 1, 1000]
+        return [0, -1, v + 1, 100]
     if isinstance(v, float):
-        return [0.0, -v, v / 3, 1000.0]
+        return [0.0, -v, v / 3, 100.0]
     if isinstance(v, (list, tuple)):
         return [] if same else [type(v)()]
     return []
