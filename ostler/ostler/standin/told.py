@@ -15,6 +15,7 @@ from ostler.standin.server import Flags, Handler, StandIn
 
 ADMIN = "/admin/outside"
 OUTSIDE = "outside"
+LONGEST_HOLD = 20.0
 UNKNOWN = {"status": 501, "type": "text/plain", "text": "the book says nothing of this request"}
 
 
@@ -25,9 +26,12 @@ class Outside:
         self.lock = threading.Lock()
         self.answers: dict[str, list[dict[str, Any] | None]] = {}
         self.requests: list[dict[str, Any]] = []
+        self.free = threading.Event()
+        self.free.set()
 
-    def tell(self, answers: list[tuple[str, dict[str, Any] | None]]) -> None:
+    def tell(self, answers: list[tuple[str, dict[str, Any] | None]], held: bool) -> None:
         with self.lock:
+            (self.free.clear if held else self.free.set)()
             self.answers, self.requests = {}, []
             for place, answer in answers:
                 self.answers.setdefault(place, []).append(answer)
@@ -37,7 +41,9 @@ class Outside:
         with self.lock:
             self.requests.append(request)
             left = self.answers.get(request["place"])
-            return left.pop(0) if left else UNKNOWN
+            answer = left.pop(0) if left else UNKNOWN
+        self.free.wait(LONGEST_HOLD)
+        return answer
 
     def came(self) -> list[dict[str, Any]]:
         with self.lock:
@@ -61,11 +67,15 @@ class ToldHandler(Handler):
         if method == "GET":
             self.send(200, self.outside.came())
             return
+        if method == "DELETE":
+            self.outside.free.set()
+            self.send(200, {})
+            return
         wanted = json.loads(raw)
         for flag in wanted["flags"]:
             self.flags.offer(flag["key"], [True, False])
             self.flags.put(flag["key"], flag["person"], flag["on"])
-        self.outside.tell([(each["place"], each["answer"]) for each in wanted["answers"]])
+        self.outside.tell([(each["place"], each["answer"]) for each in wanted["answers"]], wanted["held"])
         self.send(200, {})
 
     def answered(self, method: str, raw: bytes) -> None:

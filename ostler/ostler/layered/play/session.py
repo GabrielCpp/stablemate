@@ -12,12 +12,14 @@ from ostler.layered import wiring
 from ostler.layered.links import core_of, root
 from ostler.layered.play import cases
 from ostler.layered.play.asking import Asked
+from ostler.layered.play.browser import Window
 from ostler.layered.play.calling import App, held, send
 from ostler.layered.play.draws import Unsaid
 from ostler.layered.play.expecting import Expected, expected
 from ostler.layered.play.matching import Difference, lined_up
 from ostler.layered.play.memory import Call, Memory
 from ostler.layered.play.outside import Outside, refuse_unknown
+from ostler.layered.play.pages import Pages
 from ostler.layered.play.showing import told_as
 
 ANYTHING_ELSE = "anything else"
@@ -55,14 +57,15 @@ class Played:
 
 class Session:
     def __init__(self, ns: dict[str, Any], book: Path, app: App, settings: dict[Any, Any] | None = None,
-                 outside: Outside | None = None) -> None:
-        self.ns, self.app, self.outside = ns, app, outside
+                 outside: Outside | None = None, window: Window | None = None) -> None:
+        self.ns, self.app, self.outside, self.window = ns, app, outside, window
         self.memory = Memory(book)
         self.memory.settings = settings or {}
         self.pick = cases.Picker(ns, self.memory)
         self.played = Played()
         service = wiring.sub_of(ns, words.Service)[0]
         self.entries: list[Any] = [entry for entry in service.entries if issubclass(entry, words.Entry)]
+        self.screens = [entry for entry in self.entries if issubclass(entry, words.Screen)]
         self.looks = [entry for entry in self.entries if core_of(entry) and not cases.changes(ns, entry)]
         self.seen: set[tuple[str, str]] = set()
 
@@ -72,9 +75,26 @@ class Session:
                 break
             if not only or asked.entry.__name__ in only or cases.adds(self.ns, asked.entry):
                 self.step(asked)
+        self.on_pages(only)
         self.without_store(only)
         self.played.never = list(self.missed(only))
         return self.played
+
+    def on_pages(self, only: Collection[str]) -> None:
+        screens = [entry for entry in self.screens if not only or entry.__name__ in only]
+        if screens and self.window is None:
+            self.played.unsaid.update({f"{entry.__name__}: a page, which no address of the stack shows": "" for entry in screens})
+        elif screens and self.window:
+            pages = Pages(self.ns, self.pick, self.window, self.outside)
+            for entry in screens:
+                sends = {} if entry.address == ANYTHING_ELSE else self.base(entry)
+                for came in pages.play(entry, sends, ENOUGH - len(self.played.findings)):
+                    self.played.steps["page"] = self.played.steps.get("page", 0) + came.steps
+                    self.played.reached |= came.reached
+                    for gone in came.gone:
+                        self.unsaid(entry, gone)
+                    if came.differences:
+                        self.found(Finding(entry.__name__, came.text, came.differences))
 
     def steps(self) -> Iterator[Asked]:
         """Reads on an empty app, then what adds, then the rest, and what deletes at the end."""
@@ -89,7 +109,7 @@ class Session:
             yield Asked(entry, self.base(entry), "again")
         for entry in adding:
             yield from self.varied(entry)
-        for entry in (one for one in self.entries if one not in adding and one not in deleting):
+        for entry in (one for one in self.entries if one not in adding and one not in deleting and one not in self.screens):
             if entry.address == ANYTHING_ELSE:
                 yield from (Asked(entry, {}, "", other=other) for other in self.others(entry))
             else:
@@ -99,7 +119,7 @@ class Session:
             yield Asked(entry, self.base(entry), "")
             yield from self.varied(entry)
         told: set[Any] = set()
-        for entry in self.entries:
+        for entry in (one for one in self.entries if one not in self.screens):
             for move, answer in self.answers(entry):
                 if (move, answer) in told and move not in dict(cases.outside(self.ns, core_of(entry))):
                     continue
@@ -219,9 +239,15 @@ class Session:
         for entry in self.entries:
             if only and entry.__name__ not in only:
                 continue
-            ends = [end.__name__ for end in getattr(entry, "answers", None) or {}] or [""]
+            ends = [end.__name__ for end in ends_of(entry)] or [""]
             for end in ends:
                 if (entry.__name__, end) not in self.played.reached:
                     yield f"{entry.__name__}, {end or 'its answer'}"
         for around in () if only else wiring.sub_of(self.ns, words.Around):
             yield from (f"{around.__name__}, {end.__name__}" for end in around.answers or {} if end.__name__ not in met)
+
+
+def ends_of(entry: Any) -> list[Any]:
+    """The ends an entry can meet: those it answers, and those of each core its page runs."""
+    runs = [each.of[0] for each in vars(entry).values() if isinstance(each, (words.Runs, words.Loads))]
+    return list(dict.fromkeys([*(getattr(entry, "answers", None) or {}), *(end for core in runs for end in core.results)]))

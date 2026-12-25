@@ -3,11 +3,13 @@
 import argparse
 import sys
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from pathlib import Path
 
 from ostler import words
-from ostler.layered import checking
+from ostler.layered import checking, wiring
 from ostler.layered.play import report
+from ostler.layered.play.browser import Browser
 from ostler.layered.play.placed import Placed
 from ostler.layered.play.session import Session
 from ostler.servicebook.stack import StackError
@@ -55,7 +57,8 @@ def run(root: Path, args: argparse.Namespace) -> int:
         app = Placed(stack, args.service)
         stack.down()
         stack.up()
-        played = Session(ns, folder, app, app.settings(ns), app.outside()).play(only)
+        with Browser(app.page()) if wiring.sub_of(ns, words.Screen) else nullcontext() as window:
+            played = Session(ns, folder, app, app.settings(ns), app.outside(), window).play(only)
     except StackError as gone:
         print(f"could not judge: {gone}", file=sys.stderr)
         return NOT_JUDGED

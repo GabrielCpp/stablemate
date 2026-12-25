@@ -102,7 +102,7 @@ class Draws:
     def __init__(self) -> None:
         self.count = 0
         self.last = 0.0
-        self.drawn: dict[int, str] = {}
+        self.drawn: dict[tuple[int, str, str], str] = {}
         self.forms: dict[str, str] = {}
         self.bound: dict[str, str] = {}
         self.moved: dict[str, str] = {}
@@ -113,10 +113,11 @@ class Draws:
         if how is None:
             raise Unsaid(f"a drawn {field.__dict__.get('name')}, which says no `drawn`")
         self.count += 1
-        if self.count not in self.drawn:
-            self.drawn[self.count] = self.clock(shape) if how == "clock" else self.made(how, shape, self.count)
-            self.forms[self.drawn[self.count]] = _form(how, shape)
-        made = self.drawn[self.count]
+        key = (self.count, how, shape)
+        if key not in self.drawn:
+            self.drawn[key] = self.clock(shape) if how == "clock" else self.made(how, shape, self.count)
+            self.forms[self.drawn[key]] = _form(how, shape)
+        made = self.drawn[key]
         return int(made) if field.of and field.of[0] is int else made
 
     def clock(self, shape: str) -> str:

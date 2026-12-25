@@ -19,8 +19,7 @@ class Placed:
             raise StackError(f"no service of {stack.file} says it serves {module}: add `serves: [{module}]` to the one that runs it")
 
     def call(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Came:
-        part = self._part(program=False)
-        said = wire.call(self.stack.at(part.address or part.name), method, path, headers, body)
+        said = wire.call(self.page(), method, path, headers, body)
         return Came(said.code if isinstance(said.code, int) else None, said.text, headers=said.beside)
 
     def command(self, words: list[str]) -> Came:
@@ -32,6 +31,11 @@ class Placed:
         """The part that stands in for the companies the book names, when the stack has one."""
         part = next((part for part in self.stack.parts.values() if part.stands_in_for), None)
         return Outside(self.stack.at(part.address or part.name), part.stands_in_for) if part else None
+
+    def page(self) -> str:
+        """Where a browser opens the app's pages."""
+        part = self._part(program=False)
+        return self.stack.at(part.address or part.name)
 
     def cut(self) -> bool:
         """Takes away the parts that keep what the book's app stores. Answers whether there is one."""

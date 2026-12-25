@@ -8,7 +8,8 @@ from urllib.parse import quote, urlencode
 from ostler import words
 from ostler.layered.links import fname, root
 from ostler.layered.play.draws import Unsaid
-from ostler.layered.play.memory import Memory, Reply
+from ostler.layered.play.companies import Reply
+from ostler.layered.play.memory import Memory
 
 BLANK = re.compile(r"{([\w.]+)}")
 

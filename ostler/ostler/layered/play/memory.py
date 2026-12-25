@@ -1,8 +1,7 @@
 """What every place of a book holds while it is played, as its moves say it and nothing else."""
 
 import copy
-import json
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cmp_to_key
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Any
 
 from ostler import words
 from ostler.layered.links import blank, many, root
+from ostler.layered.play.companies import Companies, Reply, columns, name_of
 from ostler.layered.play.draws import Draws, Unsaid
 
 EMPTY = "nothing"
@@ -19,46 +19,19 @@ FIXED = (str, int, float)
 PICKS = ("read", "list", "change", "delete", "move", "lend", "set")
 
 
-def columns(place: Any) -> dict[str, words.Keeps]:
-    return {name: value for name, value in vars(place).items() if isinstance(value, words.Keeps)}
-
-
-def name_of(place: Any, kept: Any) -> str:
-    return next(name for name, value in vars(place).items() if value is kept)
-
-
-class Reply:
-    """The answer of a move: its values by name, and by the field each one is."""
-
-    def __init__(self, answer: Any = None, *, refused: bool = False, values: Mapping[str, Any] | None = None,
-                 fields: Iterable[tuple[Any, Any]] = (), rows: Iterable["Reply"] = (), reason: str = "") -> None:
-        self.answer, self.refused, self.late, self.reason = answer, refused, False, reason
-        self.values, self.fields, self.rows = dict(values or {}), list(fields), list(rows)
-
-    def __getattr__(self, name: str) -> Any:
-        if name[0] != "_" and name in self.__dict__.get("values", {}):
-            return self.values[name]
-        raise Unsaid(f"an answer read by .{name}, which it does not give")
-
-    def field(self, wanted: Any) -> Any:
-        for field, value in self.fields:
-            if field is wanted or root(field) is root(wanted):
-                return value
-        raise Unsaid(f"the field {root(wanted).__dict__.get('name')} of an answer that does not give it")
-
-
 @dataclass
 class Call:
-    """One use of a thing outside: the move, the answer it got, and the capture that holds that answer."""
+    """One use of a thing outside: the move, the answer it got, and the text of that answer."""
 
     move: words.Move
     picked: Any = None
-    capture: Path | None = None
+    text: str = ""
+    form: str = ""
 
 
 class Memory:
     def __init__(self, book: Path) -> None:
-        self.book = book
+        self.outside = Companies(book)
         self.draws = Draws()
         self.tables: dict[type, list[dict[str, Any]]] = {}
         self.told: dict[Any, Any] = {}
@@ -66,10 +39,11 @@ class Memory:
         self.settings: dict[Any, Any] = {}
 
     def snapshot(self) -> tuple[Any, ...]:
-        return copy.deepcopy(self.tables), self.draws.count, self.draws.last, len(self.sent)
+        return copy.deepcopy(self.tables), self.draws.count, self.draws.last, len(self.sent), copy.deepcopy(self.outside.changed)
 
     def restore(self, kept: tuple[Any, ...]) -> None:
         self.tables, self.draws.count, self.draws.last = copy.deepcopy(kept[0]), kept[1], kept[2]
+        self.outside.changed = copy.deepcopy(kept[4])
         del self.sent[kept[3] :]
 
     def settle(self) -> None:
@@ -77,6 +51,8 @@ class Memory:
         for rows in self.tables.values():
             for row in rows:
                 row.update({name: self.draws.own(value) for name, value in row.items()})
+        for told in self.outside.changed.values():
+            told.update({name: self.draws.own(value) for name, value in told.items()})
         self.draws.forget()
 
     def setting(self, wanted: words.Setting) -> Any:
@@ -119,31 +95,10 @@ class Memory:
         if picked is None or picked not in kind.answers:
             return self._silent(kind)
         call.picked = picked
-        reply, call.capture = self.answered(kind, picked)
+        reply, call.text, call.form = self.outside.answered(kind, picked, move)
+        if not reply.refused:
+            self.outside.change(move)
         return reply
-
-    def answered(self, kind: Any, picked: Any) -> tuple[Reply, Path]:
-        """One answer of a thing outside, as its capture holds it."""
-        said = kind.answers[picked]
-        captured = capture_of(said)
-        if captured is None:
-            raise Unsaid(f"{kind.__name__} answered {picked!r}, which holds no capture")
-        file = self.book / captured
-        if not file.is_file():
-            raise Unsaid(f"{captured}, which the book does not hold")
-        told = body_of(file)
-        kept = columns(kind.to)
-        given = {name: value for name, value in (kind.gives or {}).items()} if isinstance(kind.gives, dict) else {}
-        reached = [(column.of[0], at_path(told, path_of(kind.to, column))) for column in kept.values()]
-        values = {name_of(kind.to, column): value for column, (_, value) in zip(kept.values(), reached)}
-        for name, value in given.items():
-            if isinstance(value, type):
-                values[name] = told if value is not str or isinstance(told, str) else json.dumps(told)
-            elif isinstance(value, words.Keeps):
-                values.setdefault(name, at_path(told, path_of(kind.to, value)))
-        if isinstance(said, words.refused):
-            return Reply(picked, refused=True, values=values, fields=reached, reason=reason_of(said, told)), file
-        return Reply(picked, values=values, fields=reached), file
 
     def _kept(self, move: words.Move) -> Reply:
         kind: Any = type(move)
@@ -337,38 +292,3 @@ def _ranked(value: Any) -> Any:
 def blanks(place: Any) -> list[str]:
     where = place.at.of[1]
     return blank(where) if isinstance(where, str) else []
-
-
-def path_of(place: Any, column: words.Keeps) -> str:
-    return column.of[1] if len(column.of) > 1 else name_of(place, column)
-
-
-def capture_of(said: Any) -> str | None:
-    sure = said.sure if isinstance(said, words.refused) else said
-    return sure.capture if isinstance(sure, words.seen) else None
-
-
-def reason_of(said: words.refused, told: Any) -> str:
-    found = at_path(told, said.reason) if isinstance(said.reason, str) and isinstance(told, dict) else None
-    return str(found or said.otherwise or said.reason or "")
-
-
-def body_of(file: Path) -> Any:
-    text = file.read_text(encoding="utf-8")
-    try:
-        return json.loads(text)
-    except ValueError:
-        return text
-
-
-def at_path(told: Any, path: str) -> Any:
-    for name in path.split("."):
-        if name == "*":
-            raise Unsaid("a value of each item of an answer from outside")
-        if isinstance(told, list) and name.isdigit() and int(name) < len(told):
-            told = told[int(name)]
-        elif isinstance(told, dict):
-            told = told.get(name)
-        else:
-            return None
-    return told

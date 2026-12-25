@@ -1,0 +1,3 @@
+{"key": "ACME-7", "fields": {"summary": "Fix login page", "status": {"name": "In progress"}, "comment": {"comments": [
+  {"author": {"displayName": "Ada"}, "body": "It fails on a phone."},
+  {"author": {"displayName": "Lin"}, "body": "I see it too."}]}}}

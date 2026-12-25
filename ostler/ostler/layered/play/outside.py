@@ -33,8 +33,8 @@ class Outside:
         self.flags: dict[tuple[str, str], bool] = {}
         self.patience = AFTER_THE_ANSWER
 
-    def tell(self, calls: list[Call]) -> None:
-        """Hands over the answers of one step, in the order the app asks for them."""
+    def tell(self, calls: list[Call], *, held: bool = False) -> None:
+        """Hands over the answers of one step, in the order the app asks for them. Held ones wait for the release."""
         answers, flags = [], []
         for call in calls:
             if is_flag(call.move):
@@ -42,10 +42,13 @@ class Outside:
             else:
                 answers.append({"place": type(call.move).to.__name__, "answer": answer_of(call)})
         turned = [flag for flag in flags if self.flags.get((flag["key"], flag["person"])) is not flag["on"]]
-        self._ask("PUT", {"answers": answers, "flags": turned})
+        self._ask("PUT", {"answers": answers, "flags": turned, "held": held})
         self.flags.update({(flag["key"], flag["person"]): flag["on"] for flag in turned})
         if turned:
             time.sleep(A_FLAG_ARRIVES)
+
+    def release(self) -> None:
+        self._ask("DELETE")
 
     def held(self, calls: list[Call], memory: Memory) -> list[Difference]:
         """What the app sent, against the moves the book says, for each place in order."""
@@ -100,13 +103,11 @@ def flag_of(call: Call) -> dict[str, Any]:
 
 
 def answer_of(call: Call) -> dict[str, Any] | None:
-    if call.capture is None:
+    if not call.form:
         return None
     if not isinstance(call.picked, int):
         raise Unsaid(f"{type(call.move).__name__} when it answers {call.picked!r}, which is no status")
-    kind = "application/json" if call.capture.suffix == ".json" else "text/plain"
-    text = "" if call.picked == 204 else call.capture.read_text(encoding="utf-8")
-    return {"status": call.picked, "type": kind, "text": text}
+    return {"status": call.picked, "type": call.form, "text": "" if call.picked == 204 else call.text}
 
 
 def compared(move: words.Move, came: dict[str, Any], memory: Memory) -> list[Difference]:

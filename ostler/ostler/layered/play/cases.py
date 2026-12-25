@@ -152,7 +152,7 @@ def captured(ns: dict[str, Any], memory: Memory) -> Iterator[tuple[Any, Any]]:
     for move in wiring.sub_of(ns, words.Move):
         if is_outside(move) and usual(move) is not None:
             try:
-                reply, _ = memory.answered(move, usual(move))
+                reply, *_ = memory.outside.answered(move, usual(move))
             except Unsaid:
                 continue
             yield from (pair for pair in reply.fields if pair[1] is not None)
