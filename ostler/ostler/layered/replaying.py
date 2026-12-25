@@ -128,44 +128,32 @@ class Graph:
             out.setdefault("nothing", []).append(f"{piece} changed, and nothing uses it")
 
 
+def graph(path) -> Graph:
+    ns = folder.load(path)
+    finish(ns)
+    return Graph(ns, pieces(path))
+
+
+def sampled(found: Graph, blamed: dict[str, list[str]]) -> dict[str, list[str]]:
+    """The entries to play for one change. A change most entries meet is played on the first of each kind: one surface behind one door."""
+    if len(blamed) * 2 <= len(found.names) or any(name not in found.names for name in blamed):
+        return blamed
+    arounds = words.sub_of(found.ns, words.Around)
+    kinds: dict[tuple[str, ...], list[str]] = {}
+    for name in blamed:
+        entry = found.names[name]
+        covering = (around.__name__ for around in arounds if words.covers(around, entry))
+        kinds.setdefault((entry.on.name, str(getattr(entry, "open_to", None)), *covering), []).append(name)
+    return {each[0]: [*blamed[each[0]], f"stands for {len(each)} of its kind"] if len(each) > 1 else blamed[each[0]] for each in kinds.values()}
+
+
 def plan(old, new):
     """What changed between two books, and the entries to play for it."""
-    before, after, ns = pieces(old), pieces(new), folder.load(new)
-    finish(ns)
+    found = graph(new)
+    before, after = pieces(old), found.parts
     changed = [name for name in after if name not in before or text(before[name]) != text(after[name])]
     changed = [name for name in changed if not any(c.startswith(name + ".") for c in changed)]
-    graph = Graph(ns, after)
     out: dict[str, list[str]] = {}
     for piece in changed:
-        graph.blame(piece, out)
-    return changed, out, len(graph.names)
-
-
-def by_code(ran, book, files):
-    """The entries to play for changed code files, by which entries ran each file."""
-    ns = folder.load(book)
-    finish(ns)
-    names = {e.__name__: e for e in entry_classes(ns)}
-    shared = [v for v in ns.values() if isinstance(v, type) and issubclass(v, words.Around) and v is not words.Around]
-
-    def kind(name):
-        entry = names[name]
-        covered = tuple(a.__name__ for a in shared if words.covers(a, entry))
-        return entry.on.name, str(getattr(entry, "open_to", None)), covered
-
-    out, unmet = {n: ["never played"] for n in names if n not in ran}, []
-    for file in files:
-        met = [n for n in names if file in ran.get(n, ())]
-        if not met:
-            unmet.append(file)
-        if 2 * len(met) > len(names):
-            first = {}
-            for name in met:
-                first.setdefault(kind(name), name)
-            for group, name in first.items():
-                count = sum(kind(other) == group for other in met)
-                out.setdefault(name, []).append(f"{file} changed, stands for {count} of its kind")
-        else:
-            for name in met:
-                out.setdefault(name, []).append(f"{file} changed")
-    return out, unmet, len(names)
+        found.blame(piece, out)
+    return changed, out, len(found.names)

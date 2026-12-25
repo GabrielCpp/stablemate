@@ -322,7 +322,8 @@ class CodeReach:
         named = [s for s in symbols if s.name == name] or [s for s in symbols if s.name and last(s) == name.rsplit(".", 1)[-1]]
         return [*named, *(s for s in symbols if s.owner in {n.name for n in named if not n.member} and s not in named and language_of(path) != GO)]
 
-    def reach(self, path: str, name: str | None = None) -> Reached:
+    def reach(self, path: str, name: str | None = None, stop: frozenset[int] = frozenset()) -> Reached:
+        """Everything a symbol runs. A symbol whose id is in `stop` is left out, with what only it leads to."""
         if path not in self.units:
             return self.reach_whole(path)
         waiting = [*self.starts(path, name)]
@@ -345,7 +346,7 @@ class CodeReach:
                     if last(member) in called or (last(member) in BUILDERS and member.owner == symbol.name):
                         fresh.append(member)
             for used in fresh:
-                if id(used) not in done:
+                if id(used) not in done and id(used) not in stop:
                     done[id(used)] = used
                     waiting.append(used)
         texts: dict[str, list[str]] = defaultdict(list)

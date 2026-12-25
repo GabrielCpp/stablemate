@@ -1,6 +1,7 @@
 """What a play found, as the text a person reads."""
 
 from collections.abc import Iterator
+from pathlib import Path
 
 from ostler.layered.play.session import Finding, Played
 
@@ -32,3 +33,16 @@ def _found(findings: list[Finding]) -> Iterator[str]:
         yield f"{'Gap' if _gap(each) else 'Wrong'}  {each.entry}"
         yield f"  step  {each.step}" + (f", and {each.times - 1} more like it" if each.times > 1 else "")
         yield from (f"  {one.text}" for one in each.differences)
+
+
+def write(module: str, played: Played, folder: Path) -> Path:
+    """The report as a page in a folder, with the entries that passed and those that failed under their own headings."""
+    failed = list(dict.fromkeys(one.entry for one in played.findings if not _gap(one)))
+    passed = sorted({name for name, _ in played.reached} - set(failed))
+    lines = [f"# {module}", "", text(module, "local", played), "", "## Passed", "", *(f"- {name}" for name in passed)]
+    if failed:
+        lines += ["", "## Failures", *(line for one in played.findings if not _gap(one) for line in _found([one]))]
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{module.rsplit('.', 1)[-1]}.md"
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target

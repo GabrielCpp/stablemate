@@ -100,15 +100,15 @@ def held(root: str, commit: str) -> bool:
     return subprocess.run(["git", "-C", root, "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True, check=False).returncode == 0
 
 
-def read_pointer(code: CodeReach, pointer: str) -> Reached:
+def read_pointer(code: CodeReach, pointer: str, stop: frozenset[int] = frozenset()) -> Reached:
     path = file_of(pointer)
     symbol = pointer.partition("::")[2]
-    reached = code.reach(path, symbol or None)
+    reached = code.reach(path, symbol or None, stop)
     if reached.found or path not in code.units:
         return reached
     if not re.search(rf"\b{re.escape(symbol.rsplit('.', 1)[-1])}\b", code.source(path)):
         return reached
-    reached = code.reach(path)
+    reached = code.reach(path, None, stop)
     reached.whole.add(path)
     return reached
 

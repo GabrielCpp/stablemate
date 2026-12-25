@@ -138,7 +138,13 @@ def text_of(root: str, name: str) -> str:
             return f.read()
     from ostler.servicebook.loading import Library, is_new_form
 
-    if is_new_form(Path(directory) / "service.py"):
+    from ostler.layered.shelf import is_layered
+
+    if is_layered(Path(directory)):
+        from ostler.layered.telling import index_text
+
+        text = index_text(Path(directory), name)
+    elif is_new_form(Path(directory) / "service.py"):
         from ostler.servicebook.verbs import build_index
 
         text = build_index(Library(Path(root)).book(name))

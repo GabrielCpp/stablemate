@@ -110,10 +110,10 @@ def index_command(book: Book) -> int:
     return 0
 
 
-def _load_book_decisions(book: Book) -> list[book_decisions.Decision]:
+def load_decisions(folder: Path) -> list[book_decisions.Decision]:
     found: list[book_decisions.Decision] = []
     seen: set[Path] = set()
-    for base in (book.folder, *sorted(p.parent for p in book.folder.rglob("decisions") if p.is_dir())):
+    for base in (folder, *sorted(p.parent for p in folder.rglob("decisions") if p.is_dir())):
         dec_dir = base / "decisions"
         if dec_dir.is_dir() and dec_dir not in seen:
             seen.add(dec_dir)
@@ -130,7 +130,7 @@ def decisions_command(
     unexplained: bool,
     kind: str | None,
 ) -> int:
-    loaded = _load_book_decisions(book)
+    loaded = load_decisions(book.folder)
     if unexplained:
         named = {item for decision in loaded for item in decision.elements}
         missing = [
