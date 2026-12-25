@@ -152,6 +152,9 @@ agent reads nothing else.
 verdict = self.agent("prompts/verify.md", returns=Verdict, accept=lambda found: names_shown_pages(found, shown))
 ```
 
+A queue item starts the entry flow. A workflow whose queue items start another flow names it
+with `.queue_flow("<flow>")` on its registry, beside `.entry_point(...)`.
+
 ## Unattended resilience (waiting, then a clean stop)
 
 Runs are meant to survive a week without supervision, so the runner absorbs what it can:
@@ -543,6 +546,12 @@ what makes it safe to call unconditionally in `setup`: a resumed run keeps the
 conversation it had reached rather than being thrown back to the id the flow started
 with. `reset_session`, the not-resumable recovery and the `enter` record all behave
 exactly as they do for a chain nothing seeded.
+
+### What a turn used
+
+`self.turn_usage("<node>")` returns the tokens and the cost of the node's last turn, as its
+backend reported them. It is empty when the node has not run. A state reads it to stop a loop
+that has spent its worth.
 
 ## A stack that outlives the turn
 
