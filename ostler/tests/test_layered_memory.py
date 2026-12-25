@@ -1,8 +1,10 @@
 import pytest
 
 from layered_breaks import BOOKS
+from ostler import words
 from ostler.layered import checking
 from ostler.layered.play.memory import Memory
+from ostler.layered.play.running import run
 
 
 @pytest.fixture(params=["says which field it writes", "leaves it to what it takes"])
@@ -30,3 +32,20 @@ def test_a_picture_written_twice_under_one_name_is_one_file():
         memory.play(write(out="island.ppm", content=content))
 
     assert memory.tables[write.to] == [{"out": "island.ppm"}]
+
+
+def test_a_setting_an_entry_takes_reaches_the_core_as_its_value():
+    region = checking.opened(BOOKS / "cloud")["region"]
+
+    class Known(words.Result):
+        where = region
+
+    class WhereItStands(words.Core):
+        results = (Known,)
+
+        def run(self, where: str):
+            return Known(where=where)
+
+    memory = Memory(BOOKS / "cloud")
+
+    assert run(WhereItStands, {"where": region}, memory).where == "us-east-1"

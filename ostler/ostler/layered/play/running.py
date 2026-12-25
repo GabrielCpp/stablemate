@@ -46,10 +46,11 @@ def run(core: Any, given: dict[str, Any], memory: Memory) -> Any:
 def handed(core: Any, given: dict[str, Any], memory: Memory) -> Iterator[tuple[str, Any]]:
     """Each input of a core by its name. A setting is read by itself."""
     for name in names_of(core):
-        if name in given:
-            yield name, given[name]
-        elif isinstance(said(core).get(name), words.Setting):
-            yield name, memory.setting(said(core)[name])
+        source = given[name] if name in given else said(core).get(name)
+        if isinstance(source, words.Setting):
+            yield name, memory.setting(source)
+        elif name in given:
+            yield name, source
         else:
             raise Unsaid(f"the input `{name}` of {core.__name__}, which nothing gives")
 
