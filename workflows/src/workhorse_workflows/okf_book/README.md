@@ -28,7 +28,9 @@ the same session:
    reason, and no hole in the findings of its last reader
 3. the commit checks the repository declares
 4. `ostler book run MODULE`, unless the agent says why the app cannot run on this machine
-5. the commit of the book
+5. for a book it wrote whole, the code no step of that play ran, listed and settled as an area of
+   its own when the stack counts lines
+6. the commit of the book
 
 A book with an open hole is never committed. The run asks its operator when the agent is blocked,
 when the same finding comes back twice, and after eight turns. The answer reaches the agent's next

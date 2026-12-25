@@ -55,6 +55,11 @@ The book is finished when, in this order:
 4. `ostler book run {{ module }}`, started from `{{ app }}/`, exits 0. Where the app cannot run on
    this machine at all, say why under `unplayable`.
 
+{% if whole %}
+Give the stack a part that counts the lines the app runs, and one that runs the app's own code for
+the rules of the book, where the language has the tools. The play then lists the code no step ran.
+That code is one more area, `unrun`: have it listed and read like the others.
+{% endif %}
 When the operator answers that a behaviour stays out of the book, write that as a decision, with
 the operator's words. The readers then take it as settled.
 

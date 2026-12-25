@@ -49,14 +49,18 @@ def commit_all(repo: Path) -> None:
     git(repo, "commit", "-q", "-m", "docs: keep the book")
 
 
-def book_says(monkeypatch: pytest.MonkeyPatch, **said: list[tuple[int, str]]) -> list[str]:
-    """The book's commands answer with each pair in turn, then with green. The list returned holds the verbs asked."""
+def book_says(monkeypatch: pytest.MonkeyPatch, unrun: str = "", **said: list[tuple[int, str]]) -> list[str]:
+    """The book's commands answer with each pair in turn, then with green. The list returned holds the verbs asked. A play leaves `unrun` as the code no step ran."""
     asked: list[str] = []
     left: Said = {verb: list(answers) for verb, answers in said.items()}
 
     def _run(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
         verb = argv[3]
         asked.append(verb)
+        if verb == "run" and unrun:
+            out = Path(argv[argv.index("--out") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            _ = (out / "ledger-not-run.txt").write_text(unrun, encoding="utf-8")
         code, text = left[verb].pop(0) if left.get(verb) else GREEN
         return subprocess.CompletedProcess(argv, code, stdout=text, stderr="")
 
