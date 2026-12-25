@@ -82,6 +82,7 @@ def tree(text: str) -> ast.Module:
 
 
 LONGEST_SAMPLES = 3000
+LONGEST_FILE = 400
 
 
 def long_samples(texts: dict[str, str]) -> Iterator[str]:
@@ -93,6 +94,14 @@ def long_samples(texts: dict[str, str]) -> Iterator[str]:
             size = sum(len(ast.get_source_segment(text, one) or "") for one in node.decorator_list)
             if size > LONGEST_SAMPLES:
                 yield f"{at} gives {node.name} examples of {size} letters, and {LONGEST_SAMPLES} is the most. Cut each to the smallest sample that shows its case, and give a sample that rules share its own file in rules/"
+
+
+def long_files(texts: dict[str, str]) -> Iterator[str]:
+    """The files too long for a person to read. `service.py` grows with the entries it lists."""
+    for at, text in texts.items():
+        lines = len(text.splitlines())
+        if lines > LONGEST_FILE and at != "service.py":
+            yield f"{at} has {lines} lines, and {LONGEST_FILE} is the most. Give each part of the page, or each step of the core, a file of its own, with the name a person would call it"
 
 
 def own(text):
@@ -159,6 +168,7 @@ def check(path, ns):
     yield from misplaced_files(ns, came, texts, asked)
     yield from unlisted(ns, came, service[0])
     yield from long_samples(texts)
+    yield from long_files(texts)
     yield from unused_files(came, texts, asked)
 
 
