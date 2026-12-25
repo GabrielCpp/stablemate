@@ -6,6 +6,7 @@ import pytest
 
 from layered_breaks import BOOKS
 from layered_crud_app import CrudApp, served
+from layered_lender_app import LenderApp
 from ostler.book.cli import main
 from ostler.layered import checking
 from ostler.layered.play.session import Session
@@ -33,6 +34,23 @@ def test_an_app_that_does_what_its_book_says_is_green():
 ])
 def test_one_thing_done_otherwise_is_found_where_a_caller_meets_it(broken, entry):
     assert entry in {each.entry for each in played(broken).findings}
+
+
+def lent(broken=""):
+    return Session(checking.opened(BOOKS / "lender"), BOOKS / "lender", LenderApp(broken)).play()
+
+
+def test_a_command_that_takes_a_held_id_is_played_on_what_the_app_holds():
+    came = lent()
+
+    assert came.findings == []
+    assert came.unsaid == {}
+    assert came.never == []
+
+
+@pytest.mark.parametrize(("broken", "entry"), [("twice", "LendCommand"), ("late", "LendCommand"), ("bare", "ListCommand")])
+def test_an_app_that_lends_otherwise_is_found(broken, entry):
+    assert entry in {each.entry for each in lent(broken).findings}
 
 
 @pytest.fixture

@@ -105,16 +105,17 @@ def taken_in(takes: dict[str, Any], sends: dict[str, Any]) -> tuple[dict[str, An
             if "starts" in source.k:
                 given[name] = source.k["starts"]
                 continue
-            if wrong is None:
+            missing = source.k.get("missing", wrong)
+            if missing is None:
                 raise Unsaid(f"what happens when {place_name(name, source)} is left out")
-            return given, wrong
+            return given, missing
         value = read(asked, came, place)
         check = source.k.get("check")
         if check is not None:
-            value = check(value) if typed(asked, value) else None
+            value = check(str(came)) if place in TYPED else check(value) if typed(asked, value) else None
         if not fits(asked, value):
             if wrong is not None:
-                return given, wrong
+                return {**given, name: came}, wrong
             if place != "path":
                 raise Unsaid(f"what happens when {place_name(name, source)} does not fit its field")
         given[name] = value

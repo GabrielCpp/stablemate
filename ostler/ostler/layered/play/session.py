@@ -219,7 +219,7 @@ class Session:
         elif entry.on.name == "command":
             addresses = [one.address for one in self.entries if one.on is entry.on and one is not entry]
             for program in dict.fromkeys(address.split()[0] for address in addresses):
-                yield from (program, f"{program} no-such-word")
+                yield from (each for each in (program, f"{program} no-such-word") if not any(taken(at, each) for at in addresses))
             yield from (f"{address} one-word-too-many" for address in addresses)
 
     def again(self, asked: Asked, came: Any, says: Expected, kept: Any) -> list[Difference]:
@@ -245,6 +245,12 @@ class Session:
                     yield f"{entry.__name__}, {end or 'its answer'}"
         for around in () if only else wiring.sub_of(self.ns, words.Around):
             yield from (f"{around.__name__}, {end.__name__}" for end in around.answers or {} if end.__name__ not in met)
+
+
+def taken(address: str, line: str) -> bool:
+    """Whether a command line has the words of an address, any word standing for one in capitals."""
+    said, given = address.split(), line.split()
+    return len(said) == len(given) and all(one == other or one.isupper() for one, other in zip(said, given, strict=True))
 
 
 def ends_of(entry: Any) -> list[Any]:

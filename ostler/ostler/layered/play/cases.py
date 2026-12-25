@@ -116,7 +116,7 @@ class Picker:
         kind = wanted.of[0] if wanted.of else str
         if wanted.k.get("drawn"):
             yield "that names nothing", self.fresh(wanted)
-            if place == "path":
+            if place == "path" or "wrong" in source.k:
                 yield "of another form", "nope"
             return
         if isinstance(kind, str):

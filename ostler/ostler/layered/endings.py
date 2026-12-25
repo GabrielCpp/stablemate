@@ -57,7 +57,7 @@ def unanswered_ends(ns: dict[str, Any], entry: Any) -> None:
 
 
 def unanswered_wrong_inputs(entry: Any, told: set[Any]) -> None:
-    ends = {v.k["wrong"] for v in entry.takes.values() if isinstance(v, From) and "wrong" in v.k}
+    ends = {v.k[said] for v in entry.takes.values() if isinstance(v, From) for said in ("wrong", "missing") if said in v.k}
     if issubclass(entry, Screen):
         ends = {result for result in ends if not shown(entry, result)}
     for result in ends - told:

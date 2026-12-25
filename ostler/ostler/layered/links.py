@@ -42,18 +42,33 @@ def said(core: Any) -> dict[str, Any]:
 
 def calls(core: Any, ns: dict[str, Any]) -> Iterator[tuple[Any, dict[str, ast.expr]]]:
     """Each move or core a run starts, with the names it hands over."""
+    for call in ast.walk(written_run(core)):
+        if (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and isinstance(ns.get(call.func.id), type)
+            and issubclass(ns[call.func.id], (words.Move, words.Core))
+        ):
+            yield ns[call.func.id], {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg}
+
+
+def written_run(core: Any) -> ast.FunctionDef:
     path, first = core.run.__code__.co_filename, core.run.__code__.co_firstlineno
-    for node in ast.walk(ast.parse(open(path).read())):
-        if not (isinstance(node, ast.FunctionDef) and node.name == "run" and node.lineno == first):
-            continue
-        for call in ast.walk(node):
-            if (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and isinstance(ns.get(call.func.id), type)
-                and issubclass(ns[call.func.id], (words.Move, words.Core))
+    with open(path, encoding="utf-8") as file:
+        tree = ast.parse(file.read())
+    return next(each for each in ast.walk(tree) if isinstance(each, ast.FunctionDef) and each.lineno == first)
+
+
+def made_from(core: Any, ns: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Each name of a run that a rule makes from one input alone, with that input and the rule."""
+    out: dict[str, tuple[str, str]] = {}
+    for each in ast.walk(written_run(core)):
+        match each:
+            case ast.Assign(targets=[ast.Name(id=name)], value=ast.Call(func=ast.Name(id=rule), args=[ast.Name(id=given)])) if (
+                given in inputs(core) and hasattr(ns.get(rule), "examples")
             ):
-                yield ns[call.func.id], {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg}
+                out[name] = given, rule
+    return out
 
 
 def held_by(place: Any, n: str) -> Any:
@@ -165,8 +180,8 @@ def missing_input_defaults(entry: Any) -> Iterator[str]:
     if entry.on not in (words.call, words.command, words.line):
         return
     for name, value in entry.takes.items():
-        if isinstance(value, words.From) and value.of[0] != "path" and not {"wrong", "starts"} & set(value.k):
-            yield f"{entry.__name__} does not say what a missing {name} gives. Add starts or wrong"
+        if isinstance(value, words.From) and value.of[0] != "path" and not {"wrong", "missing", "starts"} & set(value.k):
+            yield f"{entry.__name__} does not say what a missing {name} gives. Add starts, missing or wrong"
 
 
 def unnamed_blanks(entry: Any) -> Iterator[str]:
@@ -289,10 +304,11 @@ def handed_inputs(ns: dict[str, Any]) -> tuple[list[str], list[str]]:
     bad: list[str] = []
     mismatched: list[str] = []
     for core in walking.sub(ns, words.Core):
-        types = dict(said(core))
+        types, made = dict(said(core)), made_from(core, ns)
         for called, given in calls(core, ns):
             want = wanted(called) if issubclass(called, words.Move) else dict.fromkeys(inputs(called)) | said(called)
             mismatched += wrong_handed(core, called, given, want, types)
+            mismatched += hidden_ids(core, given, want, made)
             bad += ungiven_to(core, called, given, want)
     return bad, mismatched
 
@@ -310,6 +326,20 @@ def wrong_handed(
         handed = types.get(expr.id) if isinstance(expr, ast.Name) else None
         if handed is not None and want[name] is not None and root(handed) is not root(want[name]):
             yield f"{core.__name__} hands {fname(handed)} to {called.__name__} as {name}, which is {fname(want[name])}"
+
+
+def hidden_ids(
+    core: Any, given: dict[str, ast.expr], want: dict[str, Any], made: dict[str, tuple[str, str]]
+) -> Iterator[str]:
+    """The ids that a run makes from an input typed as something else, so no link leads to them."""
+    for name, expr in given.items():
+        field = root(want.get(name))
+        came = made.get(expr.id) if isinstance(expr, ast.Name) else None
+        if came and isinstance(field, words.Field) and field.k.get("drawn") not in (None, "clock"):
+            yield (
+                f"{core.__name__} makes {fname(field)} from its input {came[0]} with {came[1]}, so nothing links the two. "
+                f"Take it as the id: From(..., of={fname(field)}, check={came[1]}, wrong=...)"
+            )
 
 
 def ungiven_to(core: Any, called: Any, given: dict[str, ast.expr], want: dict[str, Any]) -> Iterator[str]:

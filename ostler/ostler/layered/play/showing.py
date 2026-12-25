@@ -54,12 +54,15 @@ class Told:
             if source is not None and first in named(source):
                 value = getattr(source, first)
                 break
+            if worked_out(source, first):
+                value = made(source, first)
+                break
         else:
             if first not in self.given:
                 raise Unsaid(f"{{{path}}}, which nothing holds")
             value = self.given[first]
         for each in rest:
-            value = getattr(value, each)
+            value = made(value, each) if worked_out(value, each) else getattr(value, each)
         return value
 
 
@@ -80,15 +83,36 @@ def listed(rows: Any) -> list[Any]:
 
 
 def holds(item: Any, wanted: words.Field) -> bool:
+    if worked_out(item, root(wanted).__dict__.get("name", "")):
+        return declared_on(item, root(wanted).__dict__["name"]) is root(wanted)
     if isinstance(item, Reply):
         return any(root(field) is root(wanted) for field, _ in item.fields)
     return isinstance(item, words.Record) and wanted.__dict__.get("name") in vars(item)
 
 
 def part(item: Any, wanted: words.Field) -> Any:
+    if worked_out(item, root(wanted).__dict__.get("name", "")):
+        return made(item, root(wanted).__dict__["name"])
     if isinstance(item, Reply):
         return item.field(wanted)
     return getattr(item, wanted.__dict__["name"])
+
+
+def worked_out(item: Any, name: str) -> bool:
+    """Whether a name is a field that a rule makes from the other fields of the same record."""
+    return "by" in getattr(declared_on(item, name), "k", {})
+
+
+def declared_on(item: Any, name: str) -> Any:
+    owners = [root(field).__dict__.get("owner") for field, _ in item.fields] if isinstance(item, Reply) else [type(item)]
+    return next((vars(owner)[name] for owner in owners if owner and isinstance(vars(owner).get(name), words.Field)), None)
+
+
+def made(item: Any, name: str) -> Any:
+    """What the rule makes, from the fields that its inputs name."""
+    rule = declared_on(item, name).k["by"]
+    given = rule.__code__.co_varnames[: rule.__code__.co_argcount]
+    return rule(*(made(item, each) if worked_out(item, each) else part(item, declared_on(item, each)) for each in given))
 
 
 def filled(text: str, told: Told) -> str:

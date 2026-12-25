@@ -204,9 +204,13 @@ class Memory:
                 return self.draws.own(row[name])
             raise Unsaid(f"{kind.__name__}, whose rows are ordered by {name}")
 
+        compared = listed.k.get("text", "bytes")
+        if compared not in ("bytes", "letters") and sorts:
+            raise Unsaid(f"{kind.__name__}, whose text is ordered as in {compared}")
+
         def before(one: Mapping[str, Any], other: Mapping[str, Any]) -> int:
             for name, way in sorts:
-                left, right = _ranked(value(one, name)), _ranked(value(other, name))
+                left, right = (_ranked(value(each, name), compared) for each in (one, other))
                 if left != right:
                     return (-1 if left < right else 1) * (-1 if way == "down" else 1)
             return 0
@@ -220,7 +224,7 @@ class Memory:
                 if len(sorts) != 1:
                     raise Unsaid(f"{kind.__name__}, which goes on after several values")
                 (by, way) = sorts[0]
-                rows = [r for r in rows if (_ranked(r[by]) < _ranked(last)) is (way == "down") and r[by] != last]
+                rows = [r for r in rows if (_ranked(r[by], compared) < _ranked(last, compared)) is (way == "down") and r[by] != last]
         most = listed.k.get("most")
         return rows[:most] if most else rows
 
@@ -285,8 +289,10 @@ def usual(kind: Any) -> Any:
     return next((name for name in kind.answers if name is not None), None)
 
 
-def _ranked(value: Any) -> Any:
-    return "" if value is None else value
+def _ranked(value: Any, compared: str = "bytes") -> Any:
+    if value is None:
+        return ""
+    return value.lower() if compared == "letters" and isinstance(value, str) else value
 
 
 def blanks(place: Any) -> list[str]:

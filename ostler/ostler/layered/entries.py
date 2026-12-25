@@ -53,9 +53,10 @@ class Act(Said):
     "Where an input comes from: 'path', 'query', 'header', 'body', 'cookie', 'argument', 'input', 'environment', 'message', 'held'.",
     name="its name there, when it is not the name used here. A dot goes one name down in a body or a message, as in 'tool_input.command'",
     of="the field it is. The check ties it to every place that gives or takes that field",
-    wrong="the Result of a bad value",
+    wrong="the Result of a bad value, and of a missing one when nothing else is said. Its answer may name the input, and shows it as it came",
+    missing="the Result when nobody gave one, where it differs from `wrong`",
     starts="value when nobody gave one",
-    check="a rule from what came to the value. None means it is wrong. The limits of the field are looked at after it",
+    check="a rule from what came to the value. An address, a header or a command line always gives it text. None means it is wrong. The limits of the field are looked at after it",
 )
 class From(Said):
     PLACES = ("path", "query", "header", "body", "cookie", "argument", "input", "environment", "message", "held")

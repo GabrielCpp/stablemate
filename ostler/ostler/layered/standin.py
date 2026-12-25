@@ -240,7 +240,7 @@ def answered(thing: Any, kept: Kept) -> Any:
     if isinstance(thing, (words.Wait, words.Emit)):
         return Row()
     if isinstance(thing, words.Field):
-        return f"{thing.__dict__['name']} 1"
+        return sample(thing, 1)
     if isinstance(thing, words.Between):
         return thing.of[0]
     if isinstance(thing, words.Pieces):

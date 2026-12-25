@@ -39,10 +39,15 @@ def folder(book, to):
         file.write_text(text)
 
 
-SMALL, WORKER, NOTES, CRUD, PHONE, STUDIO, SIGNIN, DESKTOP, NIGHT, TICKET, FAMILY = map(
-    joined, "small worker notes crud phone studio signin desktop night ticket family".split()
+SMALL, WORKER, NOTES, CRUD, PHONE, STUDIO, SIGNIN, DESKTOP, NIGHT, TICKET, FAMILY, LENDER = map(
+    joined, "small worker notes crud phone studio signin desktop night ticket family lender".split()
 )
 CASES = {
+    "id a core makes from a plain text": replaced(replaced(replaced(
+        LENDER,
+        "found = yield FindRow(id=number)", "wanted = item_id(number)\n        found = yield FindRow(id=wanted)"),
+        "def run(self, number: Item.id)", "def run(self, number: Item.title)"),
+        "from ..places.find_row", "from ..rules.item_id import item_id\nfrom ..places.find_row"),
     "address of a call fixed as text": (replaced(SIGNIN, "At(call, company_address,", 'At(call, "auth.example.com",')),
     "call that names no product": (replaced(SIGNIN, ', product="Auth0")', ")")),
     "way back that nobody described": (re.sub(r"    sends = .*\n.*\n", "", SIGNIN)),
@@ -161,6 +166,7 @@ CASES = {
 }
 
 REASONS = {
+    "id a core makes from a plain text": "BackItem makes Item.id from its input number with item_id, so nothing l",
     "address of a call fixed as text": "At(call, 'auth.example.com') fixes an address. Write a Setting, and pu",
     "call that names no product": "At(call) does not say whose product answers. Add product=",
     "way back that nobody described": "SignInCompany is given the address /signed-in, and nobody says what it",

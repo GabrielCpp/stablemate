@@ -111,7 +111,7 @@ class Texts(Said):
     "values",
     "A list, with its exact order.",
     by="fields or blanks of the path from first to last, each up (the smallest or the earliest first) or down, or 'as given' for the order the place gives",
-    text="how text compares: 'bytes', 'letters' or a language",
+    text="how text compares: 'bytes', 'letters' (as if every letter were small, then as bytes) or a language",
     ties="what settles a tie, or 'any'",
     most="how many",
     of="only these rows. A kept field, such as Notes.owner: the rows where it equals what the move takes under that name. A condition on the row itself, such as Orders.closed_at < Order.before. Or a rule, which gets the row's fields and the move's `takes` by name. A tuple when all must hold",
