@@ -1,4 +1,5 @@
 """What a caller sends to an entry, and what the entry makes of it before its core runs."""
+from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field

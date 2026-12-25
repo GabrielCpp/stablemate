@@ -1,4 +1,5 @@
 """What an end of the book shows, worked out from the values it ended with."""
+from __future__ import annotations
 
 import re
 from dataclasses import dataclass

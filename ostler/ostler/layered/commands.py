@@ -1,4 +1,5 @@
 """The commands of `ostler book` on a book whose service imports `ostler.words`."""
+from __future__ import annotations
 
 import argparse
 import sys

@@ -1,4 +1,5 @@
 """Holds what the app shows against what the book says, and learns the values the app drew."""
+from __future__ import annotations
 
 import re
 from datetime import timedelta

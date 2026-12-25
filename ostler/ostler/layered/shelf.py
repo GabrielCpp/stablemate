@@ -1,4 +1,5 @@
 """Where the layered books of a repository stand, and how a command answers about one."""
+from __future__ import annotations
 
 import sys
 from collections.abc import Iterable

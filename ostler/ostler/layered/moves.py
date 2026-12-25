@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Any
 
 from ostler.layered.grammar import Reading, Refused, near, told, word

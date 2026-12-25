@@ -1,4 +1,5 @@
 """What a layered book says of its items: one item in full, the search index, and the decisions."""
+from __future__ import annotations
 
 import argparse
 import difflib

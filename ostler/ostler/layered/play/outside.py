@@ -1,4 +1,5 @@
 """The things outside the app: told each answer before a step, and held against the book by what the app sent them."""
+from __future__ import annotations
 
 import json
 import re

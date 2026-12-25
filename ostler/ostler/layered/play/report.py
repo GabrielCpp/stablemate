@@ -1,4 +1,5 @@
 """What a play found, as the text a person reads."""
+from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path

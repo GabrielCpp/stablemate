@@ -1,4 +1,5 @@
 """What a change of the app or of the book asks for: lines to read again, files to name, entries to play."""
+from __future__ import annotations
 
 import argparse
 import io

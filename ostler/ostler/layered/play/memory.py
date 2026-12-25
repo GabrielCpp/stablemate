@@ -1,4 +1,5 @@
 """What every place of a book holds while it is played, as its moves say it and nothing else."""
+from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Mapping

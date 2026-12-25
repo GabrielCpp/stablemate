@@ -1,4 +1,5 @@
 """The app a stack runs, reached through the parts whose `serves` names the book."""
+from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any

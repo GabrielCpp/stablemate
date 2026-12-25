@@ -1,4 +1,5 @@
 """Sends one use of an entry to the running app, and holds all that came back against the book."""
+from __future__ import annotations
 
 import json
 import re

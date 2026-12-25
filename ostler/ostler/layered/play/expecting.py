@@ -1,4 +1,5 @@
 """What the book says one use of an entry ends in, and what that end shows."""
+from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any

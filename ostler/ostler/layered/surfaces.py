@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 class Surface:
     """What one way of meeting an app can hear, show and do. Every fact has one line that says what it is."""
 

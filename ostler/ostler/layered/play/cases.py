@@ -1,4 +1,5 @@
 """The uses of an entry worth trying: a plain one, then each input at its limits and past them, one at a time."""
+from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any

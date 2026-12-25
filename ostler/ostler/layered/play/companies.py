@@ -1,4 +1,5 @@
 """What the things outside the app answer: the captures of the book, with what the app changed there since."""
+from __future__ import annotations
 
 import copy
 import json

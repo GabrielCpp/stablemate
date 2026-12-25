@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ostler.layered.entries import Around, Entry
 from ostler.layered.grammar import Refused, Said, near, word
 from ostler.layered.surfaces import command

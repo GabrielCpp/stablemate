@@ -1,4 +1,5 @@
 """What is wrong with a book on its own, before any app is started."""
+from __future__ import annotations
 
 import ast
 import traceback

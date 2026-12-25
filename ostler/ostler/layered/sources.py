@@ -1,4 +1,5 @@
 """The SOURCES file beside a book: which code of the app each file of the book says, and the mark of that code when it was read."""
+from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace

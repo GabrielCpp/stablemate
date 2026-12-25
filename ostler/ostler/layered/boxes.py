@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ostler.layered.grammar import Said, word
 from ostler.layered.parts import Part
 

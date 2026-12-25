@@ -1,4 +1,5 @@
 """The app's page in a real browser: read as a screen reader reads it, and used as a person uses it."""
+from __future__ import annotations
 
 import re
 import time

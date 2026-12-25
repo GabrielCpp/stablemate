@@ -1,4 +1,5 @@
 """One page as the book says it: what it remembers, what it runs, and what each act of a person changes."""
+from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ostler.layered.grammar import Reading, Refused, Said, near, word
 from ostler.layered.places import Place
 from ostler.layered.values import Setting

@@ -1,4 +1,5 @@
 """Runs a core of the book on what the places hold, and gives the Result it ends in."""
+from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any

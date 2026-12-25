@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ostler.layered.cores import Core
 from ostler.layered.entries import Around, many
 from ostler.layered.grammar import Refused

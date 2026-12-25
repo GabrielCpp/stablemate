@@ -1,4 +1,5 @@
 """One play of a book on one app: every entry, every input, and a look back after each change."""
+from __future__ import annotations
 
 import json
 import re

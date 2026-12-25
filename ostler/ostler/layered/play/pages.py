@@ -1,4 +1,5 @@
 """Plays the screens of a book: works out which acts reach something new, then does them on the app and compares."""
+from __future__ import annotations
 
 import re
 import time

@@ -1,4 +1,5 @@
 """The container that stands in for the companies a layered book names, when the stack gives it no definition."""
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Any

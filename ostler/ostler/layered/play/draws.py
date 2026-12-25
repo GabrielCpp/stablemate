@@ -1,4 +1,5 @@
 """The values a book leaves the app to draw: a made-up one stands in until the app shows its own."""
+from __future__ import annotations
 
 import re
 import time
