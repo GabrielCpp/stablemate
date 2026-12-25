@@ -70,7 +70,7 @@ class ByKind(Box):
     pass
 
 
-@word("layout", "Lies over the page: a dialog, a menu.", **BOX)
+@word("layout", "Lies over the page: a dialog, a menu. While it is open, nothing behind it can be used.", **BOX)
 class Over(Box):
     pass
 

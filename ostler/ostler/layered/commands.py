@@ -73,11 +73,12 @@ def look(root: Path, args: argparse.Namespace) -> int:
         assert window is not None
         camera = Camera(folder / "look", window, looks)
         played = Session(ns, folder, app, app.settings(ns), app.outside(), window, camera).play(only or pages)
-        camera.files()
+        camera.files(app.homes())
     wrong = [f"not taken  {each.entry}, {each.step}: the page is not what the book says" for each in played.findings if each.entry in pages]
-    left = [f"left over  {file.relative_to(folder)}, which no case makes any more" for file in camera.left()] if not wrong else []
-    print("\n".join([*camera.told, *left, *wrong]) or "Each look is the one the book holds.")
-    return 1 if wrong else 0
+    unseen = [f"not judged  {each}" for each in played.unsaid if each.partition(":")[0] in pages]
+    left = [f"left over  {file.relative_to(folder)}, which no case makes any more" for file in camera.left()] if not wrong and not unseen else []
+    print("\n".join([*camera.told, *left, *wrong, *unseen]) or "Each look is the one the book holds.")
+    return 1 if wrong else NOT_JUDGED if unseen else 0
 
 
 def pages_of(ns: dict[str, Any]) -> set[str]:

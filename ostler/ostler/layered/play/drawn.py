@@ -24,7 +24,7 @@ KINDS = {"number": "spinbutton", "search": "searchbox"}
 
 @dataclass(frozen=True)
 class Line:
-    """One thing on a page. `value` is what a box holds, and `on` whether a check is set."""
+    """One thing on a page. `value` is what a box holds, `on` whether a check is set, and `over` the dialog or menu it stands in."""
 
     role: str
     text: str
@@ -33,6 +33,7 @@ class Line:
     on: bool | None = None
     part: Any = None
     row: Any = None
+    over: Any = None
 
     def __str__(self) -> str:
         told = f"{self.role} {self.text!r}" if self.role != WORDS else f"the words {self.text!r}"
@@ -55,7 +56,7 @@ def _drawn(sheet: Sheet, part: Any, item: Any) -> Iterator[Line]:
     if isinstance(part, words.Space):
         return
     if isinstance(part, str):
-        yield Line(WORDS, sheet.value(part, item))
+        yield Line(WORDS, sheet.value(part, item), part=part)
         return
     if part.k.get("when") is not None and not sheet.value(part.k["when"], item):
         return
@@ -67,6 +68,8 @@ def _drawn(sheet: Sheet, part: Any, item: Any) -> Iterator[Line]:
         yield from _table(sheet, part)
     elif isinstance(part, (words.Column, words.Row, words.Grid, words.Group, words.Line)):
         yield from _drawn(sheet, part.of, item)
+    elif isinstance(part, words.Over):
+        yield from (replace(line, over=line.over or part) for line in _drawn(sheet, part.of, item))
     elif type(part) in ROLES:
         yield from _line(sheet, part, item)
     else:
@@ -125,6 +128,12 @@ def _words(sheet: Sheet, part: Any, shown: Any, item: Any) -> str:
     value = sheet.value(shown, item)
     written = part.k.get("written")
     return as_text(written(value) if written is not None and shown is not part.k.get("name") else value)
+
+
+def on_top(found: list[Line]) -> list[Line]:
+    """The lines of the last dialog or menu to open, or every line when none lies over the page."""
+    last = next((line.over for line in reversed(found) if line.over), None)
+    return [line for line in found if line.over is last]
 
 
 def together(found: list[Line]) -> list[Line]:

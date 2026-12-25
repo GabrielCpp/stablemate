@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from typing import Any, Protocol
 from urllib.parse import urlsplit
@@ -17,12 +17,21 @@ NODE = re.compile(r'^([\w-]+)(?: "((?:[^"\\]|\\.)*)")?((?: \[[^\]]*\])*)$')
 READ_WHOLE = ("heading", "button", "link", "img", "checkbox", "switch", "radio", "progressbar", "tab", "menuitem")
 BOXES = ("textbox", "searchbox", "spinbutton", "combobox", "slider", "listbox")
 ANNOUNCED = ("alert", "status")
+OVER = ("dialog", "alertdialog", "menu")
+ON_TOP = ", ".join(["dialog[open]:visible", *(f"[role={role}]:visible" for role in OVER)])
 SELECTED = "e => typeof e.value === 'string' ? [e.value, e.selectionStart, e.selectionEnd] : null"
 PATIENCE = 5.0
 SHOWS = ("image", "font", "media")
 MEASURED = """() => {
-  const hex = (c) => { const n = (c.match(/[\\d.]+/g) || []).map(Number);
-    return n.length > 3 && n[3] === 0 ? "" : "#" + n.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join(""); };
+  const paint = new OffscreenCanvas(1, 1).getContext("2d");
+  const parts = (c) => {
+    if (c.startsWith("rgb")) { const [r, g, b, a = 1] = c.match(/[\\d.]+/g).map(Number); return [r, g, b, Math.round(a * 255)]; }
+    paint.clearRect(0, 0, 1, 1); paint.fillStyle = c; paint.fillRect(0, 0, 1, 1);
+    return [...paint.getImageData(0, 0, 1, 1).data]; };
+  const hex = (c) => { const n = parts(c);
+    return n[3] ? "#" + n.slice(0, n[3] < 255 ? 4 : 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("") : ""; };
+  const endless = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime === Infinity);
+  endless.forEach((a) => a.cancel());
   const own = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(" ").replace(/\\s+/g, " ").trim();
   const out = [];
   for (const e of document.body.querySelectorAll("*")) {
@@ -38,6 +47,7 @@ MEASURED = """() => {
     if (parseFloat(s.borderTopLeftRadius) > 0) facts.push(`round ${s.borderTopLeftRadius}`);
     out.push(facts.join("  "));
   }
+  endless.forEach((a) => a.play());
   return out;
 }"""
 
@@ -61,7 +71,7 @@ class Window(Protocol):
 
     def read(self) -> Shown: ...
 
-    def use(self, what: str, line: Line, nth: int, value: Any) -> None: ...
+    def use(self, what: str, line: Line, nth: int, behind: int, value: Any) -> None: ...
 
     def wait(self, seconds: float) -> None: ...
 
@@ -101,9 +111,12 @@ class Browser:
         return Shown(seen(self.page.locator("body").aria_snapshot()), self.page.title(),
                      came.path + (f"?{came.query}" if came.query else ""), focus, typed, selected)
 
-    def use(self, what: str, line: Line, nth: int, value: Any) -> None:
+    def use(self, what: str, line: Line, nth: int, behind: int, value: Any) -> None:
+        """Uses the line at `nth` among those alike. `behind` counts the ones that a dialog or a menu lies over."""
         role: Any = line.role
-        found = self.page.get_by_role(role, name=line.text, exact=True).nth(nth)
+        top = self.page.locator(ON_TOP)
+        on, at = (top.last, nth) if line.over and top.count() else (self.page, nth + behind)
+        found = on.get_by_role(role, name=line.text, exact=True).nth(at)
         acts: dict[str, Callable[[], Any]] = {"type": lambda: found.fill(value), "key": lambda: found.press(value)}
         self._try(acts.get(what, found.click), f"a person cannot {what} {line.role} {line.text!r}")
 
@@ -129,12 +142,14 @@ class Browser:
         if before:
             self.page.set_viewport_size(before)
 
-    def files(self) -> Iterator[tuple[str, bytes | None]]:
-        """Each picture, font and sound the pages loaded, by its address. One of another company comes without its content."""
+    def files(self, homes: Iterable[str] = ()) -> Iterator[tuple[str, bytes | None]]:
+        """Each picture, font and sound the pages loaded, by its path. One that none of the app's own addresses gives comes without its content."""
+        own = [self.address, *homes]
         for address in sorted(self.shows):
-            if address.startswith(self.address + "/"):
+            home = next((home for home in own if address.startswith(home + "/")), None)
+            if home:
                 came = self.page.request.get(address)
-                yield address.removeprefix(self.address), came.body() if came.ok else None
+                yield address.removeprefix(home), came.body() if came.ok else None
             elif address.startswith("http"):
                 yield address, None
 
@@ -155,7 +170,9 @@ def _flat(node: Any) -> Iterator[Line]:
         [Line(WORDS, inner)] if inner else [])
     words = " ".join(line.text for line in below)
     off = "[disabled]" in facts
-    if role == WORDS:
+    if role in OVER:
+        yield from (replace(line, over=line.over or below) for line in below)
+    elif role == WORDS:
         yield from below
     elif role in BOXES:
         yield Line(role, name, _held(inner), off)

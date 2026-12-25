@@ -38,6 +38,10 @@ class Placed:
         part = self._part(program=False)
         return self.stack.at(part.address or part.name)
 
+    def homes(self) -> list[str]:
+        """Where each part of the stack that answers calls does so."""
+        return [at.rstrip("/") for at in self.stack.addresses().values() if at.startswith("http")]
+
     def cut(self) -> bool:
         """Takes away the parts that keep what the book's app stores. Answers whether there is one."""
         for part in self._keeping():

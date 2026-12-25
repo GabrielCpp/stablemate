@@ -32,7 +32,7 @@ def taken(tmp_path):
         with Browser(f"http://127.0.0.1:{app.server_port}") as window:
             camera = look.Camera(tmp_path / "look", window, looks)
             Session(ns, TICKET, cast(Any, None), {ns["token"]: "s3cret"}, Outside(outside, ("TrackerTicket",)), window, camera).play()
-            camera.files()
+            camera.files(())
             return camera
 
     yield take
@@ -81,7 +81,7 @@ def test_the_command_keeps_the_look_and_the_files_and_names_what_no_case_makes(t
     at = {"web": f"http://127.0.0.1:{app.server_port}", "others": outside}
     came = []
     stack = SimpleNamespace(
-        file="stack.yml", parts=parts, settings=lambda _: {"TRACKER_TOKEN": "s3cret"}, at=at.get, answering=list,
+        file="stack.yml", parts=parts, settings=lambda _: {"TRACKER_TOKEN": "s3cret"}, at=at.get, addresses=lambda: at, answering=list,
         up=lambda: came.append("up"), down=lambda: came.append("down"),
     )
     monkeypatch.setattr("ostler.layered.commands.open_v1_stack", lambda *_, **__: stack)

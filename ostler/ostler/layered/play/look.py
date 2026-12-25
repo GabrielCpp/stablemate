@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -34,8 +35,8 @@ class Camera:
             self.keep(named.with_name(f"{named.name}.{size}.{theme}.png"), picture)
             self.keep(named.with_name(f"{named.name}.{size}.{theme}.values"), "".join(f"{one}\n" for one in measures).encode())
 
-    def files(self) -> None:
-        for address, content in self.window.files():
+    def files(self, homes: Iterable[str]) -> None:
+        for address, content in self.window.files(homes):
             if content is None:
                 self.told.append(f"not kept  {address}, which another address gives")
             else:

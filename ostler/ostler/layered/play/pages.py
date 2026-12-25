@@ -12,7 +12,7 @@ from ostler.layered.links import many
 from ostler.layered.play import cases
 from ostler.layered.play.browser import Lost, Shown, Window, until
 from ostler.layered.play.draws import Draws, Unsaid
-from ostler.layered.play.drawn import WORDS, Line, lines, together
+from ostler.layered.play.drawn import WORDS, Line, lines, on_top, together
 from ostler.layered.play.look import Camera
 from ostler.layered.play.matching import Difference, brief, fitted
 from ostler.layered.play.memory import usual
@@ -134,7 +134,7 @@ class Pages:
 
     def events(self, sheet: Sheet) -> Iterator[Event]:
         """What a person can do on the page now. A list is tried on its first row and on its last."""
-        found = [line for line in lines(sheet) if line.part is not None and not line.off]
+        found = [line for line in on_top(lines(sheet)) if line.part is not None and not line.off]
         for line in found:
             rows = [one.row for one in found if one.part is line.part]
             if line.row is not None and line.row is not rows[0] and line.row is not rows[-1]:
@@ -184,35 +184,37 @@ class Pages:
             self.window.open(NOWHERE if entry.address == "anything else" else sheet.address)
         if held and self.outside:
             found = self.compared(meanwhile or [])
-            self.pictured(entry, meanwhile or [], [*done, "while it waits"], found)
+            self.pictured(sheet, entry, meanwhile or [], [*done, "while it waits"], found)
             self.outside.release()
             if found:
                 done.append("while it waits")
                 return found + self.outside.held(calls, self.memory)
         found = self.compared(lines(sheet), sheet, moved=sheet.focus is not focus)
-        self.pictured(entry, lines(sheet), done, found)
+        self.pictured(sheet, entry, lines(sheet), done, found)
         return found + (self.outside.held(calls, self.memory) if self.outside else [])
 
-    def pictured(self, entry: Any, shown: list[Line], done: list[str], found: list[Difference]) -> None:
-        if self.camera and not found:
+    def pictured(self, sheet: Sheet, entry: Any, shown: list[Line], done: list[str], found: list[Difference]) -> None:
+        if self.camera and not found and sheet.entry is entry:
             self.camera.take(entry, shown, done)
 
-    def where(self, sheet: Sheet, event: Event) -> tuple[Line, int] | None:
-        """The line an event is for, and which one it is among those a person would call the same."""
+    def where(self, sheet: Sheet, event: Event) -> tuple[Line, int, int] | None:
+        """The line an event is for, which one it is among those a person would call the same, and how many lie behind it."""
         now = lines(sheet)
         mine = [line for line in now if line.part is event.part and not line.off]
         line = next((one for one in mine if key_of(one.row) == key_of(event.row)), mine[0] if mine else None)
         if line is None:
             return None
         same = [one for one in now if (one.role, one.text) == (line.role, line.text)]
-        return replace(line, text=self.memory.draws.own(line.text)), next(at for at, one in enumerate(same) if one is line)
+        level = [one for one in same if one.over is line.over]
+        nth = next(at for at, one in enumerate(level) if one is line)
+        return replace(line, text=self.memory.draws.own(line.text)), nth, len(same) - len(level) if line.over else 0
 
     def compared(self, says: list[Line], sheet: Sheet | None = None, *, moved: bool = False) -> list[Difference]:
         """What differs once the page has had time to settle. What differed before is not waited for again."""
         draws, found, began = self.memory.draws, list[Difference](), time.monotonic()
         for shown in until(self.window, SETTLES):
             before = draws.mark()
-            found = differ(together(says), together(shown.lines), draws)
+            found = self.read(says, shown.lines)
             found += self.around(shown, sheet, moved)
             if not found:
                 return []
@@ -220,6 +222,18 @@ class Pages:
             if self.known.issuperset(each.text for each in found) and time.monotonic() - began > SEEN_BEFORE:
                 break
         self.known.update(each.text for each in found)
+        return found
+
+    def read(self, says: list[Line], shown: list[Line]) -> list[Difference]:
+        """Compares what lies over the page alone when both have it. An app may also draw it at the end of the page."""
+        draws, over = self.memory.draws, [line for line in says if line.over]
+        if over and any(line.over for line in shown):
+            return differ(together(on_top(says)), together(on_top(shown)), draws)
+        before = draws.mark()
+        found = differ(together(says), together(shown), draws)
+        if found and over:
+            draws.back(before)
+            found = differ(together([*(line for line in says if not line.over), *over]), together(shown), draws)
         return found
 
     def around(self, shown: Shown, sheet: Sheet | None, moved: bool) -> Iterator[Difference]:
