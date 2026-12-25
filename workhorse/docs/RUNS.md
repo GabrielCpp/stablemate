@@ -53,14 +53,13 @@ workhorse-coder control --run /absolute/run/dir stop
 Every workflow command supports `stop` on Linux, macOS, and Windows through WSL.
 It uses the same interruption cleanup as Ctrl-C: stop the active agent, record the
 interruption, preserve the checkpoint, and exit the run with code 130. The request
-is handled when the run next polls control, including during streaming and waits;
-a busy script node can delay it until a state boundary.
+wakes the run wherever it is: in a turn, in a wait, or inside a node blocked on a child
+process, whose processes end with it.
 
 The command prints `stop accepted` and exits 0 when the run acknowledges the
-request, without waiting for shutdown. A run busy in a step that reads no request
-cannot acknowledge it yet. The request waits in the run's queue, and the command
-prints `stop queued`, names the state the run is in, and exits 0. The run stops at
-its next check. With `--wait`, the command then blocks until the pid is gone. A
+request, without waiting for shutdown. A run held inside a compiled call that lets no
+other thread run cannot acknowledge it yet. The command then prints `stop queued`, names
+the state the run is in, and exits 0. The run stops once that call ends. With `--wait`, the command then blocks until the pid is gone. A
 missing listener or an unsupported action exits 1. The command never falls back to
 sending an OS signal. A run using an older engine
 needs `control --run /absolute/run/dir reload --core` before it supports `stop`.

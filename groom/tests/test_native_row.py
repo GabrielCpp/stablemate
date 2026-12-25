@@ -82,35 +82,14 @@ def test_live_control_socket_is_authoritative_without_a_wait_cache():
 
         parked = True
 
-        def handle_questions(_req):
-            if parked:
-                return {
-                    "ok": True,
-                    "questions": [
-                        {
-                            "path": str(run_dir / "context.md"),
-                            "question": "Continue review?",
-                            "kind": "operator",
-                            "since": "2026-04-20T00:00:00+00:00",
-                        }
-                    ],
-                }
-            return {"ok": True, "questions": []}
-
+        asked: dict[str, object] = {
+            "path": str(run_dir / "context.md"),
+            "question": "Continue review?",
+            "kind": "operator",
+            "since": "2026-04-20T00:00:00+00:00",
+        }
         ch = control.SocketChannel.open(run_dir)
-        stop = False
-        import threading
-
-        def serve():
-            while not stop:
-                req = ch.take()
-                if req is not None:
-                    ch.reply(handle_questions(req))
-                else:
-                    time.sleep(0.005)
-
-        worker = threading.Thread(target=serve, daemon=True)
-        worker.start()
+        control.questions_with(lambda: [asked] if parked else [])
         try:
             groom_app._sync_native_row(run)
             wf = state.WORKFLOWS["R-live"]
@@ -132,8 +111,7 @@ def test_live_control_socket_is_authoritative_without_a_wait_cache():
             assert row_after["gate_count"] == 0
             assert alerts.live_status(run="R-live")[0]["wait_kind"] == ""
         finally:
-            stop = True
-            worker.join(timeout=1.0)
+            control.questions_with(None)
             ch.close()
 
 

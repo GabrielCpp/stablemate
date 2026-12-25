@@ -16,6 +16,7 @@ from workhorse import otel, sessions, turnkey
 from workhorse.artifacts import ArtifactWriter
 from workhorse.config_run import RunConfig
 from workhorse.context import WorkflowContext
+from workhorse.control_cut import Cuttable
 from workhorse.manifest import ManifestContext
 from workhorse.runner.backends import AgentProfile
 from workhorse.runner.spec import AgentNode, OutputSpec
@@ -251,7 +252,8 @@ class Engine(EngineAgentCli):
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
             try:
-                return spec.fn(self.env.log, *args, **kwargs)
+                with Cuttable(f"in node '{spec.name}'"):
+                    return spec.fn(self.env.log, *args, **kwargs)
             except Exception as exc:  # noqa: BLE001 — re-raised below, after the budget
                 last = exc
                 if attempt < attempts:

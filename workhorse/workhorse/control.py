@@ -2,259 +2,251 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
 import select
-import socket
-import tempfile
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+import threading
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Protocol
 
-from workhorse._vendor.stablemate_core import sockets as sockets_core
 from workhorse._vendor.stablemate_core.clock import Clock
+from workhorse.control_request import (
+    ANSWER,
+    QUESTIONS,
+    RELOAD,
+    STATUS,
+    STOP,
+    SWITCH_PROFILE,
+    ControlProtocolError,
+    Request,
+    Unanswered,
+)
+from workhorse.control_socket import (
+    BACKLOG,
+    POINTER_FILE,
+    REPLY_LIMIT,
+    REQUEST_LIMIT,
+    SOCKET_FILE,
+    ControlListener,
+    Reply,
+    bound,
+    listening,
+    send,
+)
 
-STATUS = "status"
+HELD_FILE = "control.held.json"
 
-QUESTIONS = "questions"
-
-ANSWER = "answer"
-
-STOP = "stop"
-
-SOCKET_FILE = "control.sock"
-
-POINTER_FILE = "control.sock.path"
-
-_SUN_PATH_MAX = 100
-
-
-REQUEST_LIMIT = 64 * 1024
-
-REPLY_LIMIT = 64 * 1024 * 1024
-
-BACKLOG = 64
-
-CONNECT_RETRY_S = 0.1
+NOT_BLOCKED: Reply = {
+    "ok": False,
+    "error": "this run is not blocked on an operator gate right now",
+}
 
 logger = logging.getLogger(__name__)
 
 
-class ControlProtocolError(Exception):
-    """A message that could not be framed: over its limit with no newline in sight."""
+class ControlChannel:
+    """The requests this run took and has not acted on yet, and the answer each one gets as it arrives.
 
+    `held` is replaced and never changed in place, so a signal handler reads it without the lock.
+    """
 
-class Unanswered(Exception):
-    """A request the run took into its queue and has not answered yet, because the step it is in reads none."""
-
-
-@dataclass(frozen=True)
-class Request:
-    """What an operator asked for, as it arrived on the channel."""
-
-    action: str = "reload"
-    core: bool = False
-    at_boundary: bool = False
-    cli: str = ""
-    profile: str = ""
-    path: str = ""
-    body: str = ""
-    requested_at: str = ""
-    params: dict[str, object] = field(default_factory=dict)
-
-    @property
-    def cuts_the_turn(self) -> bool:
-        """Whether this interrupts the streaming turn instead of waiting for a boundary."""
-        return not self.at_boundary
-
-    def to_json(self) -> str:
-        payload: dict[str, object] = {
-            "action": self.action,
-            "core": self.core,
-            "at_boundary": self.at_boundary,
-            "cli": self.cli,
-            "profile": self.profile,
-            "path": self.path,
-            "body": self.body,
-            "requested_at": self.requested_at or datetime.now(UTC).isoformat(),
-        }
-        if self.params:
-            payload["params"] = dict(self.params)
-        return json.dumps(payload)
-
-    @classmethod
-    def from_raw(cls, raw: object) -> "Request | None":
-        """A request from a decoded JSON payload, or None when it is not one."""
-        if not isinstance(raw, dict):
-            return None
-        raw_params = raw.get("params")
-        params = (
-            {str(k): v for k, v in raw_params.items()}
-            if isinstance(raw_params, dict)
-            else {}
-        )
-        return cls(
-            action=str(raw.get("action", "reload")),
-            core=bool(raw.get("core", False)),
-            at_boundary=bool(raw.get("at_boundary", False)),
-            cli=str(raw.get("cli", "")),
-            profile=str(raw.get("profile", "")),
-            path=str(raw.get("path", "")),
-            body=str(raw.get("body", "")),
-            requested_at=str(raw.get("requested_at", "")),
-            params=params,
-        )
-
-
-class ControlChannel(Protocol):
-    """A source of operator requests that a `select` can wait on."""
-
-    def fileno(self) -> int | None: ...
-
-    def take(self) -> Request | None: ...
-
-    def reply(self, payload: dict[str, object]) -> None: ...
-
-    def close(self) -> None: ...
-
-
-class NullChannel:
-    """No channel at all: the default, and what every unit test gets."""
+    def __init__(self, held: Iterable[Request] = ()) -> None:
+        self._lock = threading.RLock()
+        self._gate: Callable[[Request], Reply] | None = None
+        self.held: tuple[Request, ...] = tuple(held)
+        self.on_cut: Callable[[], None] | None = None
 
     def fileno(self) -> int | None:
+        """What a `select` waits on: readable while a cutting request is held, or once a gate is answered."""
         return None
 
-    def take(self) -> Request | None:
-        return None
-
-    def reply(self, payload: dict[str, object]) -> None:
-        return None
+    def poll(self) -> None:
+        """Take note of what arrived since the last look."""
 
     def close(self) -> None:
-        return None
+        """Take no more requests."""
+
+    def heard(self) -> bool:
+        """Whether a cut was waiting to be heard, which it no longer is."""
+        return True
+
+    def arrive(self, request: Request) -> Reply:
+        """Answer `request`, holding it when it takes effect later."""
+        if request.action == STATUS:
+            return _described()
+        if request.action == QUESTIONS:
+            return _pending_questions()
+        with self._lock:
+            if request.action == ANSWER:
+                return self._gate(request) if self._gate is not None else NOT_BLOCKED
+            if request.action == STOP:
+                reply = Reply(ok=True, action=STOP)
+            elif request.action == RELOAD:
+                reply = Reply(ok=True, cut=request.cuts)
+            elif request.action == SWITCH_PROFILE:
+                reply = Reply(ok=True, queued=True, profile=request.profile, cut=False)
+            else:
+                logger.warning("ignoring an unknown control action: %s", request.action)
+                return {"error": f"this run does not know the action {request.action!r}"}
+            self.held = (*self.held, request)
+            return reply
+
+    def cutting(self) -> Request | None:
+        """The held request that ends what the run is doing, a stop before any reload."""
+        held = self.held
+        return next((r for r in held if r.action == STOP), None) or next((r for r in held if r.cuts), None)
+
+    def acted(self, request: Request | None) -> None:
+        """Let go of `request`, now that it took effect."""
+        with self._lock:
+            self.held = tuple(r for r in self.held if r is not request)
+
+    @contextmanager
+    def answering(self, gate: Callable[[Request], Reply]) -> Iterator[None]:
+        """Give every `answer` to `gate` for as long as the block runs."""
+        with self._lock:
+            self._gate = gate
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._gate = None
+
+
+class NullChannel(ControlChannel):
+    """No channel at all: the default, and what every unit test gets."""
 
 
 NULL_CHANNEL = NullChannel()
 
 
-class SocketChannel:
-    """A `AF_UNIX` listener in the run dir, accepted from the caller's own `select`."""
+class SocketChannel(ControlChannel):
+    """The channel on a socket in the run dir, answered from a thread of its own."""
 
-    def __init__(self, path: Path, listener: socket.socket) -> None:
-        self.path = path
-        self._listener = listener
-        self._conn: socket.socket | None = None
+    def __init__(self, run_dir: Path) -> None:
+        super().__init__(_taken_over(run_dir))
+        self._awake, self._wake = os.pipe()
+        os.set_blocking(self._awake, False)
+        self._answered = False
+        self._unheard = False
+        self._show()
+        try:
+            self.path, listener = bound(run_dir)
+        except OSError:
+            os.close(self._awake)
+            os.close(self._wake)
+            raise
+        self._run_dir = run_dir
+        self._listener = ControlListener(self.path, listener, self.arrive, self._came, self._signal)
 
     @classmethod
     def open(cls, run_dir: str | Path) -> "SocketChannel":
-        """Bind the channel for `run_dir`, replacing a socket no one is listening on."""
-        directory = Path(run_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        path = _socket_path(directory)
-        if path.exists():
-            if _is_live(path):
-                raise OSError(f"another run is already listening on {path}")
-            path.unlink()
-        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        listener.bind(str(path))
-        os.chmod(path, 0o600)
-        listener.listen(BACKLOG)
-        listener.setblocking(False)
-        return cls(path, listener)
+        """Listen for `run_dir`, replacing a socket no one is listening on."""
+        return cls(Path(run_dir))
 
     def fileno(self) -> int | None:
-        return self._listener.fileno()
+        return self._awake
 
-    def take(self) -> Request | None:
-        """Accept a waiting connection and read its one request, or None."""
-        self._drop_connection()
-        try:
-            conn, _ = self._listener.accept()
-        except (BlockingIOError, OSError):
-            return None
-        conn.settimeout(2.0)
-        try:
-            raw = _read_message(conn, limit=REQUEST_LIMIT)
-        except (OSError, ControlProtocolError) as exc:
-            logger.warning("ignoring an unreadable control message: %s", exc)
-            conn.close()
-            return None
-        if not raw:
-            conn.close()
-            return None
-        try:
-            payload = json.loads(raw)
-        except ValueError as exc:
-            logger.warning("ignoring a control message that is not JSON: %s", exc)
-            conn.close()
-            return None
-        request = Request.from_raw(payload)
-        if request is None:
-            logger.warning("ignoring a control message that is not a JSON object")
-            conn.close()
-            return None
-        self._conn = conn
-        return request
+    def poll(self) -> None:
+        with self._lock:
+            self._answered = False
+            self._show()
 
-    def reply(self, payload: dict[str, object]) -> None:
-        """Answer the request just taken, if its connection is still there."""
-        conn, self._conn = self._conn, None
-        if conn is None:
-            return
-        try:
-            conn.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-        except OSError as exc:
-            logger.debug("control reply not delivered: %s", exc)
-        finally:
-            conn.close()
+    def acted(self, request: Request | None) -> None:
+        with self._lock:
+            super().acted(request)
+            self._show()
 
     def close(self) -> None:
-        self._drop_connection()
-        try:
-            self._listener.close()
-        finally:
-            self.path.unlink(missing_ok=True)
-            pointer = self.path.parent / POINTER_FILE
-            if pointer.name != self.path.name:
-                pointer.unlink(missing_ok=True)
+        self._listener.close()
+        (self._run_dir / POINTER_FILE).unlink(missing_ok=True)
+        os.close(self._awake)
+        os.close(self._wake)
 
-    def _drop_connection(self) -> None:
-        conn, self._conn = self._conn, None
-        if conn is not None:
-            conn.close()
+    def _came(self, request: Request) -> None:
+        """Wake the run for `request`, once its sender has the reply."""
+        with self._lock:
+            self._answered = self._answered or request.action == ANSWER
+            self._show()
+        cut = self.cutting()
+        if self.on_cut is not None and request.cuts and cut is not None:
+            if request.action == STOP or cut.action != STOP:
+                self._unheard = True
+
+    def _signal(self) -> bool:
+        """Signal a cut nobody heard yet: a signal that lands just before a system call does not end it."""
+        on_cut = self.on_cut
+        if not self._unheard or on_cut is None:
+            return False
+        on_cut()
+        return True
+
+    def heard(self) -> bool:
+        unheard, self._unheard = self._unheard, False
+        return unheard
+
+    def _show(self) -> None:
+        """Make the descriptor readable exactly while there is something to wake for."""
+        wanted = self._answered or self.cutting() is not None
+        woken = bool(select.select([self._awake], [], [], 0)[0])
+        if wanted and not woken:
+            os.write(self._wake, b"x")
+        elif woken and not wanted:
+            os.read(self._awake, 1)
 
 
-class FakeChannel:
+class FakeChannel(ControlChannel):
     """Scripted requests, for a test that wants the behaviour and not the socket."""
 
     def __init__(self, *requests: Request) -> None:
+        super().__init__()
         self.pending: list[Request] = list(requests)
-        self.replies: list[dict[str, object]] = []
+        self.replies: list[Reply] = []
         self.closed = False
 
-    def fileno(self) -> int | None:
-        return None
-
-    def take(self) -> Request | None:
-        return self.pending.pop(0) if self.pending else None
-
-    def reply(self, payload: dict[str, object]) -> None:
-        self.replies.append(payload)
+    def poll(self) -> None:
+        """Deliver scripted requests until the run has one to act on."""
+        held = self.held
+        while self.pending and self.held is held:
+            request = self.pending.pop(0)
+            self.replies.append(self.arrive(request))
+            if request.action == ANSWER:
+                return
 
     def close(self) -> None:
         self.closed = True
+
+
+def hand_over(run_dir: Path, channel: ControlChannel) -> None:
+    """Leave what `channel` still holds for the process that replaces this one."""
+    if channel.held:
+        (run_dir / HELD_FILE).write_text(
+            json.dumps([json.loads(request.to_json()) for request in channel.held]), encoding="utf-8"
+        )
+
+
+def _taken_over(run_dir: Path) -> list[Request]:
+    """What the process this one replaced still held, read once."""
+    path = run_dir / HELD_FILE
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        logger.warning("ignoring the held requests in %s: %s", path, exc)
+        raw = []
+    path.unlink(missing_ok=True)
+    found = [Request.from_raw(item) for item in raw] if isinstance(raw, list) else []
+    return [request for request in found if request is not None]
 
 
 class _Watch:
     """The channel this process's run is reachable on, set once when the run starts."""
 
     channel: ControlChannel = NULL_CHANNEL
-    held: Request | None = None
-    report: Callable[[], dict[str, object]] | None = None
+    report: Callable[[], Reply] | None = None
     asked: Callable[[], list[dict[str, object]]] | None = None
 
 
@@ -264,13 +256,12 @@ _watch = _Watch()
 def arm(channel: ControlChannel | None) -> None:
     """Make `channel` the one this process answers on."""
     _watch.channel = channel or NULL_CHANNEL
-    _watch.held = None
     if channel is None:
         _watch.report = None
         _watch.asked = None
 
 
-def report_with(describe: Callable[[], dict[str, object]] | None) -> None:
+def report_with(describe: Callable[[], Reply] | None) -> None:
     """Say how this process answers `status`."""
     _watch.report = describe
 
@@ -281,22 +272,8 @@ def questions_with(pending: Callable[[], list[dict[str, object]]] | None) -> Non
 
 
 def armed() -> ControlChannel:
-    """The installed channel — `NULL_CHANNEL` when no run is attached."""
+    """The installed channel, `NULL_CHANNEL` when no run is attached."""
     return _watch.channel
-
-
-def _delivered(channel: ControlChannel) -> Request | None:
-    """The next request off `channel` that a consumer has to decide about, or None."""
-    while True:
-        request = channel.take()
-        if request is None:
-            return None
-        if request.action == STATUS:
-            channel.reply(_described())
-        elif request.action == QUESTIONS:
-            channel.reply(_pending_questions())
-        else:
-            return request
 
 
 def _described() -> dict[str, object]:
@@ -323,29 +300,6 @@ def _pending_questions() -> dict[str, object]:
         return {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
 
 
-def take() -> Request | None:
-    """The next request off the channel, or None."""
-    return _delivered(_watch.channel)
-
-
-def outstanding() -> Request | None:
-    """A held request first, then the channel — what a site allowed to act on both asks."""
-    held, _watch.held = _watch.held, None
-    if held is not None:
-        return held
-    return _delivered(_watch.channel)
-
-
-def hold(request: Request) -> None:
-    """Put a delivered request back, for the next site that is allowed to act on it."""
-    _watch.held = request
-
-
-def answer(payload: dict[str, object]) -> None:
-    """Reply on the armed channel to the request just taken."""
-    _watch.channel.reply(payload)
-
-
 def wait_until(
     predicate: Callable[[], bool] | None,
     *,
@@ -354,135 +308,52 @@ def wait_until(
     channel: ControlChannel = NULL_CHANNEL,
     tick: float = 1.0,
 ) -> Request | None:
-    """Wait up to `timeout`, woken early by a control request or by `predicate`."""
+    """Wait up to `timeout`, ended early by `predicate` or by a request that cuts, which is returned."""
     remaining = timeout
     while True:
+        channel.poll()
         if predicate is not None and predicate():
             return None
-        request = _delivered(channel)
-        if request is not None:
-            return request
-        if remaining <= 0:
-            return None
+        cut = channel.cutting()
+        if cut is not None or remaining <= 0:
+            return cut
         slice_s = min(tick, remaining)
         fd = channel.fileno()
         if fd is None:
             clock.sleep(slice_s)
-        else:
-            ready, _, _ = select.select([fd], [], [], slice_s)
-            if ready:
-                request = _delivered(channel)
-                if request is not None:
-                    return request
+        elif select.select([fd], [], [], slice_s)[0]:
+            continue
         remaining -= slice_s
 
 
-def send(run_dir: str | Path, request: Request, *, timeout: float = 5.0) -> dict[str, object]:
-    """Deliver `request` to the run listening on `run_dir` and return its reply."""
-    path = _socket_path(Path(run_dir))
-    client = _connected(path, timeout)
-    try:
-        client.sendall((request.to_json() + "\n").encode("utf-8"))
-        try:
-            raw = _read_message(client, limit=REPLY_LIMIT)
-        except TimeoutError as exc:
-            raise Unanswered(
-                f"the run on {path} holds the request in its queue and gave no answer within {timeout:g}s"
-            ) from exc
-        except OSError:
-            return {}
-        if not raw:
-            return {}
-        try:
-            reply = json.loads(raw)
-        except ValueError:
-            return {}
-        return reply if isinstance(reply, dict) else {}
-    finally:
-        client.close()
-
-
-def _connected(path: Path, timeout: float) -> socket.socket:
-    """A client connected to `path`, waiting up to `timeout` while a run between two waits has a full queue."""
-    try:
-        return sockets_core.connected(path, timeout, retry_s=CONNECT_RETRY_S)
-    except FileNotFoundError as exc:
-        raise FileNotFoundError(f"no run is listening on {path}") from exc
-    except TimeoutError as exc:
-        raise TimeoutError(f"the run on {path} took no request for {timeout:g}s: its queue stayed full") from exc
-
-
-def listening(run_dir: str | Path) -> bool:
-    """Whether a process is serving `run_dir`'s control socket right now."""
-    return _is_live(_socket_path(Path(run_dir)))
-
-
-def _socket_path(run_dir: Path) -> Path:
-    """Where this run's socket lives — in the run dir, unless the path is too long."""
-    direct = run_dir / SOCKET_FILE
-    if len(str(direct.resolve() if run_dir.exists() else direct)) <= _SUN_PATH_MAX:
-        return direct
-    pointer = run_dir / POINTER_FILE
-    try:
-        recorded = pointer.read_text(encoding="utf-8").strip()
-        if recorded:
-            return Path(recorded)
-    except OSError:
-        pass
-    digest = hashlib.sha256(str(run_dir.resolve()).encode("utf-8")).hexdigest()[:16]
-    chosen = Path(tempfile.gettempdir()) / f"workhorse-{digest}.sock"
-    try:
-        run_dir.mkdir(parents=True, exist_ok=True)
-        pointer.write_text(str(chosen), encoding="utf-8")
-    except OSError as exc:  # pragma: no cover - an unwritable run dir fails earlier
-        logger.warning("could not record the control socket path: %s", exc)
-    return chosen
-
-
-def _is_live(path: Path) -> bool:
-    """Whether something is actually listening on `path`, as opposed to it being litter."""
-    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    probe.settimeout(0.5)
-    try:
-        probe.connect(str(path))
-    except OSError:
-        return False
-    else:
-        return True
-    finally:
-        probe.close()
-
-
-def _read_message(conn: socket.socket, *, limit: int) -> str:
-    return sockets_core.read_message(conn, limit=limit, error=ControlProtocolError)
-
-
 __all__ = [
-    "STOP",
     "ANSWER",
-    "ControlProtocolError",
+    "BACKLOG",
+    "HELD_FILE",
+    "NOT_BLOCKED",
     "NULL_CHANNEL",
-    "QUESTIONS",
-    "STATUS",
     "POINTER_FILE",
-    "SOCKET_FILE",
-    "ControlChannel",
+    "QUESTIONS",
+    "RELOAD",
     "REPLY_LIMIT",
     "REQUEST_LIMIT",
+    "SOCKET_FILE",
+    "STATUS",
+    "STOP",
+    "SWITCH_PROFILE",
+    "ControlChannel",
+    "ControlProtocolError",
     "FakeChannel",
     "NullChannel",
     "Request",
     "SocketChannel",
     "Unanswered",
-    "answer",
     "arm",
     "armed",
-    "hold",
+    "hand_over",
     "listening",
-    "outstanding",
     "questions_with",
     "report_with",
     "send",
-    "take",
     "wait_until",
 ]

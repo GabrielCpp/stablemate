@@ -229,7 +229,7 @@ def run(args: argparse.Namespace) -> None:
             sys.exit(1)
         return
 
-    when = "at the next state boundary" if args.at_boundary else "cutting the current turn"
+    when = "at the next state boundary" if args.at_boundary else "cutting what it is doing"
     if cli:
         print(f"switch requested for {run_dir}: re-enter on {cli}, {when}")
     else:
@@ -306,8 +306,8 @@ def _answer_payload(args: argparse.Namespace) -> tuple[str, str]:
 
 def _report_queued_stop(run_dir: Path, wait: bool, timeout: float) -> None:
     """Say the stop waits in the run's queue, and wait for the pid when asked to."""
-    print(f"stop queued for {run_dir}: the run is busy in {_position(run_dir)}, "
-          "a step that reads no request, and it stops at its next check")
+    print(f"stop queued for {run_dir}: the run in {_position(run_dir)} gave no answer, "
+          "and it stops once the call that holds it ends")
     print(f"  run:     {_liveness(run_dir)}")
     if wait:
         offline.wait_gone(run_dir, timeout)
@@ -317,7 +317,7 @@ def _report_questions(run_dir: Path, reply: dict[str, object]) -> None:
     """Print what the run said it is blocked asking, or that it said nothing."""
     if not reply:
         print(f"questions of {run_dir}: the run did not answer within the timeout")
-        print("  (a node that is not waiting on anything reads the channel only between turns)")
+        print("  (a compiled call that lets nothing else run delays every answer)")
         print(f"  run:     {_liveness(run_dir)}")
         print(f"  at:      {_position(run_dir)}")
         return
@@ -365,7 +365,7 @@ def _report(run_dir: Path, reply: dict[str, object]) -> None:
             print(f"  {key}: {reply[key]}")
         return
     print(f"status of {run_dir}: the run did not answer within the timeout")
-    print("  (a node that is not waiting on anything reads the channel only between turns)")
+    print("  (a compiled call that lets nothing else run delays every answer)")
     print(f"  run:     {_liveness(run_dir)}")
     print(f"  at:      {_position(run_dir)}")
 

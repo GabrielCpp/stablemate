@@ -10,7 +10,7 @@ import signal
 import subprocess
 import threading
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,11 +18,13 @@ from typing import Any, Required, TypedDict, Unpack
 
 from workhorse import control, otel, pgids, reload
 from workhorse.config_run import AgentResilience
+from workhorse.control_cut import Cuttable
 from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK, Clock
 from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceeded
 from workhorse.runner.waits import RecoveryWaitBudget, active_recovery_wait_budget
 from workhorse.runner.redact import SecretRedactor
 from workhorse.runner import transcript, worktree_guard
+from workhorse.runner.turn_lines import TurnLines
 
 
 def _align_pwd(popen_kwargs: dict[str, Any]) -> None:
@@ -144,12 +146,7 @@ def _arm_watchdog(
     started_at: float = 0.0,
     on_deadline: "Callable[[], None] | None" = None,
 ) -> _Watchdog | None:
-    """Arm an out-of-band watchdog that force-kills ``proc``'s process group once it has gone quiet for ``timeout + grace``, or has run past its ``deadline + grace``.
-
-    The in-loop check cannot see that case on its own: a process that wedges mid-line
-    leaves the reader blocked inside ``readline`` with no way back to the top of the
-    loop, so nothing in the loop runs again to notice.
-    """
+    """Arm an out-of-band watchdog that force-kills ``proc``'s process group once it has gone quiet for ``timeout + grace``, or has run past its ``deadline + grace``, for when a caller's ``on_line`` blocks the loop that checks both."""
     if timeout == float("inf") and deadline is None:
         return None
     limit = timeout + resilience.watchdog_grace_s
@@ -272,7 +269,11 @@ class ProcessSupervisor:
                     )
                     wait_budget.consume("exec-retry", delay)
                     with otel.wait("exec-retry", node_id):
-                        self.clock.sleep(delay)
+                        came = control.wait_until(
+                            None, timeout=delay, clock=self.clock, channel=control.armed(), tick=delay
+                        )
+                    if cut := reload.cut_by(came):
+                        raise reload.ReloadRequested.by(cut, f"while {node_id} waited to start '{cmd[0]}'")
                     continue
                 resolves = shutil.which(cmd[0]) is not None
                 if retryable and (resolves or cmd[0] in self.successful_executables):
@@ -312,9 +313,8 @@ class ProcessSupervisor:
         hung one look nothing alike from here: the hung one stops talking. Only a
         deadline in scope (see :func:`turn_deadline_scope`) cuts a turn that keeps
         talking, and it raises :class:`TurnDeadlineExceeded`. Both an in-loop check and
-        an out-of-band watchdog enforce each bound, because a stream wedged mid-line (a
-        stalled API response, a hung MCP server) blocks the reader inside ``readline``
-        where the in-loop check can never run again.
+        an out-of-band watchdog enforce each bound, because a caller's ``on_line`` can block
+        where the in-loop check never runs again.
         """
         deadline = active_turn_deadline()
         redactor = SecretRedactor(secrets or ())
@@ -342,11 +342,6 @@ class ProcessSupervisor:
             env=env,
             start_new_session=True,
         )
-        if stdin_data is not None:
-            assert proc.stdin is not None
-            proc.stdin.write(stdin_data)
-            proc.stdin.close()
-
         self.active.set(proc)
         pgids.record(proc.pid)
 
@@ -370,7 +365,12 @@ class ProcessSupervisor:
         deadline_cut = False
         reloading: control.Request | None = None
         assert proc.stdout is not None
+        lines = TurnLines(proc.stdout)
         try:
+            if proc.stdin is not None:
+                with Cuttable(f"while {node_id} took its prompt"):
+                    proc.stdin.write(stdin_data or "")
+                    proc.stdin.close()
             last_beat_at = start
             while True:
                 now = self.clock.monotonic()
@@ -421,13 +421,16 @@ class ProcessSupervisor:
                     if proc.poll() is not None:
                         break
                     continue
-                raw = proc.stdout.readline()
-                if not raw:
-                    break
-                silence.spoke()
-                if redacted_on_line(raw):
+                said = lines.read()
+                if said:
+                    silence.spoke()
+                if any(redacted_on_line(line) for line in said):
                     timed_out = True
                     break
+                if lines.ended:
+                    break
+            for line in lines.unfinished():
+                redacted_on_line(line)
             timed_out = timed_out or fired.is_set()
             deadline_cut = deadline_cut or deadline_fired.is_set()
             if (timed_out or deadline_cut or reloading is not None) and proc.poll() is None:
@@ -436,7 +439,8 @@ class ProcessSupervisor:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     _kill_process_group(proc)
-            proc.wait()
+            with Cuttable(f"while {node_id} ended"):
+                proc.wait()
         finally:
             if tee is not None:
                 tee.close()
@@ -451,15 +455,11 @@ class ProcessSupervisor:
                     pass
             if proc.poll() is not None:
                 pgids.release(proc.pid)
-            if proc.stdout is not None:
-                proc.stdout.close()
+            for pipe in filter(None, (proc.stdout, proc.stdin)):
+                with suppress(OSError):
+                    pipe.close()
         if reloading is not None:
-            raise reload.ReloadRequested(
-                f"reload requested during {node_id}",
-                core=reloading.core,
-                cli=reloading.cli,
-                params=reloading.params,
-            )
+            raise reload.ReloadRequested.by(reloading, f"during {node_id}")
         if deadline_cut:
             assert deadline is not None
             raise TurnDeadlineExceeded(node_id, deadline, self.clock.monotonic() - start)

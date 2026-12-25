@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from workhorse import otel, reload
+from workhorse import otel
 from workhorse.config_run import AgentResilience
 from workhorse.runner import acp
 from workhorse.runner import failure as _failure
@@ -159,8 +159,6 @@ class ClaudeBackend(AgentBackend):
                 stdin_data="/compact",
                 env_extra={**_NO_SELF_UPDATE_ENV, **self.harness_env()},
             )
-        except reload.ReloadRequested:
-            raise
         except Exception as exc:  # noqa: BLE001 — compaction is best-effort
             print(f"[{node_id}] ⚠ compaction call failed: {exc}", flush=True)
             return False

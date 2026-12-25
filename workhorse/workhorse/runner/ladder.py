@@ -391,9 +391,7 @@ class AgentRunner:
                             channel=control.armed(),
                             tick=delay,
                         )
-                    self._reenter_on(
-                        reload.cut_by(interrupted), node_id, "a reframe pause"
-                    )
+                    self._reenter_on(interrupted, node_id, "a reframe pause")
                     rephrase += 1
                     continue
 
@@ -431,18 +429,14 @@ class AgentRunner:
         _write_prompt_for_inspection(node_id, text, run_dir)
         return text
 
-    def _reenter_on(self, cut: control.Request | None, node_id: str, where: str) -> None:
-        """Unwind the ladder for a reload that ended one of its waits, or do nothing."""
+    def _reenter_on(self, interrupted: control.Request | None, node_id: str, where: str) -> None:
+        """Unwind the ladder for a request that ended one of its waits, or do nothing."""
+        cut = reload.cut_by(interrupted)
         if cut is None:
             return
         print(f"[{node_id}] ⟳ reload requested during {where}", flush=True)
         otel.turn_event("reload_wait_cut", node=node_id, wait=where)
-        raise reload.ReloadRequested(
-            f"reload requested during {where}",
-            core=cut.core,
-            cli=cut.cli,
-            params=cut.params,
-        )
+        raise reload.ReloadRequested.by(cut, f"during {where}")
 
     def _invoke_and_parse(
         self,
@@ -614,7 +608,6 @@ class AgentRunner:
                                 resilience=resilience,
                                 clock=self.clock,
                                 channel=control.armed(),
-                                honour=reload.cut_by,
                             )
                     finally:
                         if self.on_cap_wait is not None:
@@ -653,6 +646,5 @@ class AgentRunner:
                         resilience=resilience,
                         clock=self.clock,
                         channel=control.armed(),
-                        honour=reload.cut_by,
                     )
                 self._reenter_on(interrupted, node_id, "a retry backoff")

@@ -204,8 +204,10 @@ def drive(
                 "run exceeded its WORKHORSE_MAX_RUNTIME_S wall-clock budget, counted "
                 "from the run's original start, not counting usage-cap waits or answered operator waits. Raise the budget and resume."
             )
-        boundary = reload.boundary_requested()
-        if boundary is not None and boundary.action == reload.SWITCH_PROFILE:
+        while (boundary := reload.boundary_requested()) is not None:
+            if boundary.action != reload.SWITCH_PROFILE:
+                env.log.info("[workhorse] reload → requested; re-entering at '%s'", spec.name)
+                raise reload.ReloadRequested.by(boundary, f"at the boundary before {spec.name}")
             reply = profile.switch_profile(env.agent_runner, boundary.profile)
             if reply.get("ok"):
                 profile.record_switch(env.writer, boundary.profile)
@@ -214,15 +216,7 @@ def drive(
                 )
             else:
                 env.log.warning("[workhorse] profile → refused: %s", reply.get("error"))
-            control.answer(reply)
-        elif boundary is not None:
-            env.log.info("[workhorse] reload → requested; re-entering at '%s'", spec.name)
-            raise reload.ReloadRequested(
-                f"reload requested at the boundary before {spec.name}",
-                core=boundary.core,
-                cli=boundary.cli,
-                params=boundary.params,
-            )
+            control.armed().acted(boundary)
         env.log.info("[workhorse] state  → %s%s", spec.name, _because(why))
         env.resume_pending = resuming
         with otel.scope():

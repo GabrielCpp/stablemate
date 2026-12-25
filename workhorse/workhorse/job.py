@@ -98,8 +98,6 @@ class RunnerResult:
     finished_at: float
 
 
-
-
 def _cgroup_delegated() -> bool:
     """True when this user's systemd manager has memory and cpu delegated to it."""
     uid = os.getuid()
@@ -147,8 +145,6 @@ def meets(tier: str, floor: str) -> bool:
         raise JobError(f"unknown containment tier: {tier!r} / {floor!r}") from exc
 
 
-
-
 def _paths(job_dir: Path | str) -> Path:
     return Path(job_dir)
 
@@ -177,8 +173,6 @@ def _age(path: Path) -> float:
         return time.time() - path.stat().st_mtime
     except OSError:
         return float("inf")
-
-
 
 
 def _rss_tree_mb(root_pid: int) -> float:
@@ -254,8 +248,6 @@ def _reap_group(
     _signal_group(pgid, signal.SIGKILL)
 
 
-
-
 def overrun_multiple(elapsed_s: float, estimate_s: float, first: float) -> float:
     """The largest crossed threshold in `first`, 2x`first`, 4x`first`, … or 0.0."""
     if estimate_s <= 0 or first <= 0 or elapsed_s <= 0:
@@ -269,9 +261,12 @@ def overrun_multiple(elapsed_s: float, estimate_s: float, first: float) -> float
     return crossed
 
 
-
-
 _supervisor_procs: dict[str, subprocess.Popen[bytes]] = {}
+
+
+def supervisors() -> set[int]:
+    """The supervisor of each job this process submitted, once a later `submit` can find the job."""
+    return {proc.pid for proc in _supervisor_procs.values()}
 
 
 def _launch_argv(manifest: dict, tier: str) -> list[str]:
@@ -327,7 +322,6 @@ def submit(manifest: dict, *, job_dir: Path | str, logger: logging.Logger | None
         start_new_session=True,
     )
     pgids.record(proc.pid)
-    _supervisor_procs[str(directory)] = proc
     handle = Handle(
         job_dir=str(directory),
         pid=proc.pid,
@@ -337,13 +331,12 @@ def submit(manifest: dict, *, job_dir: Path | str, logger: logging.Logger | None
         labels=dict(manifest.get("labels") or {}),
     )
     _write_json(directory / HANDLE_NAME, asdict(handle))
+    _supervisor_procs[str(directory)] = proc
     log.info(
         "submitted job in %s under %s containment (supervisor pid %s)",
         directory, tier, proc.pid, extra={"activity": True},
     )
     return handle
-
-
 
 
 def _alive(directory: Path, handle: dict) -> bool:
@@ -496,8 +489,6 @@ def kill(job_dir: Path | str, reason: str = "operator") -> RunnerResult:
     _write_json(directory / RUNNER_NAME, asdict(result))
     _touch(directory / WAKE_NAME)
     return result
-
-
 
 
 def supervise(job_dir: Path | str) -> int:

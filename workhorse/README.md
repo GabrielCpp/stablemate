@@ -282,7 +282,7 @@ table, and why a fresh start empties the dir first are in
 
 A healthy run can be spending real money on a flow you have already fixed on disk. It does
 not need stopping — it needs the pushed code. A control channel on the run dir carries
-commands into the live process, answered even from inside a multi-day cap sleep:
+commands into the live process, answered at any moment, also while a node runs:
 
 ```bash
 workhorse-coder control --run <id> reload                 # cut the turn, re-enter on the pushed code
@@ -300,7 +300,7 @@ workhorse-coder control --run <id> rewind --to design     # move a STOPPED run t
 workhorse-coder control --run <id> resume opencode        # relaunch a stopped run, detached
 ```
 
-A reload cuts the turn within about a second, closes its span with the usage it really
+A reload cuts the turn or the node as it arrives, closes its span with the usage it really
 accrued (stamped `workhorse.cut=reload`, so groom does not read it as churn), spends no
 recovery budget, and re-enters the checkpoint the state wrote on entry — **same process, same
 pid, same root span, same run dir, same wall-clock budget.** Not a new run. `--core` is the

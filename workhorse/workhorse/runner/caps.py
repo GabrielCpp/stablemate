@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from workhorse import otel
@@ -94,19 +93,15 @@ def sleep_with_notice(
     resilience: AgentResilience,
     clock: Clock,
     channel: ControlChannel = NULL_CHANNEL,
-    honour: Callable[[Request], Request | None] = lambda request: request,
 ) -> Request | None:
-    """Sleep ``total_s`` seconds, printing a 'still paused' line every ``resilience.cap_tick_s`` so a long, legitimate wait can't be mistaken for a hang."""
+    """Sleep ``total_s`` seconds, or until a request that cuts, printing a 'still paused' line every ``resilience.cap_tick_s`` so a long, legitimate wait can't be mistaken for a hang."""
     remaining = total_s
     otel.heartbeat(node_id, remaining)
     while remaining > 0:
         chunk = min(remaining, resilience.cap_tick_s)
         request = wait_until(None, timeout=chunk, clock=clock, channel=channel, tick=chunk)
         if request is not None:
-            honoured = honour(request)
-            if honoured is not None:
-                return honoured
-            continue
+            return request
         remaining -= chunk
         otel.heartbeat(node_id, remaining)
         if remaining > 0:

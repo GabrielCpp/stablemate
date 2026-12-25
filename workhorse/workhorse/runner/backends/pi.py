@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workhorse.config_run import AgentResilience
+from workhorse.control_cut import Cuttable
 from workhorse.runner.backends import TurnRequest
 from workhorse.runner.backends.jsonl import JsonlBackend
 from workhorse.runner.backends.turn import TurnState
@@ -129,7 +130,8 @@ class PiBackend(JsonlBackend):
         print(
             f"[{node_id}] 🗜 compacting session {sid[:8]}… to free context", flush=True
         )
-        response = _rpc_compact(cmd, timeout, {**self.harness_env()})
+        with Cuttable(f"while {node_id} compacted its session"):
+            response = _rpc_compact(cmd, timeout, {**self.harness_env()})
         if response is None:
             print(f"[{node_id}] ⚠ compaction call failed", flush=True)
             return False

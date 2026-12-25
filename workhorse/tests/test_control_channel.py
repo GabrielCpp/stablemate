@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import queue
+import select
 import socket
 import tempfile
-import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import pytest
 
 from _fakes import FakeClock
-from workhorse import control
+from workhorse import control, control_socket
 from workhorse.control import (
     NULL_CHANNEL,
     FakeChannel,
@@ -21,27 +25,86 @@ from workhorse.control import (
 )
 
 
-def test_a_message_sent_to_a_live_run_arrives_with_its_reply() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        run_dir = Path(tmp)
-        channel = SocketChannel.open(run_dir)
-        answered: list[dict[str, object]] = []
+@contextmanager
+def _live(run_dir: Path) -> Iterator[SocketChannel]:
+    channel = SocketChannel.open(run_dir)
+    try:
+        yield channel
+    finally:
+        channel.close()
 
-        def client() -> None:
-            answered.append(control.send(run_dir, Request(action="reload")))
 
-        caller = threading.Thread(target=client)
-        caller.start()
-        try:
-            request = wait_until(None, timeout=5.0, clock=FakeClock(), channel=channel, tick=0.05)
-            assert request is not None
-            assert request.action == "reload"
-            channel.reply({"state": "review"})
-        finally:
-            caller.join(timeout=5)
-            channel.close()
+def test_a_request_is_answered_and_held_while_the_run_looks_at_nothing(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel:
+        assert control.send(tmp_path, Request(action="reload")) == {"ok": True, "cut": True}
+        assert [r.action for r in channel.held] == ["reload"]
 
-        assert answered == [{"state": "review"}]
+
+def test_a_request_wakes_a_wait_already_under_way(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel, ThreadPoolExecutor(max_workers=1) as pool:
+        looks: queue.SimpleQueue[None] = queue.SimpleQueue()
+        woken = pool.submit(
+            wait_until, lambda: bool(looks.put(None)), timeout=3600.0, clock=FakeClock(), channel=channel, tick=3600.0
+        )
+        looks.get(timeout=30)
+        control.send(tmp_path, Request(action="reload", core=True))
+        found = woken.result(timeout=30)
+    assert found is not None and found.core
+
+
+def test_a_request_for_the_boundary_leaves_a_wait_alone(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel:
+        control.send(tmp_path, Request(action="reload", at_boundary=True))
+        fd = channel.fileno()
+        assert fd is not None and select.select([fd], [], [], 0)[0] == []
+        control.send(tmp_path, Request(action="stop"))
+        assert select.select([fd], [], [], 30)[0] == [fd]
+        channel.poll()
+        assert select.select([fd], [], [], 0)[0] == [fd]
+        for request in channel.held:
+            channel.acted(request)
+        assert select.select([fd], [], [], 0)[0] == []
+
+
+def test_a_cut_is_signalled_again_until_the_run_hears_it(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel:
+        signals: queue.SimpleQueue[None] = queue.SimpleQueue()
+        channel.on_cut = lambda: signals.put(None)
+        control.send(tmp_path, Request(action="stop"))
+        signals.get(timeout=30)
+        signals.get(timeout=30)
+        assert channel.heard() is True
+        assert channel.heard() is False
+
+
+def test_a_reload_does_not_signal_a_run_already_stopping(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel:
+        control.send(tmp_path, Request(action="stop"))
+        channel.on_cut = lambda: None
+        channel.heard()
+        control.send(tmp_path, Request(action="reload"))
+        control.send(tmp_path, Request(action="status"))
+        assert channel.heard() is False
+
+
+def test_what_a_run_still_holds_reaches_the_process_that_replaces_it(tmp_path: Path) -> None:
+    with _live(tmp_path) as first:
+        control.send(tmp_path, Request(action="reload", at_boundary=True))
+        control.send(tmp_path, Request(action="switch-profile", profile="cheap"))
+        control.hand_over(tmp_path, first)
+    with _live(tmp_path) as second:
+        assert [(r.action, r.at_boundary, r.profile) for r in second.held] == [
+            ("reload", True, ""), ("switch-profile", False, "cheap")
+        ]
+        assert not (tmp_path / control.HELD_FILE).exists()
+
+
+@pytest.mark.parametrize("left", ["not json", "{}", '["nor this"]'])
+def test_held_requests_nobody_can_read_do_not_stop_the_run(tmp_path: Path, left: str) -> None:
+    (tmp_path / control.HELD_FILE).write_text(left)
+    with _live(tmp_path) as channel:
+        assert channel.held == ()
+    assert not (tmp_path / control.HELD_FILE).exists()
 
 
 def test_a_request_ends_a_wait_that_had_hours_left() -> None:
@@ -85,14 +148,16 @@ def test_a_socket_left_by_a_killed_run_is_rebound_rather_than_fatal() -> None:
         run_dir = Path(tmp)
         first = SocketChannel.open(run_dir)
         path = first.path
-        first._listener.close()
+        first.close()
+        left = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        left.bind(str(path))
+        left.close()
         assert path.exists()
 
         second = SocketChannel.open(run_dir)
         try:
             assert second.path == path
-            with pytest.raises(control.Unanswered):
-                control.send(run_dir, Request(action="status"), timeout=0.2)
+            assert control.send(run_dir, Request(action="status")) == {"attached": False}
         finally:
             second.close()
 
@@ -122,43 +187,34 @@ def test_a_run_dir_too_long_for_sun_path_still_gets_a_channel() -> None:
             pointer = run_dir / control.POINTER_FILE
             assert pointer.exists()
             assert Path(pointer.read_text(encoding="utf-8").strip()) == channel.path
-            with pytest.raises(control.Unanswered):
-                control.send(run_dir, Request(action="status"), timeout=0.2)
+            assert control.send(run_dir, Request(action="status")) == {"attached": False}
         finally:
             channel.close()
         assert not channel.path.exists()
 
 
-def test_nothing_a_client_sends_can_end_the_run() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        run_dir = Path(tmp)
-        channel = SocketChannel.open(run_dir)
-        try:
-            for payload in (b"not json\n", b'["a list"]\n', b""):
-                client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                client.settimeout(1.0)
-                client.connect(str(channel.path))
-                if payload:
-                    client.sendall(payload)
-                client.close()
-                assert channel.take() is None
-
+def test_nothing_a_client_sends_can_end_the_run(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel:
+        for payload in (b"not json\n", b'["a list"]\n', b"", b"z" * (control.REQUEST_LIMIT + 4096)):
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            client.settimeout(1.0)
+            client.settimeout(5.0)
             client.connect(str(channel.path))
-            client.sendall((Request(action="reload").to_json() + "\n").encode("utf-8"))
-            request = channel.take()
-            assert request is not None and request.action == "reload"
+            with suppress(OSError):
+                client.sendall(payload)
             client.close()
-        finally:
-            channel.close()
+
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.connect(str(channel.path))
+        client.sendall((Request(action="reload").to_json() + "\n").encode("utf-8"))
+        client.close()
+        assert control.send(tmp_path, Request(action="status")) == {"attached": False}
+        assert [r.action for r in channel.held] == ["reload"]
 
 
-def test_a_verb_a_run_is_too_old_to_know_is_delivered_not_rejected() -> None:
-    request = Request.from_raw(json.loads('{"action": "quiesce", "unheard_of": 3}'))
-    assert request is not None
-    assert request.action == "quiesce"
-    assert request.cuts_the_turn
+def test_a_verb_a_run_is_too_old_to_know_is_refused_and_not_held(tmp_path: Path) -> None:
+    with _live(tmp_path) as channel:
+        assert "quiesce" in str(control.send(tmp_path, Request(action="quiesce"))["error"])
+        assert channel.held == ()
 
 
 def test_asking_a_run_that_is_not_running_says_so_immediately() -> None:
@@ -215,7 +271,7 @@ def test_a_questions_listing_that_raises_answers_the_failure() -> None:
     control.arm(channel)
     control.questions_with(lambda: (_ for _ in ()).throw(OSError("gate file vanished")))
     try:
-        assert control.take() is None
+        control.armed().poll()
     finally:
         control.arm(None)
 
@@ -259,7 +315,7 @@ def test_a_describe_that_raises_answers_the_query_instead_of_ending_the_run():
     control.arm(channel)
     control.report_with(lambda: (_ for _ in ()).throw(NameError("no _status_report")))
     try:
-        assert control.take() is None
+        control.armed().poll()
     finally:
         control.arm(None)
 
@@ -278,27 +334,14 @@ def test_disarming_forgets_how_the_last_run_described_itself() -> None:
     assert channel.replies == [{"attached": False}]
 
 
-def test_a_reply_far_larger_than_one_packet_arrives_whole() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        run_dir = Path(tmp)
-        channel = SocketChannel.open(run_dir)
-        question = "x" * 698_000
-        answered: list[dict[str, object]] = []
-
-        def client() -> None:
-            answered.append(control.send(run_dir, Request(action="reload"), timeout=10.0))
-
-        caller = threading.Thread(target=client)
-        caller.start()
-        try:
-            request = wait_until(None, timeout=5.0, clock=FakeClock(), channel=channel, tick=0.05)
-            assert request is not None
-            channel.reply({"ok": True, "questions": [{"question": question}]})
-        finally:
-            caller.join(timeout=10)
-            channel.close()
-
-        assert answered == [{"ok": True, "questions": [{"question": question}]}]
+def test_a_reply_far_larger_than_one_packet_arrives_whole(tmp_path: Path) -> None:
+    asked: list[dict[str, object]] = [{"question": "x" * 698_000}]
+    control.questions_with(lambda: asked)
+    try:
+        with _live(tmp_path):
+            assert control.send(tmp_path, Request(action="questions")) == {"ok": True, "questions": asked}
+    finally:
+        control.questions_with(None)
 
 
 def test_a_message_over_its_limit_is_refused_rather_than_truncated() -> None:
@@ -306,7 +349,7 @@ def test_a_message_over_its_limit_is_refused_rather_than_truncated() -> None:
     try:
         right.sendall(b"y" * 4096)
         try:
-            control._read_message(left, limit=1024)
+            control_socket._read_message(left, limit=1024)
         except control.ControlProtocolError:
             pass
         else:
@@ -323,96 +366,14 @@ def test_a_message_is_reassembled_across_however_many_packets_it_takes() -> None
         for i in range(0, len(body), 997):
             right.sendall(body[i : i + 997].encode("utf-8"))
         right.sendall(b"\n")
-        assert json.loads(control._read_message(left, limit=control.REPLY_LIMIT)) == json.loads(body)
+        assert json.loads(control_socket._read_message(left, limit=control.REPLY_LIMIT)) == json.loads(body)
     finally:
         left.close()
         right.close()
 
 
-def test_a_request_over_its_limit_is_ignored_and_the_run_survives() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        run_dir = Path(tmp)
-        channel = SocketChannel.open(run_dir)
-        try:
-            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            client.settimeout(5.0)
-            client.connect(str(channel.path))
-            try:
-                client.sendall(b"z" * (control.REQUEST_LIMIT + 4096))
-            except OSError:
-                pass
-            assert channel.take() is None
-            client.close()
-        finally:
-            channel.close()
-
-
-if __name__ == "__main__":
-    test_a_message_sent_to_a_live_run_arrives_with_its_reply()
-    test_a_request_ends_a_wait_that_had_hours_left()
-    test_a_wait_with_no_channel_still_sleeps_through_its_clock()
-    test_a_condition_already_true_costs_no_wait_at_all()
-    test_the_content_check_alone_ends_the_wait_with_no_message_sent()
-    test_a_socket_left_by_a_killed_run_is_rebound_rather_than_fatal()
-    test_a_second_run_on_the_same_dir_is_refused_rather_than_stomped()
-    test_a_run_dir_too_long_for_sun_path_still_gets_a_channel()
-    test_nothing_a_client_sends_can_end_the_run()
-    test_a_verb_a_run_is_too_old_to_know_is_delivered_not_rejected()
-    test_asking_a_run_that_is_not_running_says_so_immediately()
-    test_status_is_answered_under_every_wait_and_ends_none_of_them()
-    test_questions_is_answered_under_every_wait_and_ends_none_of_them()
-    test_a_run_blocked_on_nothing_answers_an_empty_list()
-    test_a_questions_listing_that_raises_answers_the_failure()
-    test_disarming_forgets_what_the_last_run_was_asking()
-    test_the_answer_fields_survive_the_wire()
-    test_a_client_that_never_heard_of_the_answer_fields_still_parses()
-    test_a_process_with_no_run_attached_says_so_rather_than_going_quiet()
-    test_a_describe_that_raises_answers_the_query_instead_of_ending_the_run()
-    test_disarming_forgets_how_the_last_run_described_itself()
-    test_a_reply_far_larger_than_one_packet_arrives_whole()
-    test_a_message_over_its_limit_is_refused_rather_than_truncated()
-    test_a_message_is_reassembled_across_however_many_packets_it_takes()
-    test_a_request_over_its_limit_is_ignored_and_the_run_survives()
-    print("ok")
-
-
-def test_a_stop_reaches_a_run_whose_dashboard_queued_requests_while_a_long_step_ran() -> None:
-    """A run takes requests only between the steps of a long pass, and a dashboard polls it every few seconds meanwhile, so the operator's stop arrives behind a queue rather than being turned away."""
-    with tempfile.TemporaryDirectory() as tmp:
-        run_dir = Path(tmp)
-        channel = SocketChannel.open(run_dir)
-        pollers = []
-        for _ in range(8):
-            poller = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            poller.settimeout(1.0)
-            poller.connect(str(run_dir / control.SOCKET_FILE))
-            poller.sendall((Request(action=control.STATUS).to_json() + "\n").encode("utf-8"))
-            pollers.append(poller)
-        answered: list[dict[str, object]] = []
-        caller = threading.Thread(target=lambda: answered.append(control.send(run_dir, Request(action=control.STOP))))
-        caller.start()
-        try:
-            request = wait_until(None, timeout=5.0, clock=FakeClock(), channel=channel, tick=0.05)
-            assert request is not None
-            assert request.action == control.STOP
-            channel.reply({"ok": True})
-        finally:
-            caller.join(timeout=5)
-            for poller in pollers:
-                poller.close()
-            channel.close()
-
-        assert answered == [{"ok": True}]
-
-
-def test_a_liveness_probe_is_no_malformed_message(caplog) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        run_dir = Path(tmp)
-        channel = SocketChannel.open(run_dir)
-        try:
-            assert control.listening(run_dir)
-            with caplog.at_level("WARNING", logger="workhorse.control"):
-                assert channel.take() is None
-            assert caplog.records == []
-        finally:
-            channel.close()
+def test_a_liveness_probe_is_no_malformed_message(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with _live(tmp_path), caplog.at_level("WARNING"):
+        assert control.listening(tmp_path)
+        control.send(tmp_path, Request(action="status"))
+    assert caplog.records == []

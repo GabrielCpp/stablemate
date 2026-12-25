@@ -730,12 +730,9 @@ def test_an_answer_over_the_socket_lands_in_the_gate_file_and_resumes_the_run():
         class ParkedOperator(FakeChannel):
             """The dashboard, sending its answer only once the run is parked."""
 
-            def take(self) -> Request | None:
-                try:
-                    parked = gates.status_of(ask.read_text()) == "AWAITING_OPERATOR"
-                except OSError:
-                    parked = False
-                return super().take() if parked else None
+            def poll(self) -> None:
+                if ask.exists() and gates.status_of(ask.read_text()) == "AWAITING_OPERATOR":
+                    super().poll()
 
         channel = ParkedOperator(Request(action=control.ANSWER, body="main, not master"))
         control.arm(channel)
@@ -763,12 +760,9 @@ def test_a_reload_cuts_a_parked_operator_wait():
                 return Done("unreachable")
 
         class ParkedOperator(FakeChannel):
-            def take(self) -> Request | None:
-                try:
-                    parked = gates.status_of(ask.read_text()) == "AWAITING_OPERATOR"
-                except OSError:
-                    parked = False
-                return super().take() if parked else None
+            def poll(self) -> None:
+                if ask.exists() and gates.status_of(ask.read_text()) == "AWAITING_OPERATOR":
+                    super().poll()
 
         channel = ParkedOperator(Request(action="reload", core=True))
         control.arm(channel)
@@ -804,6 +798,14 @@ def test_an_answer_for_another_gate_is_refused_and_the_wait_goes_on():
         assert ask.read_text() == "STATUS: ANSWERED\n\nwhich branch?\n\nmain\n"
 
 
+def test_a_reader_never_sees_a_gate_half_answered(tmp_path):
+    ask = tmp_path / "operator.md"
+    ask.write_text("STATUS: AWAITING_OPERATOR\n")
+    with ask.open() as reader:
+        wait_for_answer(ask, interval=15.0, clock=FakeClock(), channel=FakeChannel(Request(action="answer", body="a")))
+        assert gates.status_of(reader.read()) == "AWAITING_OPERATOR"
+
+
 def test_a_hand_edit_that_beats_the_socket_answer_wins():
     """The file is authoritative, so the slower of the two channels is told, not obeyed."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -813,11 +815,9 @@ def test_a_hand_edit_that_beats_the_socket_answer_wins():
         class HandBeatsSocket(FakeChannel):
             """The hand-edit lands in the instant before the socket answer is read."""
 
-            def take(self) -> Request | None:
-                request = super().take()
-                if request is not None:
-                    ask.write_text("STATUS: ANSWERED\n\nby hand\n")
-                return request
+            def arrive(self, request: Request) -> dict[str, object]:
+                ask.write_text("STATUS: ANSWERED\n\nby hand\n")
+                return super().arrive(request)
 
         channel = HandBeatsSocket(Request(action=control.ANSWER, body="over the socket"))
 
@@ -952,12 +952,9 @@ def test_a_reload_cut_wait_re_parks_on_resume_and_the_answer_still_lands():
                 return Done(ask.read_text())
 
         class ParkedOperator(FakeChannel):
-            def take(self) -> Request | None:
-                try:
-                    parked = gates.status_of(ask.read_text()) == "AWAITING_OPERATOR"
-                except OSError:
-                    parked = False
-                return super().take() if parked else None
+            def poll(self) -> None:
+                if ask.exists() and gates.status_of(ask.read_text()) == "AWAITING_OPERATOR":
+                    super().poll()
 
         env = _env(tmp)
         control.arm(ParkedOperator(Request(action="reload")))

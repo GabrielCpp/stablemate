@@ -183,10 +183,10 @@ def test_a_profile_switch_is_applied_in_place_and_the_run_carries_on():
         assert ran == ["start"], "the switch stopped the run it was only meant to steer"
         runner = env.agent_runner
         assert runner is not None and runner.profile.name == "cheap"
-        assert channel.replies == [{"ok": True, "profile": "cheap", "was": ""}]
+        assert channel.replies == [{"ok": True, "queued": True, "profile": "cheap", "cut": False}]
 
 
-def test_a_profile_switch_the_run_refuses_is_reported_as_a_refusal():
+def test_a_profile_switch_the_run_refuses_is_logged_and_let_go(caplog):
     class Quiet(Workflow):
         def start(self) -> Transition:
             return Done("finished")
@@ -204,7 +204,7 @@ def test_a_profile_switch_the_run_refuses_is_reported_as_a_refusal():
 
         runner = env.agent_runner
         assert runner is not None and runner.profile.name == ""
-        assert channel.replies and channel.replies[0]["ok"] is False
+        assert channel.held == () and "profile → refused" in caplog.text
 
 
 def test_a_run_switched_onto_a_profile_resumes_on_it():

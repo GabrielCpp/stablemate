@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import os
 import tempfile
-import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,7 +21,6 @@ from workhorse.pyflow.registry import Registry
 from workhorse.pyflow.transitions import Done
 from workhorse.pyflow.workflow import Workflow
 from workhorse.records import PyflowCheckpoint, RunRecord
-from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK
 
 
 def _run_dir(runs: Path, name: str = "demo-t", *, terminal: str | None = None) -> Path:
@@ -44,39 +42,20 @@ def _run_dir(runs: Path, name: str = "demo-t", *, terminal: str | None = None) -
     return run_dir
 
 
-class _Listener:
+class _Listener(control.SocketChannel):
     """A run that is listening, standing in for the process being reloaded."""
 
     def __init__(self, run_dir: Path) -> None:
-        self.channel = control.SocketChannel.open(run_dir)
         self.taken: list[control.Request] = []
         self.answer: dict[str, object] | None = None
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._serve, daemon=True)
-        self._thread.start()
+        super().__init__(run_dir)
 
-    def _serve(self) -> None:
-        while not self._stop.is_set():
-            request = control.wait_until(
-                self._stop.is_set,
-                timeout=10,
-                clock=SYSTEM_CLOCK,
-                channel=self.channel,
-                tick=0.02,
-            )
-            if request is None:
-                continue
-            self.taken.append(request)
-            self.channel.reply(
-                self.answer
-                if self.answer is not None
-                else {"ok": True, "cut": request.cuts_the_turn}
-            )
-
-    def close(self) -> None:
-        self._stop.set()
-        self._thread.join(timeout=10)
-        self.channel.close()
+    def arrive(self, request: control.Request) -> dict[str, object]:
+        reply = super().arrive(request)
+        if request.action in (control.STATUS, control.QUESTIONS):
+            return reply
+        self.taken.append(request)
+        return reply if self.answer is None else self.answer
 
 
 @contextmanager

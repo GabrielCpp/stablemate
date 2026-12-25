@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 from workhorse import control, gates, reload
@@ -34,56 +35,47 @@ def wait_for_answer(
     deadline: float | None = None,
     kind: str = "operator",
 ) -> Request | None:
-    """Block until the gate at `path` is answered, or a control request arrives."""
+    """Block until the gate at `path` is answered, or a control request cuts the wait."""
     log = log or logger
     waited = 0.0
     operator = kind == "operator"
+    gate: AbstractContextManager[None] = nullcontext()
     if operator:
         since = clock.now().isoformat()
         control.questions_with(lambda: _pending_gate(path, kind, since))
+        gate = channel.answering(lambda request: _consume_answer(request, path, log))
     try:
-        while True:
-            if answered(path):
-                log.info("[workhorse] await  → %s answered; resuming", path)
-                return None
-            if deadline is not None and clock.now().timestamp() > deadline:
-                raise WorkflowFailed(
-                    f"run exceeded its wall-clock budget while waiting on {path}",
-                    failure_class="await-deadline-exceeded",
-                    artifacts={"gate": str(path)},
-                )
-            request = wait_until(
-                lambda: answered(path),
-                timeout=interval,
-                clock=clock,
-                channel=channel,
-                tick=interval,
-            )
-            if request is not None:
-                if request.action != control.ANSWER:
-                    return request
-                if operator:
-                    _consume_answer(request, path, channel, log)
-                else:
-                    channel.reply(
-                        {
-                            "ok": False,
-                            "error": "this run is not blocked on an operator gate "
-                            "right now",
-                        }
+        with gate:
+            while True:
+                if answered(path):
+                    log.info("[workhorse] await  → %s answered; resuming", path)
+                    return None
+                if deadline is not None and clock.now().timestamp() > deadline:
+                    raise WorkflowFailed(
+                        f"run exceeded its wall-clock budget while waiting on {path}",
+                        failure_class="await-deadline-exceeded",
+                        artifacts={"gate": str(path)},
                     )
-                continue
-            waited += interval
-            if waited % HEARTBEAT_S < interval:
-                condition = (
-                    "STATUS: ANSWERED in" if operator else "the job to finish in"
+                request = wait_until(
+                    lambda: answered(path),
+                    timeout=interval,
+                    clock=clock,
+                    channel=channel,
+                    tick=interval,
                 )
-                log.info(
-                    "[workhorse] await  → still waiting for %s %s (%ds)",
-                    condition,
-                    path,
-                    int(waited),
-                )
+                if request is not None:
+                    return request
+                waited += interval
+                if waited % HEARTBEAT_S < interval:
+                    condition = (
+                        "STATUS: ANSWERED in" if operator else "the job to finish in"
+                    )
+                    log.info(
+                        "[workhorse] await  → still waiting for %s %s (%ds)",
+                        condition,
+                        path,
+                        int(waited),
+                    )
     finally:
         if operator:
             control.questions_with(None)
@@ -114,31 +106,26 @@ def wait_question(path: Path) -> str:
     return gates.latest_question(_gate_question(path))
 
 
-def _consume_answer(
-    request: Request, path: Path, channel: ControlChannel, log: logging.Logger
-) -> None:
+def _consume_answer(request: Request, path: Path, log: logging.Logger) -> dict[str, object]:
     """One `answer` request, judged and — when it is this gate's — written to disk."""
     asked = str(path)
     if request.path and request.path != asked:
-        channel.reply(
-            {"ok": False, "error": f"this run is waiting on {asked}, not {request.path}"}
-        )
-        return
+        return {"ok": False, "error": f"this run is waiting on {asked}, not {request.path}"}
     if answered(path):
-        channel.reply({"ok": False, "error": "already answered"})
-        return
+        return {"ok": False, "error": "already answered"}
     try:
         text = path.read_text()
     except OSError:
         text = ""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(gates.apply_answer(text, request.body))
+        whole = path.with_name(path.name + ".tmp")
+        whole.write_text(gates.apply_answer(text, request.body))
+        whole.replace(path)
     except OSError as exc:
-        channel.reply({"ok": False, "error": f"could not write the gate file: {exc}"})
-        return
-    channel.reply({"ok": True, "path": asked})
+        return {"ok": False, "error": f"could not write the gate file: {exc}"}
     log.info("[workhorse] await  → %s answered over the control socket", path)
+    return {"ok": True, "path": asked}
 
 
 def park_on(path: Path, env: RunEnv, *, kind: str) -> None:
@@ -161,12 +148,7 @@ def park_on(path: Path, env: RunEnv, *, kind: str) -> None:
         cut = reload.cut_by(interrupted)
         if cut is not None:
             env.log.info("[workhorse] reload → requested while parked on %s", path)
-            raise reload.ReloadRequested(
-                f"reload requested while parked on {path}",
-                core=cut.core,
-                cli=cut.cli,
-                params=cut.params,
-            )
+            raise reload.ReloadRequested.by(cut, f"while parked on {path}")
 
 
 def ask(path: Path, questions: str, log: logging.Logger) -> None:

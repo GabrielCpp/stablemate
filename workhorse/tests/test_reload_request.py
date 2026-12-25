@@ -48,7 +48,9 @@ def test_an_at_boundary_request_is_held_for_the_boundary_not_dropped() -> None:
 def test_one_request_is_one_reload() -> None:
     _armed(Request(action="reload"))
     try:
-        assert reload.boundary_requested() is not None
+        found = reload.boundary_requested()
+        assert found is not None and reload.boundary_requested() is found
+        control.armed().acted(found)
         assert reload.boundary_requested() is None
     finally:
         control.arm(None)
@@ -80,12 +82,12 @@ def test_a_profile_switch_never_cuts_a_turn_and_is_left_for_the_boundary() -> No
         control.arm(None)
 
 
-def test_a_profile_switch_arriving_at_the_boundary_is_not_answered_there_either() -> None:
+def test_a_profile_switch_arriving_at_the_boundary_is_answered_as_queued() -> None:
     channel = _armed(Request(action=reload.SWITCH_PROFILE, profile="cheap"))
     try:
         found = reload.boundary_requested()
         assert found is not None and found.action == reload.SWITCH_PROFILE
-        assert channel.replies == []
+        assert channel.replies == [{"ok": True, "queued": True, "profile": "cheap", "cut": False}]
     finally:
         control.arm(None)
 
@@ -113,16 +115,3 @@ def test_a_run_that_ended_leaves_nothing_armed() -> None:
     control.arm(None)
     assert control.armed().fileno() is None
     assert reload.cut_requested() is None
-
-
-if __name__ == "__main__":
-    test_nothing_asked_for_is_not_a_reload()
-    test_the_default_request_cuts_the_turn()
-    test_an_at_boundary_request_is_held_for_the_boundary_not_dropped()
-    test_one_request_is_one_reload()
-    test_a_verb_this_run_does_not_know_is_declined_not_obeyed()
-    test_a_profile_switch_never_cuts_a_turn_and_is_left_for_the_boundary()
-    test_a_profile_switch_arriving_at_the_boundary_is_not_answered_there_either()
-    test_an_answer_outside_an_operator_wait_is_refused_not_held()
-    test_a_run_that_ended_leaves_nothing_armed()
-    print("ok")

@@ -2,27 +2,19 @@
 
 from __future__ import annotations
 
-import logging
-
 from workhorse import control
-from workhorse.control import Request
+from workhorse.control import SWITCH_PROFILE, Request
 
 RELOAD_EXIT_CODE = 3
 
-ACTION = "reload"
-
-SWITCH_PROFILE = "switch-profile"
-
-_NOT_BLOCKED: dict[str, object] = {
-    "ok": False,
-    "error": "this run is not blocked on an operator gate right now",
-}
-
-logger = logging.getLogger(__name__)
+ACTION = control.RELOAD
 
 
-class ReloadRequested(Exception):
-    """An operator asked for pushed code to be picked up."""
+class ReloadRequested(BaseException):
+    """An operator asked for pushed code to be picked up.
+
+    No failure of the work it cuts, so an `except Exception` on the way out lets it pass.
+    """
 
     workhorse_control_unwind = True
 
@@ -33,65 +25,40 @@ class ReloadRequested(Exception):
         core: bool = False,
         cli: str = "",
         params: dict[str, object] | None = None,
+        request: Request | None = None,
     ) -> None:
         super().__init__(message)
         self.core = core
         self.cli = cli
         self.params: dict[str, object] = dict(params or {})
+        self.request = request
+
+    @classmethod
+    def by(cls, request: Request, where: str) -> "ReloadRequested":
+        """The unwind `request` asks for, saying where it reached the run."""
+        return cls(
+            f"reload requested {where}", core=request.core, cli=request.cli, params=request.params, request=request
+        )
 
 
 def cut_requested() -> Request | None:
     """A cutting reload, or None; an accepted stop raises KeyboardInterrupt."""
-    return cut_by(control.take())
+    channel = control.armed()
+    channel.poll()
+    return cut_by(channel.cutting())
 
 
 def cut_by(request: Request | None) -> Request | None:
-    """The same policy, for a request some other wait already took off the channel."""
-    if request is None:
-        return None
-    if request.action == control.STOP:
-        control.answer({"ok": True, "action": control.STOP})
+    """The same policy, for the request that ended a wait."""
+    if request is not None and request.action == control.STOP:
         raise KeyboardInterrupt("stop requested")
-    if request.action == SWITCH_PROFILE:
-        control.answer(
-            {"ok": True, "queued": True, "profile": request.profile, "cut": False}
-        )
-        control.hold(request)
-        return None
-    if request.action == control.ANSWER:
-        control.answer(_NOT_BLOCKED)
-        return None
-    if request.action != ACTION:
-        control.answer({"error": f"this run does not know the action {request.action!r}"})
-        logger.warning("ignoring an unknown control action: %s", request.action)
-        return None
-    if not request.cuts_the_turn:
-        control.answer({"ok": True, "cut": False})
-        control.hold(request)
-        return None
-    control.answer({"ok": True, "cut": True})
     return request
 
 
 def boundary_requested() -> Request | None:
-    """A boundary action, or None; an accepted stop raises KeyboardInterrupt."""
-    request = control.outstanding()
-    if request is None:
-        return None
-    if request.action == control.STOP:
-        control.answer({"ok": True, "action": control.STOP})
-        raise KeyboardInterrupt("stop requested")
-    if request.action == SWITCH_PROFILE:
-        return request
-    if request.action == control.ANSWER:
-        control.answer(_NOT_BLOCKED)
-        return None
-    if request.action != ACTION:
-        control.answer({"error": f"this run does not know the action {request.action!r}"})
-        logger.warning("ignoring an unknown control action: %s", request.action)
-        return None
-    control.answer({"ok": True, "cut": False})
-    return request
+    """The oldest request the run holds, or None; an accepted stop raises KeyboardInterrupt."""
+    cut_requested()
+    return next(iter(control.armed().held), None)
 
 
 __all__ = [

@@ -12,8 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from workhorse import control, otel, reload
-from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK
+from workhorse import control, control_socket, otel, reload
 from workhorse.cli import main as cli_main
 from workhorse.config_run import AgentResilience
 from workhorse.pyflow.registry import Registry
@@ -36,7 +35,7 @@ def test_stop_acknowledges_before_interrupting_at_either_site(
             consume()
         assert channel.replies == [{"ok": True, "action": "stop"}]
         assert channel.pending == []
-        assert control.outstanding() is None
+        assert [r.action for r in channel.held] == ["stop"]
     finally:
         control.arm(None)
 
@@ -50,48 +49,37 @@ def test_stop_acknowledges_before_interrupting_at_either_site(
 def test_stop_cli_requires_explicit_acceptance_over_the_socket(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], reply: dict[str, object],
 ) -> None:
-    channel = control.SocketChannel.open(tmp_path)
+    class Scripted(control.SocketChannel):
+        def arrive(self, request: control.Request) -> dict[str, object]:
+            super().arrive(request)
+            return reply
 
-    def serve() -> control.Request:
-        request = control.wait_until(
-            None, timeout=5, clock=SYSTEM_CLOCK, channel=channel,
-        )
-        assert request is not None
-        channel.reply(reply)
-        return request
-
+    channel = Scripted.open(tmp_path)
     try:
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            received = pool.submit(serve)
-            argv = ["control", "--run", str(tmp_path), "stop"]
-            if reply.get("action") == "stop":
+        argv = ["control", "--run", str(tmp_path), "stop"]
+        if reply.get("action") == "stop":
+            cli_main(argv, workflow="demo", registry=Registry("demo"))
+            assert "stop accepted" in capsys.readouterr().out
+        else:
+            with pytest.raises(SystemExit) as exc:
                 cli_main(argv, workflow="demo", registry=Registry("demo"))
-                assert "stop accepted" in capsys.readouterr().out
-            else:
-                with pytest.raises(SystemExit) as exc:
-                    cli_main(argv, workflow="demo", registry=Registry("demo"))
-                assert exc.value.code == 1
-                output = capsys.readouterr()
-                assert "stop accepted" not in output.out
-                assert "error:" in output.err
-            assert received.result(timeout=2).action == "stop"
+            assert exc.value.code == 1
+            output = capsys.readouterr()
+            assert "stop accepted" not in output.out
+            assert "error:" in output.err
+        assert [r.action for r in channel.held] == ["stop"]
     finally:
         channel.close()
 
 
-def test_a_stop_a_busy_run_has_not_read_is_reported_queued_and_stays_queued(
+def test_a_stop_a_run_cannot_answer_yet_is_reported_queued(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    channel = control.SocketChannel.open(tmp_path)
+    listener = control_socket.bound(tmp_path)[1]
     monkeypatch.setattr(control, "send", partial(control.send, timeout=0.2))
-    try:
-        cli_main(["control", "--run", str(tmp_path), "stop"],
-                 workflow="demo", registry=Registry("demo"))
+    with listener:
+        cli_main(["control", "--run", str(tmp_path), "stop"], workflow="demo", registry=Registry("demo"))
         assert "stop queued" in capsys.readouterr().out
-        request = channel.take()
-        assert request is not None and request.action == "stop"
-    finally:
-        channel.close()
 
 
 def test_stop_of_an_unavailable_run_fails(

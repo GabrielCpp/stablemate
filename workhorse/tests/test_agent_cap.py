@@ -500,7 +500,7 @@ def test_an_at_boundary_reload_does_not_shorten_the_cap_wait_it_arrives_in():
     clock = FakeClock()
     try:
         out = _turn(capped, node_id="select_gate", clock=clock)
-        held = control.outstanding()
+        held = next(iter(channel.held), None)
     finally:
         control.arm(None)
 

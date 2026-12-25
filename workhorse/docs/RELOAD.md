@@ -29,10 +29,15 @@ It does not block on the reload landing.
 
 What the run then does:
 
-1. **The turn is cut, within about a second.** A turn can last hours, so waiting for the
-   next state boundary would deliver hours of the exact waste you are stopping.
-   `--at-boundary` is the opt-out, for a turn that is 95% through expensive work and is
-   *not* the broken part.
+1. **What the run is doing is cut, as the request arrives.** A thread of its own answers
+   the socket at every moment of a run, and a signal wakes the main thread inside whatever
+   it waits on. A turn can last hours, so waiting for the next state boundary would deliver
+   hours of the exact waste you are stopping. A node is cut the same way, also when it is
+   blocked on a child process: each process the node started is asked to end, and is killed
+   when it is still there 5 seconds later. A `Job` it submitted goes on. A state's own code
+   between two calls runs to its next node, turn or boundary, and the reload cuts it there.
+   `--at-boundary` is the opt-out, for work that is 95% through and is *not* the broken
+   part: it is answered at once, held, and acted on when the next state starts.
 2. **The turn's span closes with the usage it really accrued**, and every scope above it
    closes on the unwind, each one stamped `workhorse.cut=reload`. A reload costs no
    dangling spans — that is what keeps it from looking like an abort — and the stamp is
@@ -73,9 +78,9 @@ Everything it reports — the workflow, the run id, the pid, the state and flow 
 checkpoint named — is also on disk, and reading the disk is what the command falls back to.
 What only a reply can establish is that *this process is still serving this run dir*: a pid
 in `run.json` outlives the process that wrote it, and a checkpoint says where a run got to,
-not whether anything is still there. So a `status` that answers is liveness, and one that
-does not is not an error — a script node with no wait in it reads the channel only between
-turns, and the command says which of the two it saw rather than smoothing them together.
+not whether anything is still there. So a `status` that answers is liveness. One that does
+not is no error: a compiled call that lets no other thread run delays every answer until it
+ends, and the command says what it saw.
 
 `status` is answered *below* every wait rather than by one, which is what makes it safe to
 ask of the run most worth asking about: a run six days into a cap window is answered from
@@ -195,7 +200,7 @@ workhorse-coder control --run <id> resume [CLI]                   # relaunch det
   not having stopped. `--wait` polls the pid `run.json` records until it is gone (exit 1
   when it outlives `--timeout`), so the next step is not a race.
 - **`status --params`** — reads `checkpoint.json` directly, so it answers the same for a
-  live run, a stopped one, and one busy in a script node that is not reading its socket.
+  live run, a stopped one, and one held inside a compiled call that lets no thread answer.
   A run dispatched with `--worktree` also gets a `worktree` block: its `path`, `branch`
   and `base`, and the `outcome` its ending recorded. The outcome is `null` while the run
   has not ended. A stop, a failure or an uncommitted change keeps the worktree, and the
