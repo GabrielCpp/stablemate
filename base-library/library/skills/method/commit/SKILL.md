@@ -116,8 +116,8 @@ an unreleasable commit in.
 Do not create a branch, switch branches, or open a PR unless you were asked to.
 The work goes onto whatever branch is checked out.
 
-When you land a branch onto main, rebase it onto main's tip, run the checks on the rebased
-tip and fast-forward with `git merge --ff-only`. Make no merge commit, because many
+When you land a branch onto main, rebase it onto main's tip, have the checks run on the
+rebased tip by whoever the repository's instructions name, and fast-forward with `git merge --ff-only`. Make no merge commit, because many
 agents land work concurrently and merge commits braid the history. If main moves again,
 rebase again. Rebase stacked branches in dependency order.
 
