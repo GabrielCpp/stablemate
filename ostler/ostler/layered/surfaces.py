@@ -24,7 +24,7 @@ page = Surface(
         "press long": "held for `after`",
         "press other": "the right button",
         "type": "the text changed",
-        "key": "one key or chord goes down, named in `key`",
+        "key": "one key or chord goes down, named in `key`: one character as it is typed, or Enter, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down or F1 to F12, after Control+, Shift+, Alt+ or Meta+ when they are held. Meta is Command on a Mac",
         "let go": "the key named in `key`, or a press on the part, comes up again",
         "pause": "no change for `after`",
         "enter": "the pointer comes over it",

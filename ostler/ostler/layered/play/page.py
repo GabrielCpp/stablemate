@@ -289,9 +289,11 @@ class Sheet:
     def go(self, goes: Any, item: Any) -> None:
         to = goes.of[0]
         pages = [one for one in wiring.sub_of(self.ns, words.Screen) if to in (one, one.address)]
-        if not pages or set(goes.k) - {"with_", "query", "history"}:
-            raise Unsaid("a move to an address that is no page of the book")
+        if not pages or set(goes.k) - {"with_", "query", "history", "part"}:
+            raise Unsaid("a link that leaves the app or opens another tab")
         asked = {**(goes.k.get("with_") or {}), **(goes.k.get("query") or {})}
+        if "part" in goes.k and pages[0] is self.entry and not asked:
+            return
         self.open(pages[0], {name: self.value(value, item) for name, value in asked.items()})
 
 

@@ -28,6 +28,7 @@ DROPPED = re.compile("[\u200b\u00ad]")
 OPEN = "open"
 NOWHERE = "/no-such-page"
 TYPED = ("textbox", "searchbox", "spinbutton")
+PRESSED = ("button", "link", "checkbox", "switch", "radio", "tab", "menuitem")
 
 
 @dataclass
@@ -51,6 +52,7 @@ class Pages:
         self.known: set[str] = set()
 
     def play(self, entry: Any, sends: dict[str, Any], most: int) -> Iterator[Walked]:
+        self.gone = {}
         paths = self.paths(entry, sends)
         yield Walked(gone=[*self.gone.values()])
         for path in paths:
@@ -139,12 +141,12 @@ class Pages:
             rows = [one.row for one in found if one.part is line.part]
             if line.row is not None and line.row is not rows[0] and line.row is not rows[-1]:
                 continue
-            if line.role in ("button", "link", "checkbox"):
+            if line.role in PRESSED:
                 yield Event("press", line.part, line.row)
+                yield from (Event("key", line.part, line.row, key) for key in sorted(keys_of(sheet, line.part)))
             elif line.role in TYPED:
                 yield from (Event("type", line.part, line.row, value, why) for why, value in self.texts(sheet, line.part))
-                keys = {act.k["key"] for act in many(getattr(sheet.entry, "acts", None)) if act.of[0] is line.part and "key" in act.k}
-                yield from (Event("key", line.part, line.row, key) for key in sorted(keys | {"Enter"}))
+                yield from (Event("key", line.part, line.row, key) for key in sorted(keys_of(sheet, line.part) | {"Enter"}))
 
     def texts(self, sheet: Sheet, part: Any) -> list[tuple[str, str]]:
         """What is typed in a box: a new value, the edges of its field, and the examples of the rules its page runs."""
@@ -257,6 +259,10 @@ class Pages:
 
 def others(kind: Any) -> list[tuple[Any, Any]]:
     return [(kind, answer) for answer in kind.answers if answer != usual(kind)]
+
+
+def keys_of(sheet: Sheet, part: Any) -> set[str]:
+    return {act.k["key"] for act in many(getattr(sheet.entry, "acts", None)) if act.of[0] is part and "key" in act.k}
 
 
 def examples(sheet: Sheet) -> Iterator[str]:

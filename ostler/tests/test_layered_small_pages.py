@@ -43,6 +43,22 @@ ASKS = '''class Home(Screen):
         Heading("Home"), When(asked, Over("Delete it for good?", sure)), remove, When(gone, "It is gone."))
     acts = (Act(remove, "press", does=Sets(asked, to=True)), Act(sure, "press", does=(Sets(asked, to=False), Sets(gone, to=True))))
 '''
+TABS = '''class Home(Screen):
+    """The first page."""
+    address = "/"; open_to = "everyone"
+    day = Held(Text, starts="one", until="page closes")
+    one = Button("One", role="tab", current=day.is_(Exact("one")))
+    two = Button("Two", role="tab", current=day.is_(Exact("two")))
+    layout = Column(Heading("Home"), Link("End", goes=Goes("/", part="end")), one, two, When(day.is_(Exact("two")), "Second day"))
+    acts = (
+        Act(one, "press", does=Sets(day, to=Exact("one"))), Act(two, "press", does=Sets(day, to=Exact("two"))),
+        Act(two, "key", key="Left", does=(Sets(day, to=Exact("one")), Focus(one))))
+'''
+TABBED = """<h1>Home</h1><a href='#end'>End</a>
+<button id=a role=tab aria-selected=true onclick='day(a,b)'>One</button>
+<button id=b role=tab onclick='day(b,a)' onkeydown='if(event.key=="ArrowLeft"){day(a,b);a.focus()}'>Two</button>
+<p id=end hidden>Second day</p>
+<script>function day(on,off){on.ariaSelected=true;off.ariaSelected=false;end.hidden=on!=b}</script>"""
 BODY = "<h1>Home</h1><button onclick='{opens}'>Delete</button><p id=g hidden>It is gone.</p>"
 NATIVE = BODY.format(opens="d.showModal()") + "<dialog id=d><p>{words}</p><button onclick='d.close();g.hidden=false'>Delete</button></dialog>"
 BARE = BODY.format(opens="d.hidden=false") + "<div id=d hidden><p>{words}</p><button onclick='d.hidden=true;g.hidden=false'>Delete</button></div>"
@@ -137,6 +153,31 @@ def test_a_picture_opened_where_a_page_should_be_is_a_mismatch(ask):
 
     assert code == 1
     assert "Home" in said and "/logo.svg shows no page" in said
+
+
+def test_a_tab_and_a_link_to_a_part_of_the_page_are_used(ask):
+    code, said = ask("run", [TABS], {"/": TABBED})
+
+    assert "0 wrong" in said and "not judged" not in said, said
+
+
+@pytest.mark.parametrize("right, wrong, says", [
+    ("end.hidden=on!=b", "end.hidden=true", "Second day"),
+    ("on.ariaSelected=true", "", "tab 'Two': the book says it is set"),
+    ("day(a,b);a.focus()", "", "press Left in 'Two'"),
+])
+def test_a_tab_that_does_something_else_is_found(ask, right, wrong, says):
+    code, said = ask("run", [TABS], {"/": TABBED.replace(right, wrong)})
+
+    assert code == 1
+    assert says in said
+
+
+def test_a_key_the_format_does_not_name_is_refused(ask):
+    code, said = ask("check", [TABS.replace('"Left"', '"ArrowLeft"')], {})
+
+    assert code == 1
+    assert "'ArrowLeft' is no key" in said
 
 
 def test_a_linked_page_is_kept_under_its_own_name_only(ask, look):

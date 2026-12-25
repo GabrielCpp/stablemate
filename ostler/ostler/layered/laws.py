@@ -18,6 +18,11 @@ from ostler.layered.laws_book import (
 )
 
 
+KEYS = ("Enter", "Escape", "Tab", "Space", "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Left", "Right", "Up", "Down")
+HELD = ("Control", "Shift", "Alt", "Meta")
+KEY = re.compile(rf"(?:(?:{'|'.join(HELD)})\+)*(?:{'|'.join(KEYS)}|F[1-9]|F1[0-2]|{'|'.join(HELD)}|\S)")
+
+
 def facts(event: str) -> set[str]:
     """The facts a surface says an event gives."""
     said = [surface.events[event] for surface in words.Surface.ALL.values() if event in surface.events]
@@ -67,6 +72,17 @@ def unknown_facts(entry: Any, act: Any, effect: Any, given: Any) -> Iterator[str
             yield (
                 f"{entry.__name__}: {given.__name__} asks for {asked}, which the event {act.of[1]!r} does not give. "
                 f"It gives {offered}"
+            )
+
+
+def misnamed_keys(entry: Any) -> Iterator[str]:
+    """The keys of an entry's acts that the format does not name."""
+    for act in many(getattr(entry, "acts", None)):
+        key = act.k.get("key") if act.of[1] in ("key", "let go") else None
+        if isinstance(key, str) and not KEY.fullmatch(key):
+            yield (
+                f"{entry.__name__}: {key!r} is no key. Write one character as it is typed, or {', '.join(KEYS)} or F1 to F12, "
+                f"after {', '.join(HELD)} and a + when they are held"
             )
 
 
@@ -198,6 +214,7 @@ def check(path: str | Path, ns: dict[str, Any]) -> list[str]:
         if isinstance(entry, type) and issubclass(entry, words.Entry):
             out += events(ns, entry)
             out += inputs(ns, entry)
+            out += misnamed_keys(entry)
             out += lists(ns, entry) if getattr(entry, "layout", None) else ()
     out += unfillable_places(ns)
     out += unopenable_app(ns)

@@ -14,6 +14,8 @@ import yaml
 from ostler.layered.play.drawn import WORDS, Line
 
 NODE = re.compile(r'^([\w-]+)(?: "((?:[^"\\]|\\.)*)")?((?: \[[^\]]*\])*)$')
+ARROW = re.compile(r"\b(Left|Right|Up|Down)$")
+SET = {"checkbox": "[checked]", "switch": "[checked]", "radio": "[checked]", "tab": "[selected]"}
 READ_WHOLE = ("heading", "button", "link", "img", "checkbox", "switch", "radio", "progressbar", "tab", "menuitem")
 BOXES = ("textbox", "searchbox", "spinbutton", "combobox", "slider", "listbox")
 ANNOUNCED = ("alert", "status")
@@ -118,7 +120,7 @@ class Browser:
         top = self.page.locator(ON_TOP)
         on, at = (top.last, nth) if line.over and top.count() else (self.page, nth + behind)
         found = on.get_by_role(role, name=line.text, exact=True).nth(at)
-        acts: dict[str, Callable[[], Any]] = {"type": lambda: found.fill(value), "key": lambda: found.press(value)}
+        acts: dict[str, Callable[[], Any]] = {"type": lambda: found.fill(value), "key": lambda: found.press(ARROW.sub(r"Arrow\1", value))}
         self._try(acts.get(what, found.click), f"a person cannot {what} {line.role} {line.text!r}")
 
     def _try(self, does: Callable[[], Any], lost: str) -> Any:
@@ -178,8 +180,7 @@ def _flat(node: Any) -> Iterator[Line]:
     elif role in BOXES:
         yield Line(role, name, _held(inner), off)
     elif role in READ_WHOLE:
-        checks = role in ("checkbox", "switch", "radio")
-        yield Line(role, name or words, off=off, on="[checked]" in facts if checks else None)
+        yield Line(role, name or words, off=off, on=SET[role] in facts if role in SET else None)
         if role == "heading":
             yield from (line for line in below if line.role in ("button", "link"))
     elif role in ANNOUNCED:

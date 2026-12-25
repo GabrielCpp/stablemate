@@ -119,7 +119,8 @@ def _made(sheet: Sheet, part: Any, item: Any) -> Line:
         value = as_text(sheet.value(bound, item)) if bound is not None else ""
         return Line(role, _words(sheet, part, named, item), value, off, part=part, row=item)
     shown = named if named is not None and role != WORDS else bound if bound is not None else part.k.get("text")
-    return Line(role, _words(sheet, part, shown, item), off=off, part=part, row=item)
+    on = bool(sheet.value(part.k.get("current", False), item)) if role in ("tab", "switch", "radio") else None
+    return Line(role, _words(sheet, part, shown, item), off=off, on=on, part=part, row=item)
 
 
 def _words(sheet: Sheet, part: Any, shown: Any, item: Any) -> str:
