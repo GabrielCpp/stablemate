@@ -76,7 +76,8 @@ def look(root: Path, args: argparse.Namespace) -> int:
         camera.files(app.homes())
     wrong = [f"not taken  {each.entry}, {each.step}: the page is not what the book says" for each in played.findings if each.entry in pages]
     unseen = [f"not judged  {each}" for each in played.unsaid if each.partition(":")[0] in pages]
-    left = [f"left over  {file.relative_to(folder)}, which no case makes any more" for file in camera.left()] if not wrong and not unseen else []
+    unsure = {each.entry for each in played.findings} | {each.partition(":")[0] for each in unseen}
+    left = [f"left over  {file.relative_to(folder)}, which no case makes any more" for file in camera.left() if file.parent.name not in unsure]
     print("\n".join([*camera.told, *left, *wrong, *unseen]) or "Each look is the one the book holds.")
     return 1 if wrong else NOT_JUDGED if unseen else 0
 

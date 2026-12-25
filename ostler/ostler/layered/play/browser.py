@@ -34,19 +34,26 @@ MEASURED = """() => {
     return n[3] ? "#" + n.slice(0, n[3] < 255 ? 4 : 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("") : ""; };
   const endless = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime === Infinity);
   endless.forEach((a) => a.cancel());
-  const own = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(" ").replace(/\\s+/g, " ").trim();
+  const own = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").replace(/\\s+/g, " ").trim();
+  const painted = (shadow) => shadow === "none" ? [] : shadow.split(/,(?![^(]*\\))/).filter((one) => hex(one.match(/[a-z]+\\([^)]*\\)/)[0]));
   const out = [];
-  for (const e of document.body.querySelectorAll("*")) {
+  for (const e of [document.body, ...document.body.querySelectorAll("*")]) {
     const text = own(e), box = e.getBoundingClientRect(), s = getComputedStyle(e);
     const drawn = hex(s.backgroundColor) || parseFloat(s.borderTopWidth) > 0;
-    const kept = text || drawn || ["IMG", "INPUT", "SELECT", "TEXTAREA", "SVG", "CANVAS", "VIDEO"].includes(e.tagName.toUpperCase());
+    const rank = /^H([1-6])$/.exec(e.tagName)?.[1] || (e.getAttribute("role") === "heading" && (e.getAttribute("aria-level") || "2"));
+    const kept = text || drawn || rank || ["IMG", "INPUT", "SELECT", "TEXTAREA", "SVG", "CANVAS", "VIDEO"].includes(e.tagName.toUpperCase());
     if (!kept || !box.width || !box.height || s.visibility !== "visible" || s.opacity === "0") continue;
     const facts = [text ? JSON.stringify(text.slice(0, 40)) : "a box",
       `at ${Math.round(box.x + scrollX)},${Math.round(box.y + scrollY)} size ${Math.round(box.width)}x${Math.round(box.height)}`];
+    if (rank) facts.push(`heading ${rank}`);
     if (text || "value" in e) facts.push(`${s.fontFamily.split(",")[0].replaceAll('"', "")} ${s.fontSize} ${s.fontWeight} ${hex(s.color)}`);
+    if (text && parseFloat(s.letterSpacing)) facts.push(`spaced ${s.letterSpacing}`);
     if (hex(s.backgroundColor)) facts.push(`on ${hex(s.backgroundColor)}`);
     if (parseFloat(s.borderTopWidth) > 0) facts.push(`border ${s.borderTopWidth} ${hex(s.borderTopColor)}`);
     if (parseFloat(s.borderTopLeftRadius) > 0) facts.push(`round ${s.borderTopLeftRadius}`);
+    for (const one of painted(s.boxShadow)) facts.push(`shadow ${one.trim()}`);
+    const blur = /blur\\(([^)]+)\\)/.exec(s.backdropFilter || "")?.[1];
+    if (blur) facts.push(`blurs what is behind by ${blur}`);
     out.push(facts.join("  "));
   }
   endless.forEach((a) => a.play());

@@ -60,6 +60,18 @@ def test_a_page_that_looks_otherwise_names_its_pictures(taken, monkeypatch):
     assert any(told.startswith("changed  look/TicketPage/") and told.endswith(".values") for told in taken().told)
 
 
+def test_what_shapes_a_part_is_measured(taken, tmp_path, monkeypatch):
+    style = "body { background: #0a192f } h1 { letter-spacing: 2px; box-shadow: 0 0 #0000, 0 4px 6px #102030; backdrop-filter: blur(8px) }"
+    monkeypatch.setattr("layered_ticket_app.PAGE", PAGE.replace("<title>", f"<style>{style}</style><title>"))
+    taken()
+    ground, *parts = (tmp_path / "look" / "TicketPage" / "open.laptop.light.values").read_text().splitlines()
+    title = next(line for line in parts if "heading 1" in line)
+
+    assert ground.startswith("a box  at ") and ground.endswith("on #0a192f")
+    assert "spaced 2px" in title and title.count("shadow") == 1 and "0px 4px 6px" in title
+    assert title.endswith("blurs what is behind by 8px")
+
+
 def test_each_size_and_theme_the_book_names_has_its_picture(taken, tmp_path):
     taken(words.Looks(size=("phone", "wide"), theme=("light", "dark")))
     kept = {file.name.partition(".")[2] for file in (tmp_path / "look" / "TicketPage").glob("*.png")}
