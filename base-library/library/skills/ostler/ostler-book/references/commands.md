@@ -44,7 +44,9 @@ A `.values` file gives each drawn part one line, from the top of the page. Lengt
 "Edit title"  at 8,80 size 63x21  Arial 13.3333px 400 #000000  on #efefef  border 2px #000000
 ```
 
-The words after the size are the font, its size, its weight and its colour. `on` is the background. A colour with 8 digits lets what lies behind it show. `round` is the radius of a corner.
+The words after the size are the font, its size, its weight and its colour. `on` is the background. A colour with 8 digits lets what lies behind it show. `round` is the radius of a corner. `heading 2` is the rank of a title, as a screen reader says it. `spaced` is the room added between letters. `shadow` gives a shadow's colour, its move right and down, its blur and its spread. `blurs what is behind by` is the strength of the blur.
+
+No file shows what stands only under the pointer or while a change runs. Write those values in the decision that explains the look: colours, shadows, how long a change takes and its curve.
 
 `looks = Looks(size=("phone", "laptop"), theme=("light", "dark"))` in the Service names the sizes and themes. Name each one the app adapts to. Without it, a page is kept on a laptop in light.
 
@@ -54,7 +56,7 @@ A page is kept from the steps that begin on it. A page a link leads to is kept u
 
 - `not judged` names a page the play could not finish, and the exit is 3. Its other cases are kept.
 - `not kept` names a file that no part of the stack gives, such as another company's.
-- `left over` names a look no case makes any more, for you to delete.
+- `left over` names, for a page the play finished, a look no case makes any more, for you to delete.
 
 ## SOURCES
 
