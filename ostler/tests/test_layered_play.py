@@ -38,6 +38,13 @@ def test_one_thing_done_otherwise_is_found_where_a_caller_meets_it(broken, entry
     assert entry in {each.entry for each in played(broken).findings}
 
 
+def test_a_play_of_one_entry_only_fills_the_app_with_the_others():
+    whole, one = played(), Session(checking.opened(CRUD), CRUD, CrudApp("")).play(only=["GetNote"])
+
+    assert one.findings == []
+    assert one.steps["call"] * 2 < whole.steps["call"]
+
+
 def lent(broken=""):
     return Session(checking.opened(BOOKS / "lender"), BOOKS / "lender", LenderApp(broken)).play()
 

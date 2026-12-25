@@ -216,6 +216,20 @@ def changes(ns: dict[str, Any], entry: Any) -> bool:
     return any(move.does not in walking.LOOKS for move in moves(ns, entry))
 
 
+def meets(ns: dict[str, Any], entry: Any, look: Any) -> bool:
+    """Whether a read uses a place that an entry changes, one inside it, or one that holds it."""
+    changed = {move.to for move in moves(ns, entry) if move.does not in walking.LOOKS}
+    cores = [core_of(look), *(gate for gate, _ in wiring.gates(ns, look))]
+    used = {move.to for core in cores for move in walking.moves(core, ns) if hasattr(move, "does")}
+    return any(one in held_in(other) or other in held_in(one) for one in changed for other in used)
+
+
+def held_in(place: Any) -> Iterator[Any]:
+    while place is not None:
+        yield place
+        place = getattr(place.at, "k", {}).get("inside")
+
+
 def deletes(ns: dict[str, Any], entry: Any) -> bool:
     return any(move.does in ("delete", "remove") for move in moves(ns, entry))
 

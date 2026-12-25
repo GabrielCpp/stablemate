@@ -27,6 +27,7 @@ from ostler.layered.play.showing import told_as
 ANYTHING_ELSE = "anything else"
 OTHERS = ("GET /no-such-address", "POST /no-such-address")
 ENOUGH = 25
+PLAIN = ("", "again")
 
 
 @dataclass
@@ -71,12 +72,14 @@ class Session:
         self.screens = [entry for entry in self.entries if issubclass(entry, words.Screen)]
         self.looks = [entry for entry in self.entries if core_of(entry) and not cases.changes(ns, entry)]
         self.seen: set[tuple[str, str]] = set()
+        self.only: Collection[str] = ()
 
     def play(self, only: Collection[str] = ()) -> Played:
+        self.only = only
         for asked in self.steps():
             if len(self.played.findings) >= ENOUGH:
                 break
-            if not only or asked.entry.__name__ in only or cases.adds(self.ns, asked.entry):
+            if self.wanted(asked.entry) or cases.adds(self.ns, asked.entry):
                 self.step(asked)
         self.on_pages(only)
         self.without_store(only)
@@ -158,11 +161,32 @@ class Session:
             self.unsaid(entry, gone)
             return {}
 
+    def wanted(self, entry: Any) -> bool:
+        return not self.only or entry.__name__ in self.only
+
     def varied(self, entry: Any) -> Iterator[Asked]:
+        """Each odd use of an entry, then every read of what they changed. An entry nobody asked for only fills the app."""
+        if not self.wanted(entry):
+            return
         try:
             yield from self.pick.varied(entry)
         except Unsaid as gone:
             self.unsaid(entry, gone)
+        if cases.changes(self.ns, entry):
+            for look in self.readers(entry):
+                self.step(Asked(look, self.base(look), f"after the odd uses of {entry.__name__}"), back=True)
+
+    def readers(self, entry: Any) -> list[Any]:
+        """The reads that meet a place the entry changes. For an entry nobody asked for, only those asked for."""
+        return [look for look in self.looks if (self.wanted(entry) or self.wanted(look)) and cases.meets(self.ns, entry, look)]
+
+    def after(self, asked: Asked) -> Iterator[Asked]:
+        """The reads that follow a change: every one after a plain use, and the nearest one after an odd use."""
+        sends = [(look, self.same(look, asked)) for look in self.readers(asked.entry)]
+        if asked.why not in PLAIN:
+            sends = sorted(sends, key=lambda one: (not one[1], len(self.pick.inputs(one[0]))))[:1]
+        for look, same in sends:
+            yield Asked(look, {**self.base(look), **same}, f"after {asked.entry.__name__} {asked.why}".strip())
 
     def unsaid(self, entry: Any, gone: Unsaid) -> None:
         self.played.unsaid.setdefault(f"{entry.__name__}: {gone}", "")
@@ -193,9 +217,8 @@ class Session:
             self.found(Finding(entry.__name__, f"{sent.text} ({asked.why})" if asked.why else sent.text, found))
         elif not back and cases.changes(self.ns, entry) and (entry.__name__, asked.why) not in self.seen:
             self.seen.add((entry.__name__, asked.why))
-            for look in self.looks:
-                sends = {**self.base(look), **self.same(look, asked)}
-                self.step(Asked(look, sends, f"after {entry.__name__} {asked.why}".strip()), back=True)
+            for look in self.after(asked):
+                self.step(look, back=True)
 
     def tell(self, calls: list[Call]) -> None:
         refuse_unknown(calls, self.outside)
