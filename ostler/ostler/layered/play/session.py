@@ -242,10 +242,10 @@ class Session:
         for entry in self.entries:
             if only and entry.__name__ not in only:
                 continue
-            ends = [end.__name__ for end in ends_of(entry)] or [""]
-            for end in ends:
-                if (entry.__name__, end) not in self.played.reached:
-                    yield f"{entry.__name__}, {end or 'its answer'}"
+            ends = [end.__name__ for end in ends_of(entry)]
+            yield from (f"{entry.__name__}, {end}" for end in ends if (entry.__name__, end) not in self.played.reached)
+            if not ends and entry.__name__ not in {name for name, _ in self.played.reached}:
+                yield f"{entry.__name__}, its answer"
         for around in () if only else wiring.sub_of(self.ns, words.Around):
             yield from (f"{around.__name__}, {end.__name__}" for end in around.answers or {} if end.__name__ not in met)
 

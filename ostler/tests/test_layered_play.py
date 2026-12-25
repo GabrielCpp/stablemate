@@ -9,6 +9,7 @@ from layered_crud_app import CrudApp, served
 from layered_lender_app import LenderApp
 from ostler.book.cli import main
 from ostler.layered import checking
+from ostler.layered.play import report
 from ostler.layered.play.session import Session
 from ostler.servicebook.stack import Part
 
@@ -113,3 +114,19 @@ def test_run_refuses_an_entry_the_book_does_not_have(on_a_stack, capsys):
 
     assert main(["run", MODULE, "--only", "GetNotez"]) == 2
     assert "has no entry GetNotez" in capsys.readouterr().err
+
+
+def test_an_entry_answered_only_by_what_it_shares_is_tried_once_it_is_played():
+    came = Session(checking.opened(CRUD), CRUD, CrudApp(""))
+    entry = came.entries[0]
+    entry.answers = {}
+    came.played.reached.add((entry.__name__, "Shared"))
+
+    assert not [each for each in came.missed([entry.__name__])]
+
+
+def test_a_green_play_says_how_much_it_never_tried():
+    came = played()
+    came.never = ["GetNote, NoteGone"]
+
+    assert report.text(MODULE, "local", came).startswith(f"{MODULE} on local: green, 0 wrong, 0 gaps, 1 never tried\n")

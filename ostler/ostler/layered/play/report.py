@@ -18,7 +18,8 @@ def _gap(finding: Finding) -> bool:
 def _verdict(module: str, place: str, played: Played) -> str:
     gaps = sum(_gap(one) for one in played.findings)
     told = "green" if played.green else "not green"
-    return f"{module} on {place}: {told}, {len(played.findings) - gaps} wrong, {gaps} gaps"
+    untried = f", {len(played.never)} never tried" if played.never else ""
+    return f"{module} on {place}: {told}, {len(played.findings) - gaps} wrong, {gaps} gaps{untried}"
 
 
 def _tried(played: Played) -> Iterator[str]:
