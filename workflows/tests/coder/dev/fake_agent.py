@@ -63,6 +63,7 @@ class FakeAgent:
     def __call__(self, node: Any, ctx: Any, *args: Any, **kwargs: Any) -> Any:
         stem = Path(node.prompt).stem
         data = ctx.as_dict()
+        self.spec = str(data.get("spec_dir") or self.spec)
         phase = "build"
         self.turns.append(phase)
         self.stems.append(stem)
@@ -89,7 +90,6 @@ class FakeAgent:
         return [a for p, a in zip(self.turns, self.args, strict=True) if p == phase]
 
     def _plan(self, data: dict[str, Any], path: str) -> dict[str, Any]:
-        self.spec = str(data.get("spec_dir") or self.spec)
         spec = Path(self.spec)
         spec.mkdir(parents=True, exist_ok=True)
         (spec / "plan.md").write_text("# Plan\n\nReject relative links in the api.\n", encoding="utf-8")
