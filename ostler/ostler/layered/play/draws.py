@@ -156,6 +156,8 @@ class Draws:
                     return self._swapped(value)
         if isinstance(value, dict):
             return {name: self.own(each) for name, each in value.items()}
+        if isinstance(value, words.Record):
+            return type(value)(**self.own(vars(value)))
         return [self.own(each) for each in value] if isinstance(value, list) else value
 
     def _swapped(self, text: str) -> str:

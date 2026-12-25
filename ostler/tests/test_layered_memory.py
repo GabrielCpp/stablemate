@@ -34,6 +34,25 @@ def test_a_picture_written_twice_under_one_name_is_one_file():
     assert memory.tables[write.to] == [{"out": "island.ppm"}]
 
 
+def test_a_row_that_holds_a_record_is_put_back_and_takes_the_apps_own_id():
+    class Photo(words.Record):
+        id = words.Field(str)
+        tags = words.Field([str], starts=[])
+
+    memory = Memory(BOOKS / "maps")
+    rows = memory.tables.setdefault(Photo, [{"cover": Photo(id="ours", tags=["sea"])}])
+    kept = memory.snapshot()
+    rows[0]["cover"].tags.append("sun")
+    memory.restore(kept)
+
+    assert memory.tables[Photo][0]["cover"].tags == ["sea"]
+
+    memory.draws.forms["ours"], memory.draws.bound["ours"] = "", "theirs"
+    memory.settle()
+
+    assert memory.tables[Photo][0]["cover"].id == "theirs"
+
+
 def test_a_setting_an_entry_takes_reaches_the_core_as_its_value():
     region = checking.opened(BOOKS / "cloud")["region"]
 

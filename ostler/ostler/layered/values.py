@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 from ostler.layered.grammar import Reading, Refused, Said, near, word
 
 
@@ -17,6 +19,9 @@ class Record(tuple):
         record = super().__new__(cls, tuple(row.values()))
         record.__dict__.update(row)
         return record
+
+    def __deepcopy__(self, memo):
+        return type(self)(**copy.deepcopy(self.__dict__, memo))
 
 
 @word(
