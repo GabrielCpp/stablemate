@@ -239,6 +239,7 @@ def test_a_repository_with_no_key_names_its_books_under_its_repository_folder(wo
     assert books.service_package(code) == "services.acme_app"
     assert books.service_module(code, "api") == "services.acme_app.api"
     assert books.service_folder(code, "api") == "services/acme_app/api"
+    assert books.service_folder(code, "shop.web") == "services/acme_app/shop/web"
     assert books.systems_home(code) == world["artifacts"] / "services" / "acme_app" / "systems"
 
 

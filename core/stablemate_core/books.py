@@ -154,7 +154,7 @@ def service_module(start: Path, name: str) -> str:
 
 def service_folder(start: Path, name: str) -> str:
     """The folder of the book of the bare service ``name`` for the code at ``start``, relative to the book root."""
-    return f"{package_folder(service_package(start))}/{name}"
+    return package_folder(service_module(start, name))
 
 
 def systems_home(start: Path) -> Path:
