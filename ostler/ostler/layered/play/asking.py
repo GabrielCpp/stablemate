@@ -117,7 +117,7 @@ def taken_in(takes: dict[str, Any], sends: dict[str, Any]) -> tuple[dict[str, An
         if not fits(asked, value):
             if wrong is not None:
                 return {**given, name: came}, wrong
-            if place != "path":
+            if place != "path" or value is None:
                 raise Unsaid(f"what happens when {place_name(name, source)} does not fit its field")
         given[name] = value
     return given, None

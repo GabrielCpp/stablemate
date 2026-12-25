@@ -165,3 +165,12 @@ def test_a_blank_the_book_lets_differ_may_hold_any_text(says, wrong):
     came = freeing("", "AddByCommand", {"least": "it is counted anew at each start"}, BadTitle=shows)
 
     assert ("AddByCommand" in {each.entry for each in came.findings}, came.unsaid) == (wrong, {})
+
+
+def test_a_check_that_refuses_an_address_with_no_wrong_end_is_told_and_does_not_stop_the_play():
+    book = checking.opened(CRUD)
+    book["GetNote"].takes = {"id": words.From("path", of=book["Note"].id, check=lambda text: None if text == "nope" else text)}
+    came = Session(book, CRUD, CrudApp("")).play()
+
+    assert any("does not fit its field" in str(told) for told in came.unsaid.items())
+    assert came.findings == []
