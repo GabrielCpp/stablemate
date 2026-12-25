@@ -210,7 +210,7 @@ class Logins:
         if device.jump and self._said(device.name).get("proxyjump", "none") == "none":
             options += ["-o", f"ProxyJump={device.jump}"]
         try:
-            return self._link(device.name, [*options, "-o", f'IdentityAgent="{address()}"'])
+            return self._link(device.name, [*options, "-o", f'IdentityAgent="{address()}"', "-o", "IdentitiesOnly=no"])
         except Unreachable as exc:
             if NOT_LET_IN not in str(exc):
                 raise

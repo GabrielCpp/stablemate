@@ -11,7 +11,7 @@ from saddlebag.devices import commands, fleet
 from saddlebag.devices.link import Unreachable
 from saddlebag.devices.places import DeviceError
 
-from device_world import SIGN_IN, Machine, MemoryLink, World
+from device_world import SIGN_IN, YOURS, Machine, MemoryLink, World
 
 
 def test_adding_a_device_sets_up_this_machine_too_and_each_logs_in_to_the_other(world: World) -> None:
@@ -108,6 +108,21 @@ def test_remove_takes_the_key_off_and_the_others_forget_it(world: World) -> None
 
     assert world.machines["laptop"].key is None
     assert (world.machines["here"].others(), world.machines["desktop"].others()) == (["desktop"], ["here"])
+
+
+def test_a_removed_device_stops_accepting_a_key_the_present_machine_missed(world: World) -> None:
+    commands.add("laptop")
+    commands.add("desktop")
+    here, laptop, desktop = (world.machines[name] for name in ("here", "laptop", "desktop"))
+    here.on = desktop.on = False
+    world.present = "laptop"
+    with pytest.raises(DeviceError, match="not finished: here"):
+        commands.remove("desktop", lost=True)
+    here.on, world.present = True, "here"
+
+    commands.remove("laptop", lost=False)
+
+    assert (laptop.key, laptop.accepts) == (None, {YOURS})
 
 
 def test_this_machine_removes_itself(world: World) -> None:
@@ -245,6 +260,7 @@ def test_a_leaving_present_machine_passes_on_an_addition(world: World) -> None:
 
 
 def test_a_new_device_whose_list_cannot_be_read_keeps_it(world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    commands.add(None)
     laptop = world.machines["laptop"]
     laptop.record = {"me": "laptop", "others": [world.machines["desktop"].device.record()]}
 

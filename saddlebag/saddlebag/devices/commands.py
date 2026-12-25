@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from saddlebag.console import error
 from saddlebag.devices import sharing
-from saddlebag.devices.fleet import Fleet, Member, each, say
+from saddlebag.devices.fleet import LEFT, Fleet, Member, each, say
 from saddlebag.devices.link import Logins, Unreachable
 from saddlebag.devices.places import DeviceError
 
@@ -42,11 +42,6 @@ def _reached(fleet: Fleet, name: str) -> Member:
         raise DeviceError(f"{name} is not reached, so nothing is changed: {exc}. If it is gone, add --lost") from exc
 
 
-def _leave(fleet: Fleet, member: Member) -> None:
-    fleet.leave(member)
-    say(f"{member.name}: forgot the key, the devices and serve")
-
-
 def _shut_out(fleet: Fleet, name: str) -> None:
     """Make a new key for every device but ``name``. A run that goes on after one cut short keeps the key that one made."""
     listed = {device.name: device for device in fleet.others}
@@ -73,14 +68,15 @@ def remove(where: str, *, lost: bool) -> None:
             return
         leaving = fleet.here if name == fleet.here.name else _reached(fleet, name)
         if leaving is not fleet.here:
-            _leave(fleet, leaving)
+            fleet.reached.append(leaving)
         fleet.take_out(leaving.device)
         fleet.gather(installing=False)
         fleet.write([member for member in fleet.members if member is not fleet.here])
         fleet.need_all()
         if leaving is fleet.here:
             fleet.need_reached(f"They still list {name}, so it stays until they do not")
-            _leave(fleet, fleet.here)
+            fleet.leave(fleet.here)
+            say(f"{name}: {LEFT}")
         else:
             fleet.write([fleet.here])
             fleet.need_all()

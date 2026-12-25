@@ -15,6 +15,9 @@ from saddlebag.devices.network import Device, SharedKey
 from saddlebag.devices.places import GITHUB, DeviceError
 
 
+LEFT = "was taken out, and forgot the key, the devices and serve"
+
+
 def say(text: str) -> None:
     print(text, flush=True)
 
@@ -162,7 +165,7 @@ class Fleet:
                 say(f"{device.name}: accepts no SSH login, so it is left as it is. To bring it up to date, let it accept your SSH login, then run saddlebag device add {device.name}")
         members = self.members
         out = [member for member in self.reached if member not in members and member is not self.here]
-        each(out, "was taken out, so it is left out", self.leave, troubled=True)
+        each(out, LEFT, self.leave, troubled=True)
 
     def _read(self, member: Member) -> None:
         try:

@@ -112,7 +112,7 @@ def _known_name(host: str, port: int) -> str:
 
 def _block(name: str, options: dict[str, str]) -> str:
     socket = address.WINDOWS_PIPE if os.name == "nt" else "~/.saddlebag/ssh/agent.sock"
-    shared = {"IdentityAgent": socket, "UserKnownHostsFile": f"{KNOWN} ~/.ssh/known_hosts"}
+    shared = {"IdentityAgent": socket, "IdentitiesOnly": "no", "UserKnownHostsFile": f"{KNOWN} ~/.ssh/known_hosts"}
     return "\n".join([f"Host {name}", *(f"  {key} {value}" for key, value in {**options, **shared}.items() if value)])
 
 

@@ -102,10 +102,18 @@ def test_the_operators_config_reads_saddlebags_part_first_and_once(operators: Pa
     assert network.operators_config() == MINE.encode()
 
 
-def test_saddlebags_part_leaves_the_other_keys_of_the_agent_in_use(home: Path) -> None:
+@pytest.mark.parametrize("host", ["laptop", "github.com"])
+def test_a_key_the_operator_names_for_every_host_does_not_hide_the_key_of_the_agents(home: Path, host: str) -> None:
+    mine = home / ".ssh" / "config"
+    mine.parent.mkdir(mode=0o700)
+    mine.write_text("Host *\n  IdentitiesOnly yes\n  IdentityFile /me/1password.pub\n", encoding="utf-8")
     network.write(Network("here", (LAPTOP,)), [])
+    both = home / "both"
+    both.write_bytes(config().read_bytes() + b"\n" + network.operators_config())
 
-    assert "IdentitiesOnly" not in (home / ".saddlebag" / "ssh" / "config").read_text(encoding="utf-8")
+    said = subprocess.run(["ssh", "-F", str(both), "-G", host], capture_output=True, text=True, check=True).stdout.splitlines()
+
+    assert "identitiesonly no" in said
 
 
 def test_forgetting_leaves_the_operators_config_as_it_was(operators: Path) -> None:
@@ -184,6 +192,22 @@ def test_a_device_with_no_serve_says_that_somebody_must_sign_in(monkeypatch: pyt
     monkeypatch.setattr(steps.client, "ask", lambda _: None)
 
     assert "Somebody must sign in" in ask(monkeypatch, capsys, "keep", value="private")["error"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "why"),
+    [
+        (None, "serve does not answer"),
+        (Reply(True, {"trouble": "the OS keyring is locked", "keys": []}), "the OS keyring is locked"),
+        (Reply(True, {"trouble": None, "keys": [{"name": "agents", "public": None, "reason": "the Keychain would ask"}]}), "the Keychain would ask"),
+    ],
+)
+def test_a_device_that_cannot_look_at_its_key_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], reply: Reply | None, why: str
+) -> None:
+    monkeypatch.setattr(steps.client, "ask", lambda _: reply)
+
+    assert why in ask(monkeypatch, capsys, "kept")["error"]
 
 
 def test_a_device_that_leaves_keeps_no_key_in_its_keyring(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

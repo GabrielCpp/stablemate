@@ -15,12 +15,13 @@ TITLE = "saddlebag agents"
 
 
 def _held() -> KeptKey | None:
-    """The key in the keyring of the present machine. No step gives it, so no other machine can ask for it."""
+    """The key in the keyring of the present machine, where this process may read it. No step gives it to another machine."""
     try:
         text = KeyringStore(Catalogue.default(), open_door()).value(SECRET, SSH_KEY)
         return None if text is None else KeptKey.parse(text)
     except (StoreUnavailable, KeyRefused) as exc:
-        raise DeviceError(f"the key this machine keeps cannot be read: {exc}") from exc
+        say(f"this machine: the key it keeps cannot be read, so it is not passed on: {exc}")
+        return None
 
 
 def _body(public: str) -> str:
@@ -41,15 +42,22 @@ def mine_or_nobodys(fleet: Fleet) -> KeptKey | None:
     Only a machine that keeps the key gives it to another one, and it never comes back out of a device."""
     fleet.need_here()
     key, record = mine(fleet), fleet.key
-    if key is not None or record is None:
+    if key is not None:
         return key
 
-    def may_hold(member: Member) -> bool:
-        kept = None if member.trouble else member.link.step("kept")
-        return bool(member.trouble) or (kept is not None and _body(kept) == _body(record.public))
+    others = [member for member in fleet.members if member is not fleet.here]
+    if record is None:
+        holders = [member.name for member in others if member.listed is None]
+    else:
+        shared, holders = _body(record.public), [device.name for device in fleet.missing]
 
-    holders = [member.name for member in fleet.members if member is not fleet.here and may_hold(member)]
-    holders += [device.name for device in fleet.missing]
+        def look(member: Member) -> None:
+            public = member.link.step("kept")
+            if public is not None and _body(public) == shared:
+                holders.append(member.name)
+
+        each(others, None, look)
+        holders += [member.name for member in others if member.trouble]
     if holders:
         here = fleet.here.name
         raise DeviceError(

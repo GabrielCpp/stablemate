@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Sequence
 
+import keyring.errors
 import pytest
 
 from saddlebag.catalogue import Catalogue
@@ -83,6 +84,22 @@ def test_a_present_machine_without_the_key_names_the_device_that_can_give_it(wor
     assert world.machines["new"].key is None
 
 
+@pytest.mark.parametrize("step", ["_read", "_kept"])
+def test_no_key_is_made_while_the_device_added_cannot_say_what_it_keeps(world: World, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    commands.add("laptop")
+    world.machines["new"] = Machine("new", world)
+    world.present = "new"
+
+    def cut(_: MemoryLink) -> None:
+        raise Unreachable("Connection reset")
+
+    monkeypatch.setattr(MemoryLink, step, cut)
+    with pytest.raises(DeviceError, match="new does not keep the key your agents use, and .*laptop.* may"):
+        commands.add("laptop")
+
+    assert (world.made, world.github) == (1, {YOURS, "ssh-ed25519 k1"})
+
+
 def test_a_key_that_no_device_keeps_any_more_is_replaced(world: World) -> None:
     commands.add("laptop")
     world.machines["here"].key = world.machines["laptop"].key = None
@@ -143,15 +160,31 @@ def test_the_present_machine_reads_the_key_in_its_own_keyring(monkeypatch: pytes
     assert held.text() == made.text()
 
 
+def test_a_key_the_present_machine_cannot_read_counts_as_not_kept(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    class Upgraded(FakeBackend):
+        def get_password(self, service: str, username: str) -> str | None:
+            raise keyring.errors.KeyringError("the Keychain would ask") from Exception(-25308)
+
+    entries = Upgraded()
+    monkeypatch.setattr(sharing, "open_door", lambda: entries)
+    Catalogue.default().put(Secret("agents"))
+    KeyringStore(Catalogue.default(), entries).set_value("agents", SSH_KEY, KeptKey.make().text())
+
+    assert sharing._held() is None
+    assert "cannot be read" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("refusal", "agents_asked"),
     [("me@laptop: Permission denied (publickey).", 2), ("ssh: connect to host laptop port 22: No route to host", 1)],
 )
 def test_the_operators_key_is_asked_only_where_the_key_of_the_agents_is_refused(monkeypatch: pytest.MonkeyPatch, refusal: str, agents_asked: int) -> None:
     asked: list[bool] = []
+    any_key: list[bool] = []
 
     def refuse(command: Sequence[str], **_: object) -> subprocess.CompletedProcess[bytes]:
         asked.append(f'IdentityAgent="{address()}"' in command)
+        any_key.append("IdentitiesOnly=no" in command)
         return subprocess.CompletedProcess(command, 255, b"", refusal.encode())
 
     with Logins() as logins:
@@ -160,4 +193,4 @@ def test_the_operators_key_is_asked_only_where_the_key_of_the_agents_is_refused(
         with pytest.raises(Unreachable):
             logins.to(Device("laptop", "me", "laptop"))
 
-    assert asked == [True, False][:agents_asked]
+    assert asked == any_key == [True, False][:agents_asked]

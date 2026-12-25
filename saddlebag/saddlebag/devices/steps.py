@@ -17,13 +17,17 @@ from saddlebag.ssh import client
 from saddlebag.store import StoreUnavailable
 
 
-def _change(verb: str, **args: object) -> dict[str, Any]:
-    reply = client.ask(Request(verb, {"name": SECRET, "field": SSH_KEY, **args}))
+def _ask(request: Request) -> dict[str, Any]:
+    reply = client.ask(request)
     if reply is None:
         raise DeviceError(f"serve does not answer. {autostart.SIGN_IN}")
     if not reply.ok:
-        raise DeviceError(reply.error or f"serve refused to {verb} the key")
+        raise DeviceError(reply.error or f"serve refused to {request.verb} the key")
     return reply.result
+
+
+def _change(verb: str, **args: object) -> dict[str, Any]:
+    return _ask(Request(verb, {"name": SECRET, "field": SSH_KEY, **args}))
 
 
 def _keep(value: str) -> str:
@@ -35,9 +39,11 @@ def _keep(value: str) -> str:
 
 def _kept() -> str | None:
     """The public half of the key this device keeps, as its ``serve`` lists it."""
-    reply = client.ask(Request("status"))
-    keys = reply.result["keys"] if reply is not None else []
-    return next((key["public"] for key in keys if key["name"] == SECRET), None)
+    status = _ask(Request("status"))
+    key = next((key for key in status["keys"] if key["name"] == SECRET), None)
+    if trouble := status["trouble"] or (key and key["reason"]):
+        raise DeviceError(f"the key it keeps cannot be read: {trouble}")
+    return key and key["public"]
 
 
 def _leave() -> None:
