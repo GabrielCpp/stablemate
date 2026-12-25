@@ -23,7 +23,7 @@ from workhorse_workflows.coder.work_item.story import (
 from workhorse_workflows.coder.work_item import Work, epic_of, story_of
 
 BLOCK_KIND = "owner"
-DECISIONS = "decisions.md"
+ANSWERS = "answers.md"
 _DECISION = re.compile(r"^## Decision\s*\n(.*?)(?=^## |\Z)", re.DOTALL | re.MULTILINE)
 
 
@@ -70,8 +70,8 @@ class Resolve(Resolving):
         return f"{self._question}\n\nThe cases found so far, the newest last:\n\n{listed}"
 
     @property
-    def _decisions(self) -> Path:
-        return Path(self.ctx.story_path).parent / DECISIONS
+    def _answers(self) -> Path:
+        return story_folder.launch_run_folder(self.run_dir) / ANSWERS
 
     def setup(self) -> StoryPaths:
         """Resolve the story the question is about; a question with no story is kept in the launch run's folder."""
@@ -97,7 +97,7 @@ class Resolve(Resolving):
             notes=self._evidence,
             add_dirs=workspace_dirs(self),
             story=self.ctx,
-            decisions=str(self._decisions) if self._decisions.exists() else "",
+            answers=str(self._answers) if self._answers.exists() else "",
         )
         if isinstance(result, ResolverCut):
             return Continue(result, self.park, cut=result.notes)
@@ -118,12 +118,13 @@ class Resolve(Resolving):
         return Await(story_folder.story_context_path(self.ctx.story_path), gate.body, self.answer)
 
     def answer(self) -> Done:
-        """Keep the operator's answer as a decision of the story, and give it back."""
+        """Keep the operator's answer in the run's folder, and give it back."""
         said = read_gate(self.logger, story_folder.story_context_path(self.ctx.story_path))
         answer = _answer_text(said.content, self.output(compose_escalation).body)
-        record = self._decisions
+        record = self._answers
         head = self._question.strip().splitlines()[0] if self._question.strip() else ""
-        entry = f"## {date.today().isoformat()}: {head}\n\n{self._question.strip()}\n\n{answer}\n"
+        about = f"{self.ctx.story_id}: " if self.ctx.story_id else ""
+        entry = f"## {date.today().isoformat()}: {about}{head}\n\n{self._question.strip()}\n\n{answer}\n"
         held = record.read_text(encoding="utf-8") if record.exists() else ""
         record.write_text(f"{held}\n{entry}" if held else entry, encoding="utf-8")
         return Done(answer)

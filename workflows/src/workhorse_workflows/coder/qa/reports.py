@@ -55,7 +55,7 @@ def changed_tests_text(changed: list[str], record: CheckRecord) -> str:
     )
     return (
         f"The checker wrote tests in these files, and they no longer read as it wrote them. Each command shows the change:\n\n{named}\n\n"
-        "Accept a change that a decision kept for this story asks for, when the test still fails on the defect it was written for. "
+        "Accept a change that a decision, or an answer the operator gave on this story, asks for, when the test still fails on the defect it was written for. "
         "Quote the decision. Restore the checker's lines of any other change, commit them and answer that they are back. "
         "Leave the other lines of the file as they are."
     )

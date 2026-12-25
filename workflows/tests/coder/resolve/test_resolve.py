@@ -120,11 +120,12 @@ def test_every_case_of_the_work_is_in_the_question(
 
     with patch.object(pyflow_park, "wait_for_answer", human):
         ask = Work(item=item, note=QUESTION, problems=cases)
-        drive_flow(Resolve(ask=ask, operator_mode=mode), env(), resolver)
+        run_env = env()
+        drive_flow(Resolve(ask=ask, operator_mode=mode), run_env, resolver)
 
     assert all(case in human.gates[0] for case in cases), human.gates[0]
     assert all(case in str(told) for told in resolver.args for case in cases), resolver.args
-    assert cases[0] not in (story.parent / "decisions.md").read_text(encoding="utf-8")
+    assert cases[0] not in (run_env.writer.run_dir / "answers.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("earlier", ["", "STATUS: CONSUMED\n\n## Decision\n\nan older answer\n"])
@@ -140,25 +141,28 @@ def test_an_answer_below_the_question_comes_back_without_the_question(
     case = "STORY-1/case-1: a relative url is saved"
     with patch.object(pyflow_park, "wait_for_answer", below):
         ask = Work(item=item, note=QUESTION, problems=[case])
-        result = drive_flow(Resolve(ask=ask, operator_mode="operator"), env(), Resolver())
+        run_env = env()
+        result = drive_flow(Resolve(ask=ask, operator_mode="operator"), run_env, Resolver())
 
     assert result == OPERATOR
-    assert case not in (story.parent / "decisions.md").read_text(encoding="utf-8")
+    assert case not in (run_env.writer.run_dir / "answers.md").read_text(encoding="utf-8")
 
 
-def test_operator_answer_is_kept_and_read_next_time(
+def test_an_operators_answer_is_kept_in_the_run_folder_and_read_by_the_next_question(
     story: Path, item: Item, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
 ) -> None:
-    decisions = story.parent / "decisions.md"
+    run_env = env()
+    answers = run_env.writer.run_dir / "answers.md"
     with patch.object(pyflow_park, "wait_for_answer", Operator(OPERATOR)):
-        drive_flow(Resolve(ask=Work(item=item, note=QUESTION), operator_mode="operator"), env(), Resolver())
-    assert OPERATOR in decisions.read_text(encoding="utf-8")
-    assert QUESTION in decisions.read_text(encoding="utf-8")
+        drive_flow(Resolve(ask=Work(item=item, note=QUESTION), operator_mode="operator"), run_env, Resolver())
 
     resolver = Resolver()
-    drive_flow(Resolve(ask=Work(item=item, note="another question")), env(name="again"), resolver)
+    drive_flow(Resolve(ask=Work(item=item, note="another question")), run_env, resolver)
 
-    assert resolver.args[0]["decisions"] == str(decisions)
+    kept = answers.read_text(encoding="utf-8")
+    assert OPERATOR in kept and QUESTION in kept and item.id in kept.splitlines()[0]
+    assert resolver.args[0]["answers"] == str(answers)
+    assert not (story.parent / "decisions.md").exists()
 
 
 def test_a_question_without_a_work_item_is_kept_in_the_launch_run_folder_one_handoff_down(
@@ -172,9 +176,9 @@ def test_a_question_without_a_work_item_is_kept_in_the_launch_run_folder_one_han
 
     owner = run_env.writer.run_dir
     assert all(OPERATOR in text for text in result)
-    assert OPERATOR in (owner / "decisions.md").read_text(encoding="utf-8")
-    assert resolver.args[0]["decisions"] == ""
-    assert resolver.args[1]["decisions"] == str(owner / "decisions.md")
+    assert OPERATOR in (owner / "answers.md").read_text(encoding="utf-8")
+    assert resolver.args[0]["answers"] == ""
+    assert resolver.args[1]["answers"] == str(owner / "answers.md")
     assert resolver.args[1]["block_notes"] == "and the second question"
 
 
@@ -204,4 +208,4 @@ def test_a_question_from_two_handoffs_down_is_kept_in_the_launch_run_folder(
 
     launch = run_env.writer.run_dir
     assert OPERATOR in result
-    assert OPERATOR in (launch / "decisions.md").read_text(encoding="utf-8")
+    assert OPERATOR in (launch / "answers.md").read_text(encoding="utf-8")

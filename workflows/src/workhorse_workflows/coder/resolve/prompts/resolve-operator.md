@@ -31,7 +31,7 @@ limit — take the time you need), with full tool access: read, edit, run comman
 
 {{ block_notes }}
 
-{% if decisions %}Read {{ decisions }} before anything else: each section is an operator answer kept for this story, and it is authority.{% endif %}
+{% if answers %}Read {{ answers }} before anything else: each section is an answer the operator gave in this run, and it is authority for the story it names.{% endif %}
 
 ## The operator context file
 
@@ -152,7 +152,7 @@ file starts with the line `date: <YYYY-MM-DD>`, then `sources: operator, <date>`
 in prose. Its first prose line is the page's statement. It names no story and no element. When the answer reads
 as a rule for more than this product, still write the product page, and make its second line
 `sources: operator, <date>; may belong to the team book` so a person can move it. You never write a team or a
-company page. An answer that explains one element becomes a line in that service's decision instead.
+company page. An answer that explains one element becomes a line in that service's decision instead. Commit the page you wrote.
 
 ### If you are escalating
 
