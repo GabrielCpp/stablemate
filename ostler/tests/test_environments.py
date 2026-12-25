@@ -713,7 +713,7 @@ def test_a_service_with_no_about_is_refused_by_name(tmp_path: Path) -> None:
 
 def _reference_levels() -> set[tuple[str, str]]:
     reference = (Path(__file__).resolve().parents[2] / "base-library" / "library" / "skills"
-                 / "ostler" / "ostler-cli" / "references" / "stack.md")
+                 / "stablemate" / "ostler" / "references" / "stack.md")
     found: set[tuple[str, str]] = set()
     keyed = False
     for line in reference.read_text(encoding="utf-8").splitlines():
