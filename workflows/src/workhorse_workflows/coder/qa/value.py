@@ -245,7 +245,7 @@ class CheckProof(CoderResult):
     refused: str = ""
 
 
-class TestsHeld(CoderResult):
+class RecordProof(CoderResult):
     """`hold_tests`: the files where a test of the checker no longer reads as it wrote it, and its tests that fail."""
 
     __test__ = False
@@ -254,7 +254,7 @@ class TestsHeld(CoderResult):
     red: list[str] = []
 
 
-class Overrun(CoderResult):
+class LimitRecord(CoderResult):
     """`note_overrun`: the stopped scenarios an earlier pass also stopped."""
 
     again: list[str] = []
@@ -338,11 +338,11 @@ __all__ = [
     "CoveredServices",
     "CheckProof",
     "CheckRecord",
-    "Overrun",
+    "LimitRecord",
     "QaCheckResult",
     "QaDefect",
     "QaRemark",
-    "TestsHeld",
+    "RecordProof",
     "ReviewVerdict",
     "ReviewVerdictKind",
     "StackBuilds",

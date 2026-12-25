@@ -30,7 +30,7 @@ from workhorse_workflows.coder.qa.nodes import (
     story_base_of,
     write_qa_plan,
 )
-from workhorse_workflows.coder.qa.overrun import note_overrun
+from workhorse_workflows.coder.qa.limit import note_overrun
 from workhorse_workflows.coder.qa.replay import replay
 from workhorse_workflows.coder.qa.reports import changed_tests_text, gate, overran_again_text, overran_text, uncovered_text, unnarrowed_text, unproven_text, unselected_text
 from workhorse_workflows.coder.qa.review import judged_findings, review_gaps, unshown_text

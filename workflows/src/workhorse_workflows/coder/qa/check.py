@@ -8,7 +8,7 @@ from ostler.refs import is_test_source
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.apps import book_dir, service_app
-from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, TestsHeld
+from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, RecordProof
 from workhorse_workflows.coder.review.value import RepoRange
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
@@ -202,7 +202,7 @@ def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
 
 
 @blueprint.node
-def hold_tests(logger: logging.Logger, record: CheckRecord) -> TestsHeld:
+def hold_tests(logger: logging.Logger, record: CheckRecord) -> RecordProof:
     """Compare the checker's tests with the commit that wrote them, and run each one again."""
     changed = [
         f"{root}/{rel}"
@@ -216,7 +216,7 @@ def hold_tests(logger: logging.Logger, record: CheckRecord) -> TestsHeld:
         if code or any(mark in output for mark in NOTHING_RAN):
             red.append(f"`{defect.test}`, run by `{defect.command}` in `{defect.repo}`:\n\n{output[-OUTPUT_TAIL:]}")
     logger.info("%d of the checker's %d test(s) are red, %d file(s) changed", len(red), len(record.defects), len(changed))
-    return TestsHeld(changed=changed, red=red)
+    return RecordProof(changed=changed, red=red)
 
 
 def defect_case(work: Work, defect: QaDefect) -> Item:
