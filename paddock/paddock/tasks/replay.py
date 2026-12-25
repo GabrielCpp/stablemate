@@ -244,7 +244,7 @@ def keep_book_in_repo(repo: Path) -> None:
 def checkout(
     run: Run, fixture: Fixture, pin: Pin, flow: str, dest: Path, install: Callable[[Path], None]
 ) -> Path:
-    """Clone the unpacked seed at this story's commit, rewind the flow, install the layer."""
+    """Clone the unpacked seed at this story's commit, rewind the flow, install the layer. The clone keeps no remote, so a trial ships nowhere and asks nobody where to."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     member_names = tree.stage_members(run)
     pinned = pin.commits_of(flow, member_names)
@@ -253,6 +253,7 @@ def checkout(
         sm.git("clone", "--quiet", str(sources[key]), str(target), cwd=run.scratch)
         if key in pinned:
             sm.git("checkout", "--quiet", pinned[key], cwd=target)
+        sm.git("remote", "remove", "origin", cwd=target)
     if not member_names:
         sm.upgrade_layout(dest)
     else:

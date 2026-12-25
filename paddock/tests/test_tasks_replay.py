@@ -97,6 +97,7 @@ def test_a_folder_checkout_enters_each_pinned_member_at_its_commit_and_leaves_th
     assert (dest / DOCS / "epics" / "e1" / "stories" / STORY / "spec").is_dir()
     assert not (dest / DOCS / "epics" / "e1" / "stories" / STORY / "spec" / "qa-plan.yml").exists()
     assert sorted(installed) == ["api-service", "web-app"]
+    assert git(dest / "api-service", "remote") == ""
 
 
 def test_a_folder_dev_replay_rewinds_every_pinned_member_and_finds_the_story(tmp_path: Path) -> None:
