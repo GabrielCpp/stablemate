@@ -320,3 +320,21 @@ def test_a_code_repo_with_a_hyphen_finds_its_stack_and_its_checkout(tmp_path: Pa
     assert stack_v1.repositories_for(root, code)["acme_shop"] == code
     assert stamping.parse_apps(None, code)["acme_shop"] == str(code)
     assert stamping.parse_apps("acme-shop=/srv/shop", code)["acme_shop"] == "/srv/shop"
+
+
+def test_a_dockerfile_the_stack_renders_into_its_copy_is_no_missing_build_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _mixed_artifacts(tmp_path)
+    checkout = tmp_path / "code"
+    checkout.mkdir()
+    stack_file = root / "services/acme/stack/stack.yml"
+    template = root / "services/acme/stack/services/web.yml.j2"
+    build = 'build:\n  context: "{{ repo }}"\n  dockerfile: '
+    monkeypatch.setattr(stack_v1, "repositories_for", lambda *_: {stack_v1.v1_repo_name(root, stack_file): checkout})
+
+    template.write_text(build + '"{{ dir }}/web.Dockerfile"\n', encoding="utf-8")
+    assert stack_v1.check_file(root, stack_file)[2] == []
+
+    template.write_text(build + "web.Dockerfile\n", encoding="utf-8")
+    assert "dockerfile" in stack_v1.check_file(root, stack_file)[2][0]

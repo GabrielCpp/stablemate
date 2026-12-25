@@ -174,7 +174,7 @@ def check_file(root: Path, stack_file: Path, *, code: Path | None = None) -> tup
                 builds.append(f"{repo}:{name}: build path `{ctx}` does not exist")
             if isinstance(build, Mapping) and isinstance(build.get("dockerfile"), str) and isinstance(ctx, str) and not ctx.startswith("/copy"):
                 df = Path(ctx) / build["dockerfile"]
-                if Path(ctx).exists() and not df.is_file():
+                if Path(ctx).exists() and not df.is_relative_to("/copy") and not df.is_file():
                     builds.append(f"{repo}:{name}: dockerfile `{df}` does not exist")
     return refs, errors, builds
 
