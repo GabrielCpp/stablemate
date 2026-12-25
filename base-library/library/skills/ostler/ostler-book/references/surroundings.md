@@ -42,7 +42,7 @@ The other keys:
 
 ## How one part starts
 
-`stack/services/<name>.yml.j2` holds what a compose service holds:
+`stack/services/<name>.yml.j2` holds what a compose service holds. The settings of the container go under `environment` here, because `stack.yml` refuses that key:
 
 ```yaml
 build:

@@ -21,7 +21,7 @@ Every command takes a book's module, such as `services.acme.notes`. `--app` name
 
 `run` checks the book first and stops when it is not clean. Then it fills the empty app with the book's own commands, tries each entry with fitting, missing, wrong and too long inputs, takes away the store and each other company in turn, and compares every answer, page and effect with the book. A page is met through a browser, and the shortest way to each of its acts and ends is played.
 
-The report has three lists. **Failures** are differences between the app and the book. **Could not judge** and **never tried** do not make a play red. Read both: a line there is something the book claims and nobody has seen.
+The report has three lists. **Failures** are differences between the app and the book. **Could not judge** and **never tried** do not make a play red. Read both: a line there is something the book claims and nobody has seen. Reach each one that a part of the stack, a stand-in or a real captured answer could reach. A play whose steps meet only one or two entries proves little, however green.
 
 A failure says which entry, with which steps, what the book says and what the app did. Find out which side is wrong by [which side is true](../SKILL.md#which-side-is-true) before changing either.
 
