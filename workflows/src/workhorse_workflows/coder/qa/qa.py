@@ -28,7 +28,7 @@ from workhorse_workflows.coder.qa.nodes import (
 from workhorse_workflows.coder.qa.limit import note_overrun
 from workhorse_workflows.coder.qa.reports import changed_tests_text, gate, overran_again_text, overran_text, uncovered_text, unproven_text, unwritten_text
 from workhorse_workflows.coder.resolve.resolve import Resolve
-from workhorse_workflows.coder.qa.value import CheckRecord
+from workhorse_workflows.coder.qa.value import BookReadings, CheckRecord
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers
@@ -128,48 +128,58 @@ class Qa(Workflow):
             return Continue(stack, self.operator, question=question, state="start", value=work).because("the stack is not up: ask")
         return Continue(stack, self.play, work=work).because("the stack is up")
 
-    def _red(self, work: Work, name: str, output: str, stopped: list[str]) -> Continue | Done:
-        """Hand a red play to the builder, or to the operator when a journey outlived its own limit again after a repair."""
+    def _red(self, work: Work, problems: list[str], stopped: list[str]) -> Continue | Done:
+        """Hand everything red to the builder, or to the operator when a journey outlived its own limit again after a repair."""
         again = self.call(note_overrun, self.ctx.spec_dir, stopped, list(self.output(covered_services).services)).again if stopped else []
         if again:
-            question = gate(name, overran_again_text(again, output))
+            question = gate("the story's happy path", overran_again_text(again, "\n\n".join(problems)))
             return Continue(None, self.operator, question=question, state="play", value=work).because("over its time twice: ask")
-        return self._end(work, "refix", [gate(name, overran_text(stopped, output))])
+        return self._end(work, "refix", problems)
 
-    def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | Done | None:
-        """Run the checker's tests again. A changed test goes to the resolver, which accepts the change or restores the test, and a red one to the builder."""
+    def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | list[str]:
+        """Run the checker's tests again. A changed test goes to the resolver, which accepts the change or restores the test. Each red one is a problem for the builder."""
         held = self.call(hold_tests, record, self.output(stack_target))
         self.call(record_repair, self.ctx.spec_dir, record, held)
         if set(held.changed) - set(accepted):
             question = gate("the checker's tests", changed_tests_text(held.changed, record))
             return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed}).because("the checker's test was changed: ask")
-        if held.red:
-            return self._end(work, "refix", [gate("the checker's tests", text) for text in held.red])
-        return None
+        return [gate("the checker's tests", text) for text in held.red]
+
+    def _unheld(self, read: BookReadings, labels: dict[str, str]) -> list[str]:
+        """What each book fails to hold: a red check, or the gaps and the uncovered code of a book whose check is green."""
+        found: list[str] = []
+        for name, label in labels.items():
+            if (book := read.checks[name]).exit_code:
+                found.append(gate(f"ostler book check {label}", book.output))
+                continue
+            if read.decisions[name].gaps:
+                found.append(gate(f"ostler book missing {label}", gaps_text(read.decisions[name])))
+            plan = read.plans[name]
+            if plan.exit_code == AFFECTED_USAGE_EXIT:
+                found.append(gate(f"ostler book affected {label}", plan.output))
+            elif plan.uncovered:
+                found.append(gate(f"ostler book affected {label}", uncovered_text(name, plan)))
+        return found
 
     def play(self, work: Work, accepted: list[str] | None = None) -> Continue | Done:
-        """Check every covered service's book, then play the one journey that proves the story. Anything red ends the pass for the builder, and so does a story with no such journey. Green goes to the stamp."""
+        """Run the checker's tests, check every covered service's book, and play the one journey that proves the story. Everything red goes to the builder in one answer, and so does a story with no such journey. A book that cannot be read ends the pass before the play. Green goes to the stamp."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
         out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
         if parked := self._hold_or_ensure(work, "play"):
             return parked
         checked = self.call(read_check, self.ctx.spec_dir, self._criteria())
-        if checked.closed and (ended := self._hold_tests(work, checked, accepted or [])):
-            return ended
+        problems = self._hold_tests(work, checked, accepted or []) if checked.closed else []
+        if isinstance(problems, Continue):
+            return problems
         labels = {name: module_name(service_package(self.repo_dir, self.workspace, name), name) for name in services}
         read = self.call(read_books, list(services), self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
-        if red := [gate(f"ostler book check {labels[name]}", book.output) for name, book in read.checks.items() if book.exit_code]:
-            return self._end(work, "refix", red)
+        problems += self._unheld(read, labels)
         plans = list(read.plans.values())
         self.call(write_qa_plan, self.ctx.spec_dir, plans)
-        for name, label in labels.items():
-            if read.decisions[name].gaps:
-                return self._end(work, "refix", [gate(f"ostler book missing {label}", gaps_text(read.decisions[name]))])
-            plan = read.plans[name]
-            if plan.exit_code == AFFECTED_USAGE_EXIT or plan.uncovered:
-                text = uncovered_text(name, plan) if plan.exit_code != AFFECTED_USAGE_EXIT else plan.output
-                return self._end(work, "refix", [gate(f"ostler book affected {label}", text)])
+        if len(plans) < len(services) or any(plan.exit_code == AFFECTED_USAGE_EXIT for plan in plans):
+            return self._end(work, "refix", problems)
+        stopped: list[str] = []
         path = self.call(happy_path, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
         if path.journey:
             self.logger.info("playing the happy path %s of %s", path.journey, path.service, extra={"activity": True})
@@ -179,9 +189,12 @@ class Qa(Workflow):
             if play.exit_code == ENVIRONMENT_EXIT:
                 return Continue(play, self.operator, question=gate(name, play.output), state="play", value=work).because("the play could not run: ask")
             if play.exit_code:
-                return self._red(work, name, play.output, [f"{path.service}: {title}" for title in play.timeouts])
+                stopped = [f"{path.service}: {title}" for title in play.timeouts]
+                problems.append(gate(name, overran_text(stopped, play.output)))
         elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
-            return self._end(work, "refix", [gate("the story's happy path", unwritten_text(total))])
+            problems.append(gate("the story's happy path", unwritten_text(total)))
+        if problems:
+            return self._red(work, problems, stopped)
         return Continue(None, self.stamp, work=work.facing([]).told("")).because("the happy path is green")
 
     def stamp(self, work: Work) -> Continue | Done:

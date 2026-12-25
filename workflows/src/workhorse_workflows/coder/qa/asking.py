@@ -13,7 +13,7 @@ from typing import IO
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.decisions import book_decisions
-from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, ENVIRONMENT_EXIT, book_check, book_plan, said
+from workhorse_workflows.coder.qa.nodes import ENVIRONMENT_EXIT, book_check, book_plan, said
 from workhorse_workflows.coder.qa.value import BookPlay, BookReadings
 from workhorse_workflows.kit.book_files import BOOK_ENV
 from workhorse_workflows.kit.leased_env import child_env
@@ -63,22 +63,17 @@ def read_books(
     workspace: str = "",
     checked: bool = True,
 ) -> BookReadings:
-    """Check every covered book, then list the cells and the selection of each, up to the first answer that sends the story back."""
+    """Check every covered book, then list the cells and the selection of each book that passed, so one answer names all that is red."""
     found = BookReadings()
     with one_process() as ask:
         if checked:
             found.checks = {name: book_check(logger, name, repo_dir, workspace, story_id or story_slug, ask=ask) for name in services}
-            if any(check.exit_code for check in found.checks.values()):
-                return found
         for name in services:
+            if checked and found.checks[name].exit_code:
+                continue
             held = book_decisions(logger, name, spec_dir, story_slug, story_id, repo_dir, workspace, ask=ask)
             found.decisions[name] = held
-            if checked and held.gaps:
-                return found
-            plan = book_plan(logger, name, spec_dir, story_slug, story_id, repo_dir, workspace, ask=ask)
-            found.plans[name] = plan
-            if checked and (plan.exit_code == AFFECTED_USAGE_EXIT or plan.uncovered):
-                return found
+            found.plans[name] = book_plan(logger, name, spec_dir, story_slug, story_id, repo_dir, workspace, ask=ask)
     return found
 
 

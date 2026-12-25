@@ -1036,7 +1036,7 @@ def test_a_selection_runs_against_the_story_base_into_the_spec_dir(
     assert argv[argv.index("affected") + 1] == "services.api"
 
 
-def test_a_changed_function_no_element_names_ends_the_pass_and_nothing_is_played(
+def test_a_changed_function_no_element_names_goes_back_to_the_builder(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -1051,7 +1051,6 @@ def test_a_changed_function_no_element_names_ends_the_pass_and_nothing_is_played
 
     assert result.status == "refix" and agent.calls == [], result
 
-    assert scripted.argv["run"] == []
     [report] = result.problems
     assert "`src/api.py::build`" in report and "`src/db.py`" in report, report
     assert "`source=`" in report and "ignore pattern" in report, report
