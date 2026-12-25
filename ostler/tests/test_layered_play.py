@@ -147,8 +147,13 @@ def test_words_no_command_takes_reach_the_entry_that_answers_them():
     session = Session(book, BOOKS / "lender", LenderApp(""))
 
     uses = {each.other: each.sends for each in session.elsewhere(other)}
-    assert uses["add"] == {}
-    assert uses["back ID one-word-too-many"] == {"typed": "ID one-word-too-many"}
+    assert uses["add"] == {"typed": "add"}
+    assert uses["back ID one-word-too-many"] == {"typed": "back ID one-word-too-many"}
+    for entry in session.entries:
+        entry.address = f"lender {entry.address}" if entry is not other else entry.address
+    uses = {each.other: each.sends for each in session.elsewhere(other)}
+    assert uses["lender"] == {}
+    assert uses["lender back ID one-word-too-many"] == {"typed": "back ID one-word-too-many"}
 
 
 def freeing(broken, entry, free, **answers):

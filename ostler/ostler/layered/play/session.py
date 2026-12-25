@@ -240,19 +240,27 @@ class Session:
             self.played.findings.append(finding)
 
     def elsewhere(self, entry: Any) -> Iterator[Asked]:
-        """Each use no entry has. An argument the entry takes is all that was typed after the program."""
+        """Each use no entry has. An argument the entry takes is all that was typed after the program, or the whole line
+        where the book has several programs."""
         arguments = [name for name, source in self.pick.inputs(entry).items() if source.of[0] == "argument"]
+        several = len(self.programs(entry)) > 1
         for other in self.others(entry):
-            typed = other.partition(" ")[2] if entry.on.name == "command" else ""
+            typed = "" if entry.on.name != "command" else other if several else other.partition(" ")[2]
             yield Asked(entry, dict.fromkeys(arguments, typed) if typed else {}, "", other=other)
+
+    def beside(self, entry: Any) -> list[str]:
+        return [one.address for one in self.entries if one.on is entry.on and one is not entry]
+
+    def programs(self, entry: Any) -> list[str]:
+        return list(dict.fromkeys(address.split()[0] for address in self.beside(entry)))
 
     def others(self, entry: Any) -> Iterator[str]:
         """Uses that no entry has: another address, a program with no word, with another word, with one word too many."""
         if entry.on.name == "call":
             yield from OTHERS
         elif entry.on.name == "command":
-            addresses = [one.address for one in self.entries if one.on is entry.on and one is not entry]
-            for program in dict.fromkeys(address.split()[0] for address in addresses):
+            addresses = self.beside(entry)
+            for program in self.programs(entry):
                 yield from (each for each in (program, f"{program} no-such-word") if not any(taken(at, each) for at in addresses))
             yield from (f"{address} one-word-too-many" for address in addresses)
 
