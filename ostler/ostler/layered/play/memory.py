@@ -169,12 +169,10 @@ class Memory:
 
     def _written(self, kind: Any, given: dict[str, Any], table: list[dict[str, Any]]) -> Reply:
         cols = columns(kind.to)
-        if kind.does != "add":
+        if kind.does == "write":
             old = [row for row in table if all(row.get(name) == given.get(name) for name in self._keys(kind, given))]
-            if old and kind.does == "write":
+            if old:
                 return self._changed(kind, given, old)
-            if kind.does == "append":
-                raise Unsaid(f"{kind.__name__}, which adds at the end of a file")
         row: dict[str, Any] = dict.fromkeys(cols)
         row.update({name: value for name, value in given.items() if name in cols or name in blanks(kind.to)})
         for column in many(kind.changes):

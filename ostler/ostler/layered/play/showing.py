@@ -41,7 +41,7 @@ class Told:
     def rows(self, holds_record: Any) -> list[Any]:
         for end in self.ends:
             for name, declared in facts(type(end)).items():
-                kind = root(declared).of[0] if isinstance(declared, words.Field) and root(declared).of else None
+                kind = root(declared).of[0] if isinstance(declared, words.Field) and root(declared).of else declared
                 if isinstance(kind, list) and kind[0] is holds_record:
                     return listed(getattr(end, name))
         raise Unsaid(f"a list of {holds_record.__name__}, which no end holds")
