@@ -189,6 +189,8 @@ class Review(Workflow):
             "story_base": base.base,
             "service_apps": service_apps(self.repo_dir, self.workspace, services, base.bases),
             "criteria": criteria,
+            "delivers": self.ctx.delivers,
+            "planned_elsewhere": self.ctx.planned_elsewhere,
             "written_decisions": self.call(written_decisions, self.ctx.story_id),
             "qa_plan": str(spec / PLAN_FILE),
             "play_reports": str(spec / BOOK_OUT),

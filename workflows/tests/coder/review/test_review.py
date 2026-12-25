@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from _epics import epics_root
+from _milestones import write_design_page
 from _workspace import Workspace
 from workhorse.pyflow.engine import RunEnv
 from workhorse.templates import render
@@ -274,6 +275,9 @@ def test_the_criteria_the_plan_and_the_play_reports_reach_the_check(
     drive_flow: Callable[..., Any],
 ) -> None:
     book()
+    place = f"{write_design_page(lane)}#signinemail"
+    story = next(epics_root().rglob("story.md"))
+    story.write_text(story.read_text(encoding="utf-8").replace("type: story\n", f"type: story\ndelivers: ['{place}']\n", 1), encoding="utf-8")
     agent = _Agent(lane)
 
     drive_flow(_review(), env(), agent)
@@ -282,6 +286,7 @@ def test_the_criteria_the_plan_and_the_play_reports_reach_the_check(
     assert args["criteria"] == ["the thing exists", "the thing is fast"]
     assert args["qa_plan"] == str(_spec_dir() / "qa-plan.md")
     assert args["play_reports"] == str(_spec_dir() / "qa" / "book")
+    assert args["delivers"] == [place]
 
 
 def test_a_story_with_no_criterion_is_still_checked_for_its_change(
@@ -315,6 +320,18 @@ def test_the_check_prompt_renders_the_numbered_criteria_and_the_six_verdicts(tmp
         assert f"`{verdict}`" in text, verdict
     assert "Never play a whole book" in text
     assert "A local copy of production data that runs on this machine is local" in text
+
+
+@pytest.mark.parametrize("prompt", ["review/prompts/review.md", "dev/prompts/dev-build.md"])
+def test_a_prompt_names_what_the_story_delivers_and_what_waits_for_another(tmp_path: Path, prompt: str) -> None:
+    (tmp_path / ".git").mkdir()
+    coder = Path(role.__file__).resolve().parent.parent
+    said = {"delivers": ["services/desk/note#feature"], "planned_elsewhere": ["services/desk/note#keep: story S2 (Keep a note)"]}
+
+    text = render(prompt, {"_node_cwd": str(tmp_path), "services": ["api"], "criteria": ["a"], **said}, coder)
+
+    assert "only there:\n\n- `services/desk/note#feature`\n" in text, text
+    assert "Other open stories deliver these places of the same pages:\n\n- services/desk/note#keep: story S2 (Keep a note)\n" in text, text
 
 
 def test_a_review_judges_in_one_turn_and_writes_its_verdicts(

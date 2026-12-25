@@ -81,15 +81,15 @@ class Dev(Workflow):
         return story
 
     def _refuse_unbooked(self, story: StoryPaths) -> None:
-        """Fail on services the story leaves out or no book covers. It runs in `setup`, so nothing of the refused story is saved and a resume reads the corrected file."""
+        """Fail on services or places the story leaves out, and on a service no book covers. It runs in `setup`, so nothing of the refused story is saved and a resume reads the corrected file."""
         covered = self.call(
             covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id
         ).services
         unbooked = [name for name in dict.fromkeys(story.story_services) if not match_booked(covered, [name])]
         if unbooked:
             raise WorkflowFailed(unbooked_message(unbooked, str(book_args(self.repo_dir)["service_books"])))
-        if story.services_unsaid:
-            raise WorkflowFailed(f"{story.story_path}: {story.services_unsaid}. Then run the story again.")
+        if unsaid := [fault for fault in (story.services_unsaid, *story.delivery_faults) if fault]:
+            raise WorkflowFailed(f"{story.story_path}: {'; '.join(unsaid)}. Then run the story again.")
 
     def labels(self) -> dict[str, str]:
         """Which work item this run is on: what the run's activity line shows."""
@@ -117,6 +117,8 @@ class Dev(Workflow):
             "epic": self.ctx.story_epic or epic_of(work.item),
             "story_path": self.ctx.story_path,
             "story_services": self.ctx.story_services,
+            "delivers": self.ctx.delivers,
+            "planned_elsewhere": self.ctx.planned_elsewhere,
             "spec_dir": self.ctx.spec_dir,
             "branch": self._branch,
             "book_services": list(covered),

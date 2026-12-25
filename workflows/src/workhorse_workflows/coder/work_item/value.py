@@ -14,6 +14,9 @@ class StoryPaths(CoderResult):
     story_id: str = ""
     story_services: list[str] = []
     services_unsaid: str = ""
+    delivers: list[str] = []
+    delivery_faults: list[str] = []
+    planned_elsewhere: list[str] = []
     worktree: str = ""
 
 

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from _epics import epics_root
+from _milestones import write_design_page
 from workhorse.pyflow.engine import RunEnv
 from workhorse.pyflow.errors import WorkflowFailed
 
@@ -76,3 +77,38 @@ def test_a_story_that_never_said_its_services_fails_before_any_turn(
 
     assert agent.turns == [], agent.turns
     assert not (refused.writer.run_dir / "checkpoint.json").exists(), "a resume would keep the refused story's old front matter"
+
+
+def _deliver(entries: str) -> None:
+    story = next(epics_root().rglob("story.md"))
+    story.write_text(story.read_text(encoding="utf-8").replace("type: story\n", f"type: story\n{entries}\n", 1), encoding="utf-8")
+
+
+def test_a_story_that_never_said_what_it_delivers_fails_before_any_turn(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    write_design_page(docs)
+    agent = FakeAgent(workspace)
+
+    with pytest.raises(WorkflowFailed, match="no `delivers:` list"):
+        drive_flow(make_dev(docs), env(), agent)
+
+    assert agent.turns == [], agent.turns
+
+
+def test_the_builder_is_told_the_places_its_story_delivers(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    place = f"{write_design_page(docs)}#signinemail"
+    _deliver(f"delivers: ['{place}']")
+    agent = FakeAgent(workspace)
+
+    assert drive_flow(make_dev(docs), env(), agent).status == "passed"
+
+    assert agent.args[0]["delivers"] == [place], agent.args[0]

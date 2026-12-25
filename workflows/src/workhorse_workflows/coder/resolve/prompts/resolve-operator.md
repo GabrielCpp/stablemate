@@ -59,7 +59,8 @@ Then check whether the question is already decided. In descending order of autho
    question: `ostler book search <term> --kind company`, `ostler book search <term> --kind team`,
    `ostler book search <term> --kind product` and `ostler book search <term> --kind decision`. A record or a
    page that covers this question decides it outright. A question a page settles is never escalated, and never
-   decided against the page. When two levels contradict each other, you do not settle it: escalate the
+   decided against the page. A page binds this story at the places its `delivers:` list names. Where the search prints
+   `planned` with another story, the app does today what the book says until that story ships. When two levels contradict each other, you do not settle it: escalate the
    conflict.
 2. **The repo's own rules** — `AGENTS.md`, `CLAUDE.md`, and the installed skills under
    `.claude/skills/`. A convention written down there is the operator's convention; a

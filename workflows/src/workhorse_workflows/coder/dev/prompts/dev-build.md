@@ -54,8 +54,11 @@ Run `ostler book pages` from `{{ workhorse_var('book_root') }}` and read every p
 The story's criteria outrank its epic. A flag, a mode, a kept fallback or a second way to one
 outcome is a product call: build one only when a criterion or a decision asks for it.
 
-When the story and a design page disagree, follow the order of authority `AGENTS.md` states and
-build the story's criteria. Name both sides in `conflicts`. Never edit a system page to settle it.
+{% include "role/prompts/_delivers.md" %}
+
+Build what the pages say at the places this story delivers. Everywhere else, keep what the book says, also where a
+page says otherwise: that place waits for its own story. When a criterion and a page disagree at a place this story
+delivers, build the page and name both sides in `conflicts`. Never edit a system page to settle it.
 
 ## 2. Plan
 
@@ -114,7 +117,8 @@ until it exits 0. Then run `ostler book stale` with the same arguments and `--st
 each element it lists against its code, and stamp it with `ostler book stamp`.
 
 Last, play the story's happy path and no other entry, on a stack copy of your own. It is the entry you added
-or changed that a person meets first. From the code checkout, run
+or changed that a person meets first. When this story delivers the last step of a use case, it is the entry where that
+use case ends, so write or change that entry. From the code checkout, run
 `ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --only <Entry>`.
 When it is a page whose look is new or changed, take the look first with `ostler book look`, under the same arguments.
 Repair what is red and play it again on the same copy. Check the book again after an

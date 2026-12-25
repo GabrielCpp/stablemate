@@ -23,6 +23,14 @@ files on disk over your memory of an earlier turn.
 - Story base commit: `{{ workhorse_var('story_base') }}`
 {% include "review/prompts/_app.md" %}
 
+## What this story delivers
+
+{% include "role/prompts/_delivers.md" %}
+
+A page binds the app at the places this story delivers. There, what the page says and the app does not do is a defect,
+also when no criterion asks for it. Everywhere else the book binds. A place another open story delivers is not built yet,
+so its absence is never a defect, a remark or a conflict.
+
 ## The criteria to judge
 
 These are the items under `## Acceptance Criteria` in the story,
@@ -78,7 +86,7 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 ## How to work
 
 1. Read the story at the story path. Then read the QA plan and the play reports.
-2. Find the product's rules before you judge. From the book root `{{ workhorse_var('book_root') }}`, run `ostler book search <word> --kind company`, `ostler book search <word> --kind team`, `ostler book search <word> --kind product` and `ostler book search <word> --kind decision` once for each main noun of the story, and read what each finds. The order of authority is company, team, product, service decision, story. A criterion that contradicts a company, team or product page is reported as such in its evidence, never silently judged. When two levels contradict each other, and neither is a decision this story wrote, give the pair one entry in `conflicts`, settle neither side, and still give the criterion its verdict. The workflow sends each entry to the operator. Nobody is told of a conflict that stands only in the evidence.
+2. Find the product's rules before you judge. From the book root `{{ workhorse_var('book_root') }}`, run `ostler book search <word> --kind company`, `ostler book search <word> --kind team`, `ostler book search <word> --kind product` and `ostler book search <word> --kind decision` once for each main noun of the story, and read what each finds. The order of authority is company, team, product, service decision, story. A story never overrides a page: a criterion that contradicts a company, team or product page is reported as such in its evidence, and the page is what the app is held to. When two levels contradict each other, and neither is a decision this story wrote, give the pair one entry in `conflicts`, settle neither side, and still give the criterion its verdict. The workflow sends each entry to the operator. Nobody is told of a conflict that stands only in the evidence.
 3. For each criterion, look for a play step that observes it. A green play is evidence only for what its steps assert. Read the step. A play report step whose model, app and result cells are empty observed nothing. Never cite it as evidence. Look for another step, a test, or your own check.
 4. Where no play observes a criterion, search the repository's tests for one that covers it.
 5. Run `ostler search <word> --root epics,specs` for each main noun of the story and read the earlier stories and specs that state the same behaviour. A criterion that contradicts one is an entry in `conflicts` too. Then read the spec dir for earlier evidence: reports, measurements and notes the story's work left. Take each file's date and commit from the file or from `git log` of the file.

@@ -28,7 +28,8 @@ This turn repairs what the report names.
 From the book root, run `ostler book search <word> --kind company`, then the same with `--kind team`, `--kind product`
 and `--kind decision`, once for each main noun of the change. Read what each finds. The order of authority is company, team, product, service
 decision. When two levels contradict each other, give the pair one entry in `conflicts` with `criterion` 0, and settle
-neither side.
+neither side. A manual or a design page says where the product is going. Where the search prints `planned`, that part
+waits for the story it names, so its absence is never a defect.
 
 ## Limits on extra checks
 

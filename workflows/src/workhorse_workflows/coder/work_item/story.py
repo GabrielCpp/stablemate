@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
-from ostler import Ostler, markdown, path as okf_path
+from ostler import Ostler, deliveries, markdown, path as okf_path
 from ostler.model import Epic, Story, read_doc
 from workhorse.pyflow import Workflow, WorkflowFailed
-from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root
+from workhorse_workflows.kit import commit_paths, find_book_root, find_docs_root, find_repo_root
 from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.coder.run_branch import commit
 from workhorse_workflows.coder import blueprint
@@ -96,9 +97,19 @@ def story_paths(*_args: object, **_kwargs: object) -> StoryPaths:
     )
 
 
-def _services_unsaid(story_path: str, repo_dir: str) -> str:
+def _said(story_path: str, story_id: str, repo_dir: str) -> dict[str, Any]:
+    """What the story's front matter says it changes and delivers, and what it leaves unsaid."""
     path = Path(story_path)
-    return ostler_for(repo_dir).services_unsaid(read_doc(path).frontmatter or {}) if path.is_file() else ""
+    if not path.is_file():
+        return {}
+    facade = ostler_for(repo_dir)
+    frontmatter = read_doc(path).frontmatter or {}
+    return {
+        "services_unsaid": facade.services_unsaid(frontmatter),
+        "delivers": deliveries.entries(frontmatter),
+        "delivery_faults": deliveries.faults(frontmatter, find_repo_root(repo_dir)),
+        "planned_elsewhere": deliveries.beside(facade.graph, story_id),
+    }
 
 
 @blueprint.node(stub=story_paths)
@@ -139,7 +150,7 @@ def prepare_story(
         story_epic=epic,
         story_id=story_id,
         story_services=list(found.services),
-        services_unsaid=_services_unsaid(story_path, repo_dir),
+        **_said(story_path, story_id, repo_dir),
     )
 
 
