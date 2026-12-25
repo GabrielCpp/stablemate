@@ -1,9 +1,9 @@
 skills:
   - architecture/*
   - testing/*
-  - ui/*
+  - ui/ui
   - method/*
   - docs/contract-writing
   - docs/decompose
-  - docs/revise-docs
-  - docs/story-writing
+  - docs/milestone-writing
+  - docs/repo-docs

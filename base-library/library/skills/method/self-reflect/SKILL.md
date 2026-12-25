@@ -1,6 +1,6 @@
 ---
 name: self-reflect
-description: "Test what a proposed action or conversation would accomplish through four linked whys. Load when asked to reflect on your own work or decide what come next."
+description: "Test a proposed action or conversation through four linked whys. Load when asked to reflect on work or decide what comes next."
 tags: [reflection]
 ---
 

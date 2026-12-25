@@ -2,7 +2,7 @@
 
 Start from the force. A row is a candidate, and the plain answer in the last column
 wins whenever the force is weak or absent today. A candidate in bold has a reference in
-`design-patterns`. Claim it under that name in the page's `Shape` section.
+`code-structure`. Claim it under that name in the page's `Shape` section.
 
 | Force | Candidate pattern | Plain answer when the force is weak |
 |---|---|---|

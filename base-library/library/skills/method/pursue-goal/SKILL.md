@@ -1,6 +1,6 @@
 ---
 name: pursue-goal
-description: "Load when handed a goal to pursue without the operator, told to make a process better, faster, cheaper or more reliable, facing a goal with no mechanism yet or needing a prototype, tending a live run or feed after a unit is delivered, asked where a goal sits or whether a process wastes or converges, or resuming a goal directory. Works tracks under a spend cap."
+description: "Unattended goal pursuit under a spend cap. Load when handed a goal directory, asked to iterate without the operator, or tending a live run."
 argument-hint: "[the problem and the use cases, in the operator's words]"
 tags: [process, research, review]
 ---
@@ -242,7 +242,7 @@ across two attempts, pause it and run steps 3 to 5 on it in Improve mode.
 
 In **Improve mode**, work one track at a time. Run its isolated producer-seam check first.
 A dead track gets its `TRIED.md` line and the next track starts. Gate new constructs with
-`vet-proposal` and `whole-first` (and `decompose` when crossing modules or adding a
+`vet-proposal` and `vet-proposal` (and `decompose` when crossing modules or adding a
 concept). Work one variable at a time through the cheapest-instrument ladder in
 [references/waste-and-tending.md](references/waste-and-tending.md), freezing upstream inputs
 and computing best-case kills before expensive runs. Label any symptom fix explicitly in

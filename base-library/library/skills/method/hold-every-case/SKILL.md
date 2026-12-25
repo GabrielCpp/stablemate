@@ -1,6 +1,6 @@
 ---
 name: hold-every-case
-description: "Load before coding a feature, a bug fix or a review comment, when a fix would add a branch, a flag or a special case, or when asked for a simpler design that covers the whole. Lists every case with its rule, then builds the simplest code that holds them all."
+description: "Enumerate every case and state-by-action cell before coding. Load before a plan, feature, fix that adds a branch, or check/fixture derivation."
 tags: [process, testing]
 ---
 
@@ -111,3 +111,8 @@ sees. How the code keeps it stays out of the page.
 - Every branch the change leaves has a case that fails without it.
 - Every tradeoff is written where the repo keeps its decisions, and named with the result.
 - A fresh reader read every part of the final code, and each finding is a case or a line of debt.
+
+
+## State-by-action behaviour model
+
+When planning records, actions, checks, or fixtures with every cell decided, read [references/behaviour-model.md](references/behaviour-model.md).

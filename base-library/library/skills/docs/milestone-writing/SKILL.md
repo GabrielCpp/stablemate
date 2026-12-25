@@ -1,6 +1,6 @@
 ---
 name: milestone-writing
-description: "Write, review, or live-author milestone folders into epics and stories: milestone.md, areas, journeys, mockups, and the ready gate. Load when creating, splitting, grilling, or authoring a milestone."
+description: "Write, review, or live-author milestones, epics, and stories. Load when creating, splitting, grilling, or authoring a milestone or story."
 tags: [planning, docs]
 applyTo: "**/products/*/milestones/*/**/*.md"
 ---
@@ -241,7 +241,7 @@ only on the owner's explicit word. The workflow sets `authored`, and the release
    goes to the release boundary. What it lets go or rejects goes to the non-goals. Its
    assumptions go to `grills/design.md`.
 5. Write one page per journey, then the mockup of each journey that changes a screen.
-6. Run [[design-lenses]] on the milestone. Its screen trace cuts each control no rule asks for
+6. Run [[self-grill]] on the milestone. Its screen trace cuts each control no rule asks for
    and ties each value on a mockup to a stored field.
 7. Run the checks of the ready gate.
 8. Present `milestone.md` to the owner. Silence is not approval.
@@ -273,3 +273,8 @@ An epic that serves a non-goal goes with its stories.
 ## Authoring epics and stories in conversation
 
 When splitting an approved milestone into epics and stories live with its owner instead of running Author, read [references/author-session.md](references/author-session.md) and [references/mockups.md](references/mockups.md).
+
+
+## Writing individual stories
+
+For writing, splitting, or reviewing a single story a person approves before build, read [references/story-writing.md](references/story-writing.md).

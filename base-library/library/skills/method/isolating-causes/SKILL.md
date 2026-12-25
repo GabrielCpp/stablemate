@@ -1,6 +1,6 @@
 ---
 name: isolating-causes
-description: "Load when anyone asks why something happens: a bug, error, flaky test, slow run, moved metric, misbehaving tool or agent, two runs that differ, or a fix that did not work. Reproduces, ranks hypotheses, confirms one cause."
+description: "Reproduce, rank hypotheses, and confirm one cause. Load when asked why a bug, flake, slowdown, or regression happens."
 tags: [tests, standards]
 ---
 

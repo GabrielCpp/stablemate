@@ -1,6 +1,6 @@
 ---
 name: http-design
-description: "HTTP API contract: resources not verbs, non-CRUD actions as sub-resources, batch, pagination and search as query contracts, honest status codes, OpenAPI first. Load when adding or changing any HTTP endpoint."
+description: "HTTP API contract: resources, sub-resources, pagination, status codes, and OpenAPI. Load when adding or changing an HTTP endpoint."
 commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.py,**/*.ts,**/*.php,**/openapi*.yml,**/openapi*.yaml,**/openapi*.json"
 tags: [standards]
@@ -10,7 +10,7 @@ tags: [standards]
 
 This is the stack-neutral definition of a well-shaped HTTP API. It states the *contract*; the
 mechanics — router, framework, serializer, validation library — are stack-specific and live in
-the matching stack skill. The {{ skill_link("hexagonal-architecture") }}
+the matching stack skill. The {{ skill_link("code-structure") }}
 skill governs where the handler sits (in the adapter ring, translating the wire into domain
 calls); this skill governs the shape of the wire itself.
 

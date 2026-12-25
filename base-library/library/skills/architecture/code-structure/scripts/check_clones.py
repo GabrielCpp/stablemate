@@ -603,7 +603,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run_detector) -> in
     test_helper = ""
     if any(between_tests(pair) for pair in pairs):
         test_helper = (
-            "  share a test helper   rule 14 of the testing-design skill: move the setup to the\n"
+            "  share a test helper   rule 14 of the testing skill: move the setup to the\n"
             "                        nearest directory above both test files\n"
         )
     print(

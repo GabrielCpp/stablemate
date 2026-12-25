@@ -1,6 +1,6 @@
 ---
 name: find-levers
-description: "Load before saying a goal needs a redesign or the current structure does not allow it, when a plan only moves, filters, ranks or repairs what already exists, or when two attempts at one stage fell short. Lists what the system sets itself against what it was given."
+description: "List system-owned choices versus given constraints. Load before claiming a redesign is needed or after two attempts stall."
 argument-hint: "[the goal, and the plan or attempt that fell short]"
 tags: [process, design]
 ---

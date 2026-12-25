@@ -1,6 +1,6 @@
 ---
 name: commit
-description: "Load before you stage, commit or push anything. The procedure every finished change lands under: look at the tree first, one concern per commit, staging by explicit path and never `-A`, a Conventional Commits subject release-please can read with the scope vocabulary and the story-id footer, and the commit kept local on the current branch."
+description: "Stage by explicit path with one concern and Conventional Commits subject. Load before staging, committing, or pushing."
 tags: [git, process]
 ---
 

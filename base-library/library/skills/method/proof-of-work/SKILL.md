@@ -1,6 +1,6 @@
 ---
 name: proof-of-work
-description: "User-boundary proof paired with a design: lock proof cases before coding, run them on the built artifact, capture, inspect, and keep raw evidence artifacts, and audit claims before calling work done. Load when writing a design's done-when, planning verification, or before reporting built work finished."
+description: "Lock and run user-boundary proof on the built artifact. Load when writing done-when criteria or before reporting work finished."
 tags: [design, planning, review]
 ---
 
@@ -32,7 +32,7 @@ Write the **Proof plan** with the slices it proves, in each slice's story, or in
 
 Include proof cases for four sources:
 
-- **Core user goals.** Every outcome the design's problem statement promises, from entry to observable result. When [[manual-first]] ran, its walkthroughs are the default proof cases. When [[behaviour-model]] ran, include its key user-visible journeys, refusals, and durability or concurrency invariants.
+- **Core user goals.** Every outcome the design's problem statement promises, from entry to observable result. When [[self-grill]] ran, its walkthroughs are the default proof cases. When [[hold-every-case]] ran, include its key user-visible journeys, refusals, and durability or concurrency invariants.
 - **Failure and bad-input paths.** At least one realistic error, invalid input, or refusal a user can trigger, showing the clear message and clean recovery.
 - **What must not move.** Every receiver listed in [[decompose]] section 6: existing user flows, layout, or measured budgets (speed, memory, size) with before-and-after values on the same input.
 - **Internal refactors.** Prove the user-facing flow above the refactored layer still works unchanged at the boundary, plus any promised budget move measured before and after.
@@ -74,7 +74,7 @@ Keep every raw artifact in one durable **proof bundle** directory so the reviewe
 1. **Build and enter clean.** Rebuild or reinstall the artifact so stale builds cannot hide. Start from the user's real entry point, not a deep link or pre-warmed internal call.
 2. **Capture raw evidence to disk.** Save every required artifact for the touched surface directly into the proof bundle (such as screenshots or video, verbatim terminal traces, full HTTP or RPC call traces, accessibility check outputs, console and service logs, and persisted state read back after the action, and after a restart when durability is promised). Verify no silent errors accompanied the run.
 3. **Inspect every artifact.** Open every screenshot, recording, trace, rendered file, or output log in the proof bundle. State what is visibly present: text, values, layout, alignment, state transitions, and absence of errors.
-4. **Failures fix the product, never the proof.** When a locked case fails, treat it as a product defect. Fix the code, add a regression test under [[testing-design]], and re-run the proof. If a locked case rested on a wrong design assumption, record the exact change and its reason in the Proof Report so the reviewer sees the deviation.
+4. **Failures fix the product, never the proof.** When a locked case fails, treat it as a product defect. Fix the code, add a regression test under [[testing]], and re-run the proof. If a locked case rested on a wrong design assumption, record the exact change and its reason in the Proof Report so the reviewer sees the deviation.
 5. **Keep evidence fresh and verify survival.** Any code or config edit invalidates prior evidence. Re-run every affected case and the final full pass after the last edit, remove stale artifacts from the bundle, and confirm every artifact path linked in the Proof Report exists on disk and is non-empty before handoff.
 
 ### Fresh-context audit
@@ -142,7 +142,7 @@ Include:
 - The fresh-context audit result when run (rounds and any gaps resolved).
 - The exact runbook for any `HUMAN CHECK` item.
 
-Promote repeatable regressions found during proof into proper automated tests under [[testing-design]].
+Promote repeatable regressions found during proof into proper automated tests under [[testing]].
 
 **Phase 2 is done when:** every `agent` claim is `PROVED` by fresh, inspected, non-empty artifact files that survive in the proof bundle after the final edit, every `PROVED` row links directly to its saved files, every `GAP` from the fresh-context audit is closed, zero claims are `FAILED`, and every `human-check` claim carries its exact runbook.
 

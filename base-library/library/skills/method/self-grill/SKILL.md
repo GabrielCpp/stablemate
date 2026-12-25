@@ -1,6 +1,6 @@
 ---
 name: self-grill
-description: "Load before a milestone or a design goes to its owner, or when asked to self-grill a design, challenge its mockups, or find features nobody asked for. Divides the design into components, sets two blind rival designs drawn from the cases alone against it, and grills each component, its features as the business and then the mechanism of each feature: one agent asks, a stronger agent answers, the surviving features become use cases and manuals, three small models say back each manual and how the design carries it, and a product manager challenges the mockups against similar software."
+description: "Autonomous pre-approval design stress test: rival designs, design lenses, manual-first checks, and mockup review. Load before a milestone or design goes to its owner."
 tags: [design, planning, review, grill]
 ---
 
@@ -23,7 +23,7 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 | **Griller** | {{ power_model("medium") }} | asks every open question of one component or one feature |
 | **Answerer** | {{ power_model("high") }} | answers each question and decides what no page settles |
 | **Readers**, three per manual | {{ power_model("low") }} | say back the manual and how the design carries it |
-| **Product manager** | {{ power_model("high") }} | challenges the mockups through [[design-lenses]] |
+| **Product manager** | {{ power_model("high") }} | challenges the mockups through [[self-grill]] |
 | **Case writer** | {{ power_model("medium") }} | restates the request as cases with no word of the design |
 | **Rivals**, two | {{ power_model("high") }} | each draws a whole design from the cases alone |
 | **Judge** | {{ power_model("high") }} | marks each case held or broken by each design |
@@ -146,7 +146,7 @@ List what each component offers now, one line per feature: who uses it, the requ
 serves, and the record it reads or changes. A feature with no request line is unasked. Cut it,
 or name today's behaviour it keeps.
 
-Turn the features into use cases and write one manual per flow with [[manual-first]]. Each step
+Turn the features into use cases and write one manual per flow with [[self-grill]]. Each step
 says what the person does, what they see, and links the design item that does it.
 
 Done when: every feature is used by a flow, and every step links a design item.
@@ -178,7 +178,7 @@ the screen that does it. Write what it offers, where it sits and what it calls i
 link. An agent's memory of a product is no evidence.
 
 Then send the product manager every state of each mockup as an image, its controls by name, the
-features with their request lines, the evidence, and the lens questions of [[design-lenses]].
+features with their request lines, the evidence, and the lens questions of [[self-grill]].
 It walks each flow on the screens and returns one verdict per control: keep, rename, move,
 merge or cut. It also names what is missing and the one thing it would change first.
 
@@ -251,3 +251,9 @@ the page's opening and its path in the closing message.
 - The owner learns what changed from the diff, or the brief says what changed and never why.
 - The brief names an agent, a round or a file.
 - The brief gives each change a reason about storage or failure, and never what the business gains.
+
+
+## Limits, failure modes, and manual-first complexity checks
+
+- **Design lenses and limit answers**: [references/design-lenses.md](references/design-lenses.md), [references/lenses.md](references/lenses.md), [references/failure-modes.md](references/failure-modes.md), and [references/screen-trace.md](references/screen-trace.md)
+- **Manual-first complexity checks**: [references/manual-first.md](references/manual-first.md)

@@ -1,6 +1,6 @@
 ---
 name: vet-proposal
-description: "Load when asked 'do we need X at all', told to vet or drop an item, when starting a plan item you added yourself, filtering improvements, or adding a flag, field, kind or state to a format. Judges goal-fit and design-fit."
+description: "Judge goal-fit, design-fit, and whole-product fit before building. Load when vetting a proposal, dropping an item, adding a format field, or considering an unasked improvement."
 tags: [standards, review]
 ---
 
@@ -235,3 +235,8 @@ and your recommendation.
 
 Report the records before acting on any of them. A record written after the plan is edited
 documents a decision. It no longer exposes one.
+
+
+## Whole-product screening
+
+Before designing a product surface or proposing an unasked improvement, read [references/whole-first.md](references/whole-first.md).

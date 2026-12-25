@@ -261,8 +261,8 @@ rules, so the page names a rule and never restates one.
 ```markdown
 ## Shape
 
-- **Structure**: port, per `hexagonal-architecture` "3. Port purity".
-- **Creation**: abstract factory, per `design-patterns` "Abstract factory".
+- **Structure**: port, per `code-structure` "3. Port purity".
+- **Creation**: abstract factory, per `code-structure` "Abstract factory".
   - Family: Flavor
   - Family variant: Classic, Treasure, Gauntlet
   - Client: [Population](../population/population.md)

@@ -1,6 +1,6 @@
 ---
 name: vertical-slicing
-description: "Tracer-bullet slicing into stories: a walking skeleton first, then each story widens the end-to-end path. Load when splitting an epic into stories, ordering a design's work into slices, or reviewing a split."
+description: "Split an epic or design into end-to-end tracer-bullet stories. Load when ordering or reviewing a story split."
 tags: [planning]
 ---
 

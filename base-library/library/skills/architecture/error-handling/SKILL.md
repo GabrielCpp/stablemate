@@ -1,6 +1,6 @@
 ---
 name: error-handling
-description: "Failure contract for any language: raise or return, where a catch may sit, which failures are transient and who retries them, one log per failure, what a function returns when it has nothing. Load when writing a try, catch or except, a retry, timeout or fallback, an error return, a log line for a failure, or a function that can find nothing."
+description: "Failure contract: raise vs return, catch placement, retries, timeouts, and logging. Load when writing try/catch, retries, fallbacks, or empty returns."
 commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py,**/*.rs,**/*.php"
 tags: [standards]
@@ -15,7 +15,7 @@ sees the failure.
 This skill states the contract in any language. A stack skill supplies the idiom: exceptions
 or error returns, the logger, the retry helper. Where a stack skill is stricter, it wins.
 {{ skill_link("code-structure") }} owns where settings and the clock come from, and
-{{ skill_link("hexagonal-architecture") }} owns which layer may name a vendor's types.
+{{ skill_link("code-structure") }} owns which layer may name a vendor's types.
 
 ## Definitions
 

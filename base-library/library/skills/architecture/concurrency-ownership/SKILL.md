@@ -1,6 +1,6 @@
 ---
 name: concurrency-ownership
-description: "Ownership contract for concurrent and parallel code in any language: a task nobody awaits, state with two writers, a check and an act split by an await, a blocking call on an event loop, fan-out with no limit, a sleep used as a signal. Load when writing async or await, starting a thread, task, goroutine or process pool, adding a lock, queue or channel, or running work in parallel."
+description: "Ownership contract for async, threads, goroutines, locks, queues, and parallel work. Load when writing concurrent or parallel code."
 commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py,**/*.rs"
 tags: [standards]
@@ -16,8 +16,8 @@ A piece of code may only touch what it owns. Two owners cover every rule here:
 
 Every rule catches one way a task outlives its scope or a writer reaches state it does not own.
 
-{{ skill_link("ui-context-ownership") }} applies the same contract to a screen, where the owner
-is the context a request was sent for. {{ skill_link("testing-races") }} names and proves the
+{{ skill_link("ui") }} applies the same contract to a screen, where the owner
+is the context a request was sent for. {{ skill_link("testing") }} names and proves the
 interleaving when two writers meet on one record. {{ skill_link("error-handling") }} owns
 deadlines and what a failure carries. A stack skill supplies the primitives.
 

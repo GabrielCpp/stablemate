@@ -1,6 +1,6 @@
 ---
 name: change-review
-description: "Load before reviewing any code diff or pull request, or when judging review comments. Sends one narrow reader per kind of defect across the diff and its direct blast radius, then proves each candidate against the code before it is reported."
+description: "Multi-reader diff and PR defect review across blast radius. Load before reviewing a diff, pull request, or review comments."
 tags: [standards, review]
 ---
 
@@ -34,7 +34,7 @@ Unrelated pre-existing defects outside that blast radius stay out of scope. Defe
 
 ## Restraint and long-run code health
 
-Good review protects the codebase from both defects and fragmentation. Apply [[whole-first]] and [[root-cause]] before reporting structural criticism or acting on external review comments:
+Good review protects the codebase from both defects and fragmentation. Apply [[vet-proposal]] and [[root-cause]] before reporting structural criticism or acting on external review comments:
 
 - **Never punish cohesive cleanup.** Helper extractions, type cleanups and root-cause simplifications inside modules the change already touches reduce tech debt, whether stated in `## Non-Functional Acceptance Criteria` or done to keep the touched module clean. Never flag them as out of scope and never ask to split them into micro pull requests or separate stories unless they introduce a behavioural bug. When `## Non-Functional Acceptance Criteria` names a refactoring, consolidation, compatibility or performance bar, verify the change delivers it cleanly.
 - **Prefer root-cause fixes over symptom patches.** When a defect sits in code the change reshapes, recommend fixing the cause cleanly in place rather than adding a special-case branch, a boolean guard or a micro follow-up ticket.

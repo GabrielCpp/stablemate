@@ -1,6 +1,6 @@
 ---
 name: ostler
-description: "Drive ostler: planning graph of epics and stories, QA plans, local stacks via ostler env, and executable three-layer service books. Load when editing or querying epics, stories, QA plans, stacks, or services/** books."
+description: "Drive ostler: planning graph, QA plans, local stacks, service books, and cross-service views. Load when editing epics, stories, QA plans, stacks, or services/** books."
 tags: [stablemate]
 commit_checks:
   - run: scripts/check_staged_files.py
@@ -280,3 +280,8 @@ Staged-file commit check script: [scripts/check_staged_files.py](scripts/check_s
 - [surroundings.md](references/surroundings.md)
 - [three-layers.md](references/three-layers.md)
 - [words.md](references/words.md)
+
+
+## Cross-service system views
+
+For architecture diagrams, call/event flows, handbooks, and feature trees across service books, read [references/system-views.md](references/system-views.md), [references/feature-tree.md](references/feature-tree.md), and [scripts/feature_tree.py](scripts/feature_tree.py).

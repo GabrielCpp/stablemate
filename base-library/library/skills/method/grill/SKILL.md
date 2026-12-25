@@ -1,6 +1,6 @@
 ---
 name: grill
-description: "Load when I share a plan or idea ('I was thinking about changing that to', 'the idea would be', a plan file path), or ask to grill or stress-test one. Asks numbered questions with recommendations until no branch is open."
+description: "Interactive Q&A with recommendations until a plan has no open branches. Load when asked to grill or stress-test a plan or idea."
 tags: [grill]
 ---
 
@@ -85,7 +85,7 @@ is lost to the next reader. A file is not.
 Start implementing only after I confirm we have reached shared understanding. When I ask
 you to start early, name the branches still unvisited first, then do as I asked. When the
 work changes what a record does under an action, the step after shared understanding is the
-[[behaviour-model]], and the plan comes from it.
+[[hold-every-case]], and the plan comes from it.
 
 ---
 

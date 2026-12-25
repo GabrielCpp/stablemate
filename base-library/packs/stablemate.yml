@@ -2,7 +2,7 @@ description: >
   Stablemate toolchain skills, one per tool under library/skills/stablemate/:
   farrier (setup, packs, libraries, hooks, commit checks, and skill writing),
   groom (telemetry, transcripts, operator gates, and dispatch),
-  ostler (planning graph, QA plans, local stacks, and service books),
+  ostler (planning graph, QA plans, local stacks, service books, and system views),
   saddlebag (secrets without exposing them),
   workhorse (launching and operating live runs), and
   paddock (benchmarking workflows).
@@ -10,6 +10,4 @@ skills:
   - stablemate/*
   - method/change-review
   - docs/repo-docs
-  - docs/system-views
-  - docs/revise-docs
   - docs/milestone-writing

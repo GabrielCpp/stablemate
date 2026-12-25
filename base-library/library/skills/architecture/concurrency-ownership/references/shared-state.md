@@ -43,8 +43,8 @@ a duplicate key, a conditional write with the version read, a create that fails 
 exists. Where no such primitive exists, hold one lock around both steps and keep the
 suspension point outside it under rule 2.3.
 
-On a screen, the ui-context-ownership skill's "capture before await" is this rule. On a stored
-record, the testing-races skill names the interleaving and proves the fix.
+On a screen, the ui skill's "capture before await" is this rule. On a stored
+record, the testing skill names the interleaving and proves the fix.
 
 **Counter-case.** State that one task owns under rule 2.1's third choice. Nothing can run
 between its steps.

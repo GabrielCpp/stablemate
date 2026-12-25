@@ -24,7 +24,7 @@ timeout, a refused or reset connection, a rate limit, an unavailable service, a 
 on its yes. Everything else leaves on the first failure.
 
 A body that calls nothing outside the process cannot fail transiently. Its failure is a defect,
-or two tasks racing, and [[testing-races]] names that one.
+or two tasks racing, and [[testing]] names that one.
 
 **Counter-case.** A readiness wait, whose only question is "is it up yet". It polls under
 rule 2.4 and treats every answer but "ready" as "not yet".

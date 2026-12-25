@@ -1,6 +1,6 @@
 ---
 name: decompose
-description: "Load when asked to design something, to 'suggest how to' build it, told 'we need a mechanism to', before a feature, module, cross-module change or second way to do something, or when a fix needs a new file or class. Sends a design of code shape to the system design book and a design of business logic or of a produced format to the product's pages, writes it top-down as pages a person can approve, and keeps no note beside them."
+description: "Top-down design before coding across modules or product formats. Load when asked to design something or when a fix needs a new file or class."
 tags: [design, planning]
 ---
 
@@ -84,7 +84,7 @@ the system's `manuals/` folder.
   concepts.
 
 The manuals come first. A behaviour a person meets is a route and a rule before it is a
-concept, and [[manual-first]] writes them. A concept that states no rule has no person
+concept, and [[self-grill]] writes them. A concept that states no rule has no person
 behind it.
 
 Done when: you named the pages you will edit or the new ones, and the manuals whose
@@ -163,7 +163,7 @@ request is a sentence in a conversation, state them in your reply.
   the domain gives one.
 - What is out of scope? The neighbouring problems this design does not solve.
 - When a person meets the result, their manual comes first, written with
-  [[manual-first]]. Each rule its routes link is one the design must hold and one the
+  [[self-grill]]. Each rule its routes link is one the design must hold and one the
   person must learn.
 
 When the input is a solution, list its claims in your working notes, numbered, in the
@@ -254,7 +254,7 @@ the **one** concept that owns it: the one that detects a breach and fails. Other
 may uphold it during construction, and the invariant lists them. An invariant with two
 owners will drift between them. An invariant with no owner is a wish. An invariant about
 the finished whole belongs to the part that can see the finished whole. An invariant
-about what a record does when acted on belongs in the `behaviour-model`, whose matrix
+about what a record does when acted on belongs in the `hold-every-case`, whose matrix
 names the rows that exercise it.
 
 ### 4. Forces and patterns
@@ -285,9 +285,9 @@ section. The line cites the skill section that holds its rules and fills each of
 with a page, and the format reference holds its form. Open the cited section before you
 write the line.
 
-- **Between parts**, on the system page: the rings from `hexagonal-architecture`, and each
-  split of the code from `code-organization`. A split no page claims does not exist.
-- **Inside a part**, on the page that owns the pattern: its reference in `design-patterns`.
+- **Between parts**, on the system page: the rings from `code-structure`, and each
+  split of the code from `code-structure`. A split no page claims does not exist.
+- **Inside a part**, on the page that owns the pattern: its reference in `code-structure`.
   A page that fills a role of it says so in one line and repeats no role.
 - A rule of `code-structure`, `error-handling` or a stack skill that binds the part is cited
   the same way. A rule no installed skill states is a missing skill. Name it in your result
@@ -359,7 +359,7 @@ A receiver enforced by nothing takes one of two exits:
 
 Order the work as vertical slices, following `vertical-slicing`. Each slice is a story.
 The first is the thinnest path that makes the section 1 outcome observable. Where a
-`behaviour-model` exists, the slices come from its matrix. A story's criteria state what
+`hold-every-case` exists, the slices come from its matrix. A story's criteria state what
 changes, and its technical notes carry the places section 5 found.
 
 Each story re-measures the receivers of section 6 on the same inputs. Pair the slices

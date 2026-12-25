@@ -51,7 +51,7 @@ Trace every state flag, controller, subscription and timer across interrupted, r
 - Verify every reference to a context, ref or widget used after an await checks that its owner is still alive.
 - Verify a selection, cursor or key held in state names the item by its value or id. A position into a list that can reload, filter or reorder points at a different item, or none, after the list changes.
 - Verify startup, restore and recovery flows validate credentials, expiry and account state before rejecting empty permissions or capabilities, so expired sessions never collapse into the wrong failure reason.
-- Check concurrency fixes against [[testing-races]] when available.
+- Check concurrency fixes against [[testing]] when available.
 
 ## Structure
 

@@ -1,6 +1,6 @@
 ---
 name: root-cause
-description: "Load when told to fix at the root and not patch the symptom, when about to add a retry, sleep, fallback, skip, waiver or broad except, or when reviewing a fix that clears a failure. Judges whether a fix reaches the origin."
+description: "Judge whether a fix reaches the origin instead of patching a symptom. Load when adding a retry, sleep, fallback, skip, waiver, or broad catch."
 tags: [standards, review]
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: step-back
-description: "Load when asked 'is it converging' or 'are we going in circles', after three similar attempts, when a sub-task outgrew its task, progress slows each round, or a long run is tended. Judges the attempts from outside."
+description: "Judge an attempt stream from outside for convergence. Load after three similar attempts or when asked if work is going in circles."
 tags: [review, process]
 ---
 

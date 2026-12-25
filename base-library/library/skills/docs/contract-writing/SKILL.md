@@ -1,6 +1,6 @@
 ---
 name: contract-writing
-description: "Load before writing or reviewing a page a person approves: a story, a milestone, a design page, a specification. Load when a page reads as a flat list, carries implementation detail, or has titles a reader cannot place. Sorts each claim to its layer, shapes the page, and runs the check that refuses it."
+description: "Layer and structure approval pages: stories, milestones, design pages, and specs. Load when writing or reviewing a page a person approves."
 tags: [docs, design, review]
 ---
 
@@ -94,7 +94,7 @@ discloses in layers.
 ### A story
 
 A story holds exactly three parts: Context, Acceptance criteria and Technical notes.
-[[story-writing]] holds what each part may say. Its title follows the rule below.
+[[milestone-writing]] holds what each part may say. Its title follows the rule below.
 
 ### A milestone
 

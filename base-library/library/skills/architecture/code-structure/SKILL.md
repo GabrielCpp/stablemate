@@ -1,6 +1,6 @@
 ---
 name: code-structure
-description: "Where code lives inside one layer. Load when choosing a function or a class, adding a second way to do something, growing a parameter list or module, adding a setting or file path, sharing code between services, or reviewing structure."
+description: "Code structure, layer placement, ports and adapters, and design patterns. Load when placing files, adding modules or dependencies, choosing functions or classes, or naming a pattern."
 commit_lint: rules/lint.yml
 applyTo: "**/*.go,**/*.dart,**/*.kt,**/*.ts,**/*.tsx,**/*.py"
 tags: [standards]
@@ -10,7 +10,7 @@ commit_checks:
 
 # Code Structure — Rules That Can Fire
 
-{{ skill_link("hexagonal-architecture") }}
+{{ skill_link("code-structure") }}
 governs the boundaries **between** rings: which way dependencies point, what a port may name, where
 infrastructure is allowed to live. This skill governs the inside of a single ring — the decisions
 that never trip a layering check and produce most of the damage anyway: a 1,600-line module, a
@@ -180,3 +180,48 @@ but this is the exception that is real.
 
 When you add a rule to this file, add its row. A rule with no row is a preference, and preferences
 belong in a review comment rather than a skill.
+
+
+## Layer placement, hexagonal boundaries, and design patterns
+
+- **Design-to-file placement and splits**: [references/code-organization.md](references/code-organization.md)
+- **Placement checker**: [scripts/design_placement.py](scripts/design_placement.py)
+- **Ports and adapters boundaries**: [references/hexagonal-architecture.md](references/hexagonal-architecture.md)
+- **Design patterns catalog**: [references/design-patterns.md](references/design-patterns.md)
+
+### Detailed placement and pattern references
+
+- [by-component.md](references/by-component.md)
+- [by-feature.md](references/by-feature.md)
+- [by-kind.md](references/by-kind.md)
+- [by-layer.md](references/by-layer.md)
+- [internal.md](references/internal.md)
+- [patterns/abstract-factory.md](references/patterns/abstract-factory.md)
+- [patterns/adapter.md](references/patterns/adapter.md)
+- [patterns/bridge.md](references/patterns/bridge.md)
+- [patterns/builder.md](references/patterns/builder.md)
+- [patterns/chain-of-responsibility.md](references/patterns/chain-of-responsibility.md)
+- [patterns/command.md](references/patterns/command.md)
+- [patterns/composite.md](references/patterns/composite.md)
+- [patterns/composition-root.md](references/patterns/composition-root.md)
+- [patterns/decorator.md](references/patterns/decorator.md)
+- [patterns/facade.md](references/patterns/facade.md)
+- [patterns/factory.md](references/patterns/factory.md)
+- [patterns/flyweight.md](references/patterns/flyweight.md)
+- [patterns/interpreter.md](references/patterns/interpreter.md)
+- [patterns/iterator.md](references/patterns/iterator.md)
+- [patterns/mediator.md](references/patterns/mediator.md)
+- [patterns/memento.md](references/patterns/memento.md)
+- [patterns/observer.md](references/patterns/observer.md)
+- [patterns/pipeline.md](references/patterns/pipeline.md)
+- [patterns/prototype.md](references/patterns/prototype.md)
+- [patterns/proxy.md](references/patterns/proxy.md)
+- [patterns/registry.md](references/patterns/registry.md)
+- [patterns/repository.md](references/patterns/repository.md)
+- [patterns/singleton.md](references/patterns/singleton.md)
+- [patterns/state.md](references/patterns/state.md)
+- [patterns/strategy.md](references/patterns/strategy.md)
+- [patterns/template-method.md](references/patterns/template-method.md)
+- [patterns/unit-of-work.md](references/patterns/unit-of-work.md)
+- [patterns/visitor.md](references/patterns/visitor.md)
+- [public-interface.md](references/public-interface.md)

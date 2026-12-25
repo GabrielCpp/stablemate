@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: "Load when asked 'what are my options', 'how could we', 'propose options', or to refactor X, or when a problem has no plan yet. Diverges on the repo's facts and converges to a ranked shortlist with tradeoffs."
+description: "Generate ranked options with tradeoffs grounded in repo facts. Load when asked for options or approaches before a plan exists."
 tags: [brainstorm]
 ---
 

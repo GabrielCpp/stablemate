@@ -1,0 +1,432 @@
+id: ui-accessibility-clickable-without-role-tsx
+language: tsx
+message: this div or span has a click handler and no role. Use a real button or link, or give it a role, tabIndex and a key handler
+note: 'per `ui` "Role: every meaningful element announces what it is"'
+files: ['**/*.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: '^(div|span)$'
+    - has:
+        kind: jsx_attribute
+        regex: '^onClick\b'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: '^role\b'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: 'stopPropagation'
+    - not:
+        has:
+          kind: jsx_expression
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <div className="row" onClick={open}>Open</div>;
+    - |
+      export const Row = () => <span onClick={open} />;
+  good:
+    - |
+      export const Row = () => <button type="button" onClick={open}>Open</button>;
+    - |
+      export const Row = () => (
+        <div role="button" tabIndex={0} onClick={open} onKeyDown={onKey}>Open</div>
+      );
+    - |
+      export const Dialog = () => <div onClick={(e) => e.stopPropagation()}>Body</div>;
+---
+id: ui-accessibility-role-button-without-keyboard-tsx
+language: tsx
+message: this div or span acts as a button for the mouse only. Add tabIndex and Enter and Space handling, or use a real button
+note: 'per `ui` "Keyboard: everything mouse-operable is keyboard-operable"'
+files: ['**/*.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: '^(div|span)$'
+    - has:
+        kind: jsx_attribute
+        regex: '^onClick\b'
+    - has:
+        kind: jsx_attribute
+        regex: '^role=.button'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: '^onKey(Down|Up|Press)\b'
+    - not:
+        has:
+          kind: jsx_expression
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <div role="button" tabIndex={0} onClick={open}>Open</div>;
+  good:
+    - |
+      export const Row = () => (
+        <div role="button" tabIndex={0} onClick={open} onKeyDown={onKey}>Open</div>
+      );
+    - |
+      export const Row = () => <button type="button" onClick={open}>Open</button>;
+---
+id: ui-accessibility-placeholder-as-label-tsx
+language: tsx
+message: this input has a placeholder and no label. Add a label element for it, or an aria-label
+note: 'per `ui` "Name: every interactive element has an accessible name"'
+files: ['**/*.tsx']
+rule:
+  all:
+    - any:
+        - kind: jsx_opening_element
+        - kind: jsx_self_closing_element
+    - has:
+        field: name
+        regex: '^input$'
+    - has:
+        kind: jsx_attribute
+        regex: '^placeholder\b'
+    - not:
+        has:
+          kind: jsx_attribute
+          regex: '^(id|aria-label|aria-labelledby|title)\b'
+    - not:
+        has:
+          kind: jsx_expression
+    - not:
+        inside:
+          kind: jsx_element
+          stopBy: end
+          has:
+            field: open_tag
+            has:
+              field: name
+              regex: '^label$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Search = () => <input type="search" placeholder="Search orders" />;
+  good:
+    - |
+      export const Search = () => (
+        <input type="search" placeholder="Search orders" aria-label="Search orders" />
+      );
+    - |
+      export const Search = () => (
+        <label>
+          Search
+          <input type="search" placeholder="Search orders" />
+        </label>
+      );
+---
+id: ui-accessibility-clickable-without-role-html
+language: html
+message: this div or span has a click handler and no role. Use a real button or link, or give it a role, tabindex and a key handler
+note: 'per `ui` "Role: every meaningful element announces what it is"'
+files: ['**/*.html']
+rule:
+  kind: start_tag
+  all:
+    - has:
+        kind: tag_name
+        regex: '^(div|span)$'
+    - has:
+        kind: attribute
+        regex: '^onclick\b'
+    - not:
+        has:
+          kind: attribute
+          regex: '^role\b'
+    - not:
+        has:
+          kind: attribute
+          regex: 'stopPropagation'
+metadata:
+  path: templates/orders.html
+  bad:
+    - |
+      <div class="row" onclick="open()">Open</div>
+  good:
+    - |
+      <button type="button" onclick="open()">Open</button>
+    - |
+      <div role="button" tabindex="0" onclick="open()">Open</div>
+---
+id: ui-accessibility-placeholder-as-label-html
+language: html
+message: this input has a placeholder and no label. Add a label element for it, or an aria-label
+note: 'per `ui` "Name: every interactive element has an accessible name"'
+files: ['**/*.html']
+rule:
+  kind: start_tag
+  all:
+    - has:
+        kind: tag_name
+        regex: '^input$'
+    - has:
+        kind: attribute
+        regex: '^placeholder\b'
+    - not:
+        has:
+          kind: attribute
+          regex: '^(id|aria-label|aria-labelledby|title)\b'
+    - not:
+        inside:
+          kind: element
+          stopBy: end
+          has:
+            kind: start_tag
+            has:
+              kind: tag_name
+              regex: '^label$'
+metadata:
+  path: templates/orders.html
+  bad:
+    - |
+      <input type="search" placeholder="Search orders">
+  good:
+    - |
+      <input type="search" placeholder="Search orders" aria-label="Search orders">
+    - |
+      <label>Search <input type="search" placeholder="Search orders"></label>
+---
+id: ui-context-ownership-moved-ref-node
+language: [typescript, tsx]
+message: this component moves a node it renders with a DOM call. Use the framework's portal, or leave a placeholder where the node was
+note: 'per `ui` "Portals leave a placeholder"'
+files: ['**/*.ts', '**/*.tsx']
+rule:
+  any:
+    - pattern: $T.appendChild($R.current)
+    - pattern: $T.append($R.current)
+    - pattern: $T.insertBefore($R.current, $$$)
+    - pattern: $R.current.replaceWith($$$)
+metadata:
+  path: web/modal.ts
+  bad:
+    - |
+      useEffect(() => {
+        document.body.appendChild(panelRef.current);
+      }, []);
+    - |
+      useEffect(() => {
+        panelRef.current.replaceWith(placeholder);
+      }, []);
+  good:
+    - |
+      return createPortal(<div ref={panelRef}>Body</div>, document.body);
+    - |
+      useEffect(() => {
+        const toast = document.createElement("div");
+        document.body.appendChild(toast);
+        return () => toast.remove();
+      }, []);
+---
+id: ui-design-system-inline-colour-tsx
+language: tsx
+message: this component styles itself with a raw colour. Read the colour from the theme token instead
+note: 'per `ui` "The principle: every value is a named, traceable token"'
+files: ['**/*.tsx']
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
+rule:
+  kind: string_fragment
+  regex: '(^|[\s(,:])#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})($|[\s),;])|\b(rgb|hsl)a?\('
+  any:
+    - inside:
+        kind: jsx_attribute
+        stopBy: end
+        has:
+          kind: property_identifier
+          regex: '^(style|sx)$'
+    - inside:
+        kind: pair
+        stopBy: { kind: object }
+        has:
+          field: key
+          regex: '^(color|bgcolor|background|backgroundColor|border|border(Top|Right|Bottom|Left)?(Color)?|outline|outlineColor|boxShadow|fill|stroke)$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <div style={{ color: "#f8f8f8" }}>Open</div>;
+    - |
+      export const Row = () => <Box sx={{ border: "1px solid #e7e7e7" }} />;
+    - |
+      export const Row = () => <Box sx={{ bgcolor: "rgba(0, 0, 0, 0.5)" }} />;
+    - |
+      const panel = { backgroundColor: open ? "#f8f8f8" : "inherit" };
+  good:
+    - |
+      export const Row = () => <Box sx={{ color: "text.secondary", border: 1, borderColor: "divider" }} />;
+    - |
+      export const Row = () => <a href="/orders#details" style={{ color: "inherit" }}>Open</a>;
+    - |
+      const ticket = { title: "#1234", anchor: "#fade" };
+---
+id: ui-design-system-pixel-string-tsx
+language: tsx
+message: this style spells its space, border or radius in pixels. Use the theme's scale instead
+note: 'per `ui` "One scale per concern"'
+files: ['**/*.tsx']
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
+rule:
+  kind: string_fragment
+  regex: '(^|[\s(,-])[0-9]*\.?[0-9]+px\b'
+  any:
+    - inside:
+        kind: pair
+        stopBy: { kind: object }
+        has:
+          field: key
+          regex: '^([mp][trblxy]?|(margin|padding)(Top|Right|Bottom|Left|Inline|Block|X|Y)?|gap|rowGap|columnGap|border(Top|Right|Bottom|Left)?|borderRadius)$'
+    - inside:
+        kind: pair
+        stopBy: { kind: object }
+        has:
+          field: key
+          regex: '^(xs|sm|md|lg|xl)$'
+        inside:
+          kind: object
+          inside:
+            kind: pair
+            has:
+              field: key
+              regex: '^([mp][trblxy]?|(margin|padding)(Top|Right|Bottom|Left|Inline|Block|X|Y)?|gap|rowGap|columnGap|border(Top|Right|Bottom|Left)?|borderRadius)$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <Box sx={{ py: "10px" }} />;
+    - |
+      const panel = { padding: "8px 12px" };
+    - |
+      export const Row = () => <Box sx={{ borderRadius: wide ? "6px" : 0 }} />;
+    - |
+      export const Row = () => <Box sx={{ py: { xs: "10px", md: 2 } }} />;
+  good:
+    - |
+      export const Row = () => <Box sx={{ py: 1.25, gap: 2, borderRadius: 1 }} />;
+    - |
+      export const Row = () => <Box sx={{ width: "240px", minHeight: "100dvh" }} />;
+---
+id: ui-design-system-raw-font-size-tsx
+language: tsx
+message: this style sets its own font size. Use a step of the theme's type scale
+note: 'per `ui` "One scale per concern"'
+files: ['**/*.tsx']
+ignores: ['**/*.test.tsx', '**/*.spec.tsx', '**/*.stories.tsx', '**/__tests__/**', '**/*theme*', '**/theme/**', '**/designsystem/**', '**/design-system/**', '**/tokens/**']
+rule:
+  any:
+    - kind: number
+    - kind: string_fragment
+      regex: '^[0-9]*\.?[0-9]+(px|rem|em|pt)$'
+  all:
+    - inside:
+        kind: pair
+        stopBy: end
+        has:
+          field: key
+          regex: '^fontSize$'
+    - inside:
+        kind: jsx_attribute
+        stopBy: end
+        has:
+          kind: property_identifier
+          regex: '^(style|sx)$'
+metadata:
+  path: web/orders.tsx
+  bad:
+    - |
+      export const Row = () => <Box sx={{ fontSize: 13 }} />;
+    - |
+      export const Row = () => <p style={{ fontSize: "0.9rem" }}>Open</p>;
+    - |
+      export const Row = () => <Box sx={{ fontSize: { xs: "14px" } }} />;
+  good:
+    - |
+      export const Row = () => <Box sx={{ typography: "body2" }} />;
+    - |
+      export const Row = () => <Box sx={{ fontSize: "inherit", lineHeight: 1.4 }} />;
+    - |
+      const axis = { fontSize: 12 };
+---
+id: ui-design-system-inline-colour-dart
+language: dart
+message: this widget builds a colour from a literal. Read it from the theme's colour tokens
+note: 'per `ui` "The principle: every value is a named, traceable token"'
+files: ['**/*.dart']
+ignores: ['**/test/**', '**/*_test.dart', '**/theme/**', '**/*theme*', '**/*colors*', '**/design_system*', '**/designsystem/**', '**/tokens/**']
+rule:
+  kind: hex_integer_literal
+  regex: '^0[xX][0-9A-Fa-f]{8}$'
+  inside:
+    kind: arguments
+    inside:
+      regex: '^(const )?Color\(0[xX]'
+      stopBy: end
+metadata:
+  path: lib/widgets/badge.dart
+  bad:
+    - |
+      class Badge {
+        final background = const Color(0xFFE94057);
+      }
+    - |
+      Widget build() => Container(color: Color(0xFFE94057));
+  good:
+    - |
+      Widget build(BuildContext context) => Container(color: Theme.of(context).colorScheme.primary);
+    - |
+      Widget build() => Container(color: AppColors.primary);
+---
+id: ui-design-system-inline-colour-kotlin
+language: kotlin
+message: this composable builds a colour from a literal. Read it from the theme's colour tokens
+note: 'per `ui` "The principle: every value is a named, traceable token"'
+files: ['**/*.kt']
+ignores: ['**/*Test.kt', '**/commonTest/**', '**/androidTest/**', '**/test/**', '**/theme/**', '**/designsystem/**', '**/*Theme*.kt', '**/*Palette*.kt', '**/*Color*.kt', '**/tokens/**']
+rule:
+  kind: call_expression
+  all:
+    - has:
+        kind: simple_identifier
+        regex: '^Color$'
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            has:
+              kind: hex_literal
+metadata:
+  path: app/ui/Badge.kt
+  bad:
+    - |
+      @Composable
+      fun Badge() {
+          Box(Modifier.background(Color(0xFFE94057)))
+      }
+  good:
+    - |
+      @Composable
+      fun Badge() {
+          Box(Modifier.background(MaterialTheme.colorScheme.primary))
+      }
+    - |
+      @Composable
+      fun Badge() {
+          Box(Modifier.background(Color.Transparent))
+      }

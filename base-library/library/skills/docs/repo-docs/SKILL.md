@@ -1,6 +1,6 @@
 ---
 name: repo-docs
-description: "Writing a repo's AGENTS.md, README.md and docs/: what earns always-loaded context and where each rule belongs. Load when editing an AGENTS.md or README, adding a rule agents keep missing, or when a file outgrew its budget."
+description: "Write, place, verify, and trim AGENTS.md, README.md, and docs/. Load when editing prose entry surfaces or trimming drifted documentation."
 tags: [standards, docs]
 ---
 
@@ -214,3 +214,8 @@ that fails it goes to its place in the placement table, or goes away.
   → [[farrier]]. Generated adapter copies under `.claude/`, `.codex/` and
   `.github/` carry a `do_not_edit` metadata key: edit the library source and re-install
   instead.
+
+
+## Revising and trimming drifted docs
+
+To verify a README, guide, or user-facing page against source and cut what readers do not use, read [references/revise-docs.md](references/revise-docs.md).
