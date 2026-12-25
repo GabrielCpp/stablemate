@@ -154,3 +154,22 @@ def test_a_book_that_is_caught_up_owes_only_the_areas_that_changed(tmp_path: Pat
     flow, _runner = keeper(tmp_path, repo, monkeypatch, _owner)
 
     assert [area.area for area in kept(walk(flow)).books[0].areas] == ["money"]
+
+
+@pytest.mark.parametrize(("unrun", "turns", "areas"), [("app.py: 3-9\n", 2, ["shared", "unrun"]), ("", 1, ["shared"])])
+def test_code_no_step_ran_is_an_area_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unrun: str, turns: int, areas: list[str]) -> None:
+    repo = repository(tmp_path)
+    _ = book_says(monkeypatch, unrun)
+
+    def _owner(args: dict[str, object]) -> dict[str, object]:
+        _ = write_book(repo)
+        named = ["shared"] if "no step ran" not in str(args["red"]) else ["shared", "unrun"]
+        for area in named:
+            lists(args, area)
+            findings(args, area=area)
+        return {"status": "done", "said": "", "unplayable": ""}
+
+    flow, _runner = keeper(tmp_path, repo, monkeypatch, _owner)
+    book = kept(walk(flow)).books[0]
+
+    assert (book.turns, [area.area for area in book.areas]) == (turns, areas)

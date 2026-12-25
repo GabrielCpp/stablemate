@@ -12,7 +12,7 @@ from workhorse_workflows.kit.answer import answer_below
 from workhorse_workflows.kit.paths import find_book_root
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.okf_book.models import BookKept, BooksKept, OwnerReply
-from workhorse_workflows.okf_book.nodes.audits import AUDITS, BEHAVIOURS, read_audits
+from workhorse_workflows.okf_book.nodes.audits import AUDITS, BEHAVIOURS, read_audits, read_unrun
 from workhorse_workflows.okf_book.nodes.commands import check_book, play_book
 from workhorse_workflows.okf_book.nodes.commits import commit_book, commit_checks, commit_subject
 from workhorse_workflows.okf_book.nodes.opening import notes_of, open_book, written_whole
@@ -140,9 +140,13 @@ class KeepBooks(Workflow):
         if refused:
             return f"The repository's commit checks refuse the book:\n\n{refused}"
         if not unplayable:
-            play = self.call(play_book, self.app, module, self._records(service) / "play")
+            records = self._records(service)
+            play = self.call(play_book, self.app, module, records / "play")
             if play.exit_code:
                 return f"`ostler book run {module}` ended with {play.exit_code}:\n\n{play.output}"
+            unrun = self.call(read_unrun, records, records / "play") if written_whole(records) else ""
+            if unrun:
+                return unrun
         refused = self.call(commit_book, root, module, message)
         return f"The commit of the book was refused:\n\n{refused}" if refused else ""
 

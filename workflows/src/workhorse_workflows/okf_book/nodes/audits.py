@@ -15,6 +15,7 @@ from workhorse_workflows.okf_book.nodes._blueprint import blueprint
 BEHAVIOURS = "behaviours"
 AUDITS = "audits"
 SHARED = "shared"
+UNRUN = "unrun"
 LEFT_OUT = "left out:"
 NAMED = 20
 
@@ -88,6 +89,23 @@ def _area(area: str, listed: Listed, folder: Path, app: Path, book: Path) -> Are
     if unexplained:
         raise Unread(f"The last reader of `{area}` gives no reason why the book leaves these out: {_some(unexplained)}.")
     return AreaRead(area=area, listed=len(ids), exact_at_first=sum(each in first.settled for each in ids), readers=len(files), left_out=out)
+
+
+def _nothing_in_dry_run(_logger: logging.Logger, *_args: object) -> str:
+    return ""
+
+
+@blueprint.node(stub=_nothing_in_dry_run)
+def read_unrun(logger: logging.Logger, records: Path, play: Path) -> str:
+    """Say what the owner owes on the code no step of the play ran, which is an area of its own. Nothing when the stack counts no lines."""
+    left = [file for file in play.glob("*-not-run.txt") if file.read_text(encoding="utf-8").strip()]
+    if not left or (records / BEHAVIOURS / f"{UNRUN}.json").is_file():
+        return ""
+    logger.info("the play left code nothing ran in %s", left[0])
+    return (
+        f"The play is green, and no step ran the lines of the app in `{left[0]}`. Nobody has said what they do. "
+        f"Have the area `{UNRUN}` listed, with those lines as its files, and then read as any other."
+    )
 
 
 @blueprint.node(stub=_read_in_dry_run)
