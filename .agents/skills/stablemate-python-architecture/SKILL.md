@@ -14,7 +14,7 @@ metadata:
 
 This skill is the Python spelling of two language-neutral contracts. Read them first, because the reasons live there:
 
-- [hexagonal-architecture](~/.agents/skills/hexagonal-architecture/SKILL.md): dependency direction, domain purity, port purity, the generic engine.
+- [code-structure](~/.agents/skills/code-structure/SKILL.md): dependency direction, domain purity, port purity, the generic engine.
 - [code-structure](~/.agents/skills/code-structure/SKILL.md): when functions become an object, when a module becomes two, data at boundaries.
 
 ## Layers

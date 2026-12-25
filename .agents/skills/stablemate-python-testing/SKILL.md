@@ -12,7 +12,7 @@ metadata:
 
 # Testing with pytest
 
-What makes a test worth having is [testing-design](~/.agents/skills/testing-design/SKILL.md). This skill states the pytest form.
+What makes a test worth having is [testing](~/.agents/skills/testing/SKILL.md). This skill states the pytest form.
 
 ## Where a test goes
 
@@ -163,7 +163,7 @@ class FakeTelemetry(NullTelemetry):
 
 ## Flaky shapes: what to search for
 
-testing-design §15 names nine shapes that tie a verdict to something outside the test. These are
+testing §15 names nine shapes that tie a verdict to something outside the test. These are
 their pytest spellings. A hit is a place to read, and the counter-case column says when to leave it.
 
 | Row | Search the tests for | Harmless when | Write instead |

@@ -12,7 +12,7 @@ metadata:
 
 # Dependency Injection
 
-The port and composition root contract is [hexagonal-architecture](~/.agents/skills/hexagonal-architecture/SKILL.md). This skill states how it is wired in Python. The constructor takes the dependencies and one function per host builds the graph, with no container library.
+The port and composition root contract is [code-structure](~/.agents/skills/code-structure/SKILL.md). This skill states how it is wired in Python. The constructor takes the dependencies and one function per host builds the graph, with no container library.
 
 ## Services
 
