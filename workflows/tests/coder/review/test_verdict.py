@@ -5,8 +5,8 @@ import logging
 from pathlib import Path
 
 from workhorse_workflows.coder.qa import base as book_base
-from workhorse_workflows.coder.review.verdict import missing_criteria, missing_reds, regression_findings, unmet_findings
-from workhorse_workflows.coder.qa.value import BaseRed, BaseVerdict, ReviewVerdict
+from workhorse_workflows.coder.review.verdict import missing_criteria, unmet_findings
+from workhorse_workflows.coder.qa.value import ReviewVerdict
 from workhorse_workflows.coder.work_item.story import criteria_texts, story_criteria
 
 STORY = """# Story
@@ -68,25 +68,3 @@ def test_the_review_file_is_a_table_of_criterion_verdict_and_evidence(tmp_path: 
     assert lines[:4] == ["# QA review", "", "| criterion | verdict | evidence |", "| --- | --- | --- |"]
     assert lines[4] == "| 1. one | played | a \\| b second line |"
     assert lines[5] == "| 2. two | none |  |"
-
-
-def test_a_regression_becomes_a_finding_named_after_its_red_play_and_other_kinds_do_not() -> None:
-    reds = [BaseRed(service="api", journey="Onboard staff", report="a.md"), BaseRed(service="web", report="b.md")]
-    verdicts = [
-        BaseVerdict(red=1, verdict="claimed", evidence="criterion 1"),
-        BaseVerdict(red=2, verdict="regression", evidence="the save drops a role"),
-        BaseVerdict(red=2, verdict="repaired"),
-        BaseVerdict(red=3, verdict="regression"),
-    ]
-
-    [finding] = regression_findings(verdicts, reds)
-
-    assert finding.id == "review-base-2"
-    assert finding.target == "b.md"
-    assert finding.issue == "The story broke what `web` calls held before it: the save drops a role"
-
-
-def test_the_red_plays_with_no_verdict_are_listed_in_order() -> None:
-    verdicts = [BaseVerdict(red=2, verdict="book"), BaseVerdict(red=9, verdict="book")]
-
-    assert missing_reds(verdicts, 3) == [1, 3]

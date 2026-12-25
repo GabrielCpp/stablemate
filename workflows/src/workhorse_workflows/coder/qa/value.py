@@ -76,7 +76,7 @@ class BookPlay(CoderResult):
 
 
 class BaseRed(Result):
-    """One play of the book as it stood at story start that the story's app failed."""
+    """One play of a book that the branch's app failed."""
 
     service: str = ""
     journey: str = ""
@@ -84,7 +84,7 @@ class BaseRed(Result):
 
 
 class BasePlay(CoderResult):
-    """`play_base`: the story's selection played on the books as they stood at story start, against the story's app, before anyone checks the story."""
+    """`play_base`: everything a branch affects, played on its books against its app."""
 
     played: bool = False
     reds: list[BaseRed] = []
@@ -102,19 +102,11 @@ class BookDecisions(CoderResult):
     cells: dict[str, str] = {}
 
 
-class FlagDifferences(CoderResult):
-    """`read_flag_differences`: the flag differences the plays of the cells declared."""
+class HappyPath(CoderResult):
+    """`happy_path`: the journey that proves the story and the service whose book holds it, both empty when there is none."""
 
-    differences: list[FlagDifference] = []
-
-
-class BookScope(CoderResult):
-    """`book_scope`: whether a play of one service's book is the whole book, the changed paths that decided it, and the journeys this pass wrote or edited."""
-
-    whole: bool = False
-    shared: list[str] = []
-    changed: int = 0
-    journeys: list[str] = []
+    service: str = ""
+    journey: str = ""
 
 
 ReviewVerdictKind = Literal["played", "tested", "recorded", "checked", "unobserved", "unmet"]
@@ -142,54 +134,6 @@ class ReviewVerdict(Result):
     )
 
 
-BaseVerdictKind = Literal["claimed", "book", "repaired", "regression"]
-
-
-class BaseVerdict(Result):
-    """One red play of the book as it stood at story start, as the checker judged it."""
-
-    red: int = Field(description="The red play's number in the list the prompt gives, from 1.")
-    verdict: BaseVerdictKind = Field(
-        description="`claimed` when an acceptance criterion of the story changes the behaviour the red step held. "
-        "`book` when the step failed on its own setup and a green step of the edited book shows the same user doing "
-        "the same thing with the same result. `repaired` when the same step, with the same actor, input and expected "
-        "answer, passes in this pass's plays. `regression` otherwise.",
-    )
-    evidence: str = Field(
-        default="",
-        description="The criterion quoted, the green step named, or on `regression` the user who loses what, the call "
-        "and the answer the app gives now.",
-    )
-    target: str = Field(default="", description="On `regression`, where the defect lives as `repo/path:line`.")
-
-
-FlagVerdictKind = Literal["claimed", "harm"]
-
-
-class FlagDifference(Result):
-    """One cell the app showed or answered differently with a flag off and on, which the book declares."""
-
-    service: str = ""
-    line: str = ""
-    report: str = ""
-
-
-class FlagVerdict(Result):
-    """One declared flag difference as the checker judged it."""
-
-    difference: int = Field(description="The flag difference's number in the list the prompt gives, from 1.")
-    verdict: FlagVerdictKind = Field(
-        description="`claimed` when an acceptance criterion of the story, or a decision or page of the books, says "
-        "the flag should change this for the person. `harm` otherwise: the flag takes data, a warning or a choice "
-        "from the person and nothing says it should.",
-    )
-    evidence: str = Field(
-        default="",
-        description="The criterion, decision or page quoted, or on `harm` the person, what they lose and the cell.",
-    )
-    target: str = Field(default="", description="On `harm`, where the defect lives as `repo/path:line`.")
-
-
 class RuleConflict(Result):
     """Two approved levels of the product's rules that contradict each other on one criterion. The operator settles it."""
 
@@ -202,10 +146,10 @@ class RuleConflict(Result):
 class QaDefect(Finding):
     """One thing the app does wrong, with the test that shows it."""
 
-    breaks: Literal["criterion", "red play", "flag difference", "rule"] = Field(
+    breaks: Literal["criterion", "rule"] = Field(
         description="What the defect breaks. `rule` is a decision, a page of the books or behaviour that worked before the story."
     )
-    number: int = Field(default=0, description="The number of the criterion, red play or flag difference in its list. 0 for a `rule`.")
+    number: int = Field(default=0, description="The criterion's number in its list. 0 for a `rule`.")
     rule: str = Field(default="", description="For a `rule`: where it is stated and its words, quoted.")
     repo: str = Field(description="The path of the repository the test is in, as the list of repositories gives it.")
     test: str = Field(description="The failing test as `path::name`, the path relative to that repository.")
@@ -226,16 +170,10 @@ class QaCheckResult(CoderResult):
     """`review/prompts/review.md`: the checker's verdicts, defects and remarks on one finished story."""
 
     status: Literal["judged", "blocked"] = Field(
-        description="`judged` when every entry of every list has its verdict. `blocked` only when the app could not be reached or read, with what you saw in `notes`."
+        description="`judged` when every criterion has its verdict. `blocked` only when the app could not be reached or read, with what you saw in `notes`."
     )
     verdicts: list[ReviewVerdict] = Field(
         default=[], description="One entry per criterion of the list, each with its number."
-    )
-    base_verdicts: list[BaseVerdict] = Field(
-        default=[], description="One entry per red play of the book as it stood at story start, each with its number."
-    )
-    flag_verdicts: list[FlagVerdict] = Field(
-        default=[], description="One entry per declared flag difference the prompt lists, each with its number."
     )
     defects: list[QaDefect] = Field(default=[], description="One entry per defect a failing test of yours shows.")
     remarks: list[QaRemark] = Field(default=[], description="What you would tell the owner and no failing test shows. It sends nothing back.")
@@ -300,8 +238,6 @@ class DependentBook(Result):
 class DependentPlays(CoderResult):
     """`play_dependents`: the dependent books played, the red ones, the journeys that outlived their own limit, and the plays owed because the copy could not judge them."""
 
-    exit_code: int = 0
-    output: str = ""
     red: list[str] = []
     owed: list[str] = []
     timeouts: list[str] = []
@@ -317,14 +253,8 @@ class BookPlan(CoderResult):
     direct: bool = False
     direct_journeys: list[str] = []
     direct_only: list[str] = []
-    reached_calls: int = 0
-    reached_journeys: int = 0
-    reached_causes: list[str] = []
     dependents: list[DependentBook] = []
-    whole: bool = False
     reason: str = ""
-    owed: str = ""
-    owed_reasons: list[str] = []
     read: str = ""
     uncovered: list[str] = []
     changed: int = 0
@@ -350,21 +280,15 @@ class StoryBase(CoderResult):
 
 __all__ = [
     "BookDecisions",
-    "FlagDifference",
-    "FlagDifferences",
-    "FlagVerdict",
-    "FlagVerdictKind",
     "BasePlay",
     "BaseRed",
-    "BaseVerdict",
-    "BaseVerdictKind",
     "BookPlan",
     "BookReadings",
     "DependentBook",
     "DependentPlays",
     "BookPlay",
     "QaFinding",
-    "BookScope",
+    "HappyPath",
     "CoveredServices",
     "CheckProof",
     "CheckRecord",

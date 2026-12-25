@@ -23,29 +23,29 @@ def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_a_cold_cache_is_indexed_from_the_lane_root(lane: Path) -> None:
-    held = nodes._calls_by_module(lane, ("services.api",))
+    held = nodes._named_by_module(lane, ("services.api",))
 
-    assert {"AddTodo", "FindTodos"} <= held["services.api"]
+    assert {"AddTodo", "FindTodos", "ClearTheList"} <= held["services.api"]
     assert nodes.book_index.stale(str(lane / "services" / "api")) is False
 
 
 def test_the_index_command_keys_the_cache_by_the_folder_the_lane_resolves(lane: Path) -> None:
     folder = str(lane / "services" / "api")
 
-    nodes._calls_by_module(lane, ("services.api",))
+    nodes._named_by_module(lane, ("services.api",))
 
     assert Path(nodes.cache_path(folder)).is_file()
 
 
 def test_a_fresh_cache_runs_no_command(lane: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    first = nodes._calls_by_module(lane, ("services.api",))
+    first = nodes._named_by_module(lane, ("services.api",))
 
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("the index was fresh")
 
     monkeypatch.setattr(nodes, "run_tool", refuse)
 
-    assert nodes._calls_by_module(lane, ("services.api",)) == first
+    assert nodes._named_by_module(lane, ("services.api",)) == first
 
 
 def test_a_cold_cache_runs_the_index_verb_with_the_lane_as_the_directory(lane: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,7 +58,7 @@ def test_a_cold_cache_runs_the_index_verb_with_the_lane_as_the_directory(lane: P
 
     monkeypatch.setattr(nodes, "run_tool", spy)
 
-    nodes._calls_by_module(lane, ("services.api",))
+    nodes._named_by_module(lane, ("services.api",))
 
     assert [(argv[-3:], cwd) for argv, cwd in seen] == [(["ostler.book", "index", "services.api"], lane)]
 
@@ -70,4 +70,4 @@ def test_a_failing_index_command_raises_and_names_the_module(lane: Path, monkeyp
     monkeypatch.setattr(nodes, "run_tool", fail)
 
     with pytest.raises(RuntimeError, match=r"services\.api.*boom"):
-        nodes._calls_by_module(lane, ("services.api",))
+        nodes._named_by_module(lane, ("services.api",))

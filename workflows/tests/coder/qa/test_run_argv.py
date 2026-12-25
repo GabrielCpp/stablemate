@@ -75,6 +75,10 @@ def test_the_run_play_starts_in_the_code_checkout(monkeypatch, tmp_path) -> None
     assert seen == [code.resolve()]
 
 
+def _listing(*journeys: str):
+    return lambda root, modules: {module: set(journeys) for module in modules}
+
+
 def _direct_plays(monkeypatch, tmp_path, codes):
     from workhorse_workflows.coder.qa import nodes
 
@@ -89,6 +93,7 @@ def _direct_plays(monkeypatch, tmp_path, codes):
         return type("Done", (), {"returncode": next(answers), "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(nodes, "run_tool", run)
+    monkeypatch.setattr(nodes, "_named_by_module", _listing("First", "Second words"))
     play = nodes.book_run(
         logging.getLogger("t"), "api", ["AddTodo"], "copy", str(tmp_path / "out"),
         journeys=["First", "Second words"], repo_dir=str(code), direct=True,
@@ -164,6 +169,7 @@ def test_a_play_over_cells_reloads_the_data_the_journeys_before_it_left(monkeypa
         return type("Done", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(nodes, "run_tool", run)
+    monkeypatch.setattr(nodes, "_named_by_module", _listing("First"))
     for fresh in (True, False):
         nodes.book_run(
             logging.getLogger("t"), "api", [], "copy", str(tmp_path / "out"), journeys=["First"], fresh=fresh,

@@ -44,7 +44,7 @@ reads as no careful caller would.
 ## Defects and remarks
 
 A defect is what one failing test of yours shows. Each one breaks a `rule`: a page of the books, a decision, or behaviour
-that worked before the change. Quote it. Leave `verdicts`, `base_verdicts` and `flag_verdicts` empty.
+that worked before the change. Quote it. Leave `verdicts` empty.
 
 {% include "review/prompts/_tests.md" %}
 

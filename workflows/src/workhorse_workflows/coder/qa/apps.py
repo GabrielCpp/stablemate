@@ -128,6 +128,23 @@ def service_app(repo_dir: str, workspace: str, service: str) -> ServiceApp | Non
     return None
 
 
+def service_package(repo_dir: str, workspace: str, service: str) -> str:
+    """The package that holds the service's book, or the book root's own when no code repository holds it."""
+    found = service_app(repo_dir, workspace, service)
+    return found.package if found is not None else find_book_package(repo_dir)
+
+
+def covered_modules(names: list[str], repo_dir: str, workspace: str) -> set[str]:
+    """The modules of the books of the named services."""
+    root = find_book_root(repo_dir)
+    held: set[str] = set()
+    for name in names:
+        sa = service_app(repo_dir, workspace, name)
+        if sa is not None:
+            held |= set(book_modules(root, sa.package, name) or (module_name(sa.package, name),))
+    return held
+
+
 def booked_services(repo_dir: str, workspace: str) -> list[str]:
     """The names of the services that have an executable book under the book root, qualified as `<repo>/<service>` when names collide."""
     root = find_repo_root(repo_dir)

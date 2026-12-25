@@ -1,82 +1,98 @@
-"""The books as they stood at story start: played before the check, handed to the checker and judged there."""
+"""The play of everything a branch affects, which Join asks for when the branch moves."""
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import pytest
-from workhorse.pyflow.engine import RunEnv
-from workhorse.templates import render
 
-from coder.qa.test_flow import API_CHANGED, JUDGED, TEST_FILE, TEST_TEXT, _Agent, _Book, _defect, _flow, _review, _spec_dir, _Stack, book, lane, stack
+from coder.qa.test_flow import JOURNEY, _Book, _module_of, _spec_dir, affected_report, book, lane, played_journeys
+from workhorse_workflows.coder.qa.base import play_base
 from workhorse_workflows.coder.qa.reports import why_refused
-from workhorse_workflows.coder.role import role
+from workhorse_workflows.coder.qa.value import BasePlay, StackCopy, StackTarget
 
-__all__ = ["book", "lane", "stack"]
+__all__ = ["book", "lane"]
 
-
-BASE_RED = "# api\n\n## FAIL Onboard staff\n\n- the site admin changes a role: 403\n"
-CLAIMED = {"red": 1, "verdict": "claimed", "evidence": "criterion 1: the thing exists"}
-
-
-@dataclass
-class _BasedLane:
-    """The lane with its base play on: the repo, the scripted book and one drive of the flow."""
-
-    repo: Path
-    book: Callable[..., _Book]
-    env: Callable[..., RunEnv]
-    drive_flow: Callable[..., Any]
-
-    def drive(self, agent: _Agent) -> Any:
-        return self.drive_flow(_flow(), self.env(), agent)
-
-    def judge(self, agent: _Agent) -> Any:
-        """Play the story, then have it reviewed."""
-        assert self.drive(agent).status == "passed"
-        return self.drive_flow(_review(), self.env(), agent)
+RED = "# api\n\n## FAIL Onboard staff\n\n- the site admin changes a role: 403\n"
+WEB = {"book": "services.web", "book_kind": "product", "only": ["AddTodo"], "elements": ["AddForm"],
+       "paths": ["services.api:AddTodo <- http POST /todos <- services.web:AddForm"]}
+PLANS = {"services.api": affected_report(by_journey=[], only=["AddTodo"], direct_only=["AddTodo"], dependent_books=[WEB])}
 
 
 @pytest.fixture
-def based(
-    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
-) -> _BasedLane:
-    (_spec_dir() / "qa-base.json").unlink()
-    return _BasedLane(lane, book, env, drive_flow)
+def play(lane: Path) -> Callable[[], BasePlay]:
+    stack = StackTarget(copies=[StackCopy(near="api", lease="copy-1", services=["api"])])
+    return lambda: play_base(logging.getLogger("test"), ["api"], stack, str(_spec_dir()), repo_dir=str(lane))
 
 
-def test_the_first_visit_plays_the_book_as_it_stood_and_hands_the_checker_the_red_plays(based: _BasedLane) -> None:
-    """A step the story's app fails on the book as it stood is a behaviour users had, so the checker must see it."""
-    scripted = based.book(run=(1, 0), reports={1: BASE_RED})
-    agent = _Agent(based.repo, JUDGED | {"base_verdicts": [CLAIMED]})
+def _out(argv: list[str]) -> str:
+    return argv[argv.index("--out") + 1]
 
-    result = based.judge(agent)
 
-    assert result.status == "passed", result
+def test_a_failed_step_is_kept_as_a_red_play_with_its_report(play: Callable[[], BasePlay], book: Callable[..., _Book]) -> None:
+    scripted = book(plans={"services.api": affected_report(only=["ListX"], by_journey=[])}, run=(1,), reports={1: RED})
+
+    held = play()
+
     base = _spec_dir() / "qa" / "base" / "api"
-    first = scripted.argv["run"][0]
-    assert first[first.index("--out") + 1] == str(base), first
+    assert _out(scripted.argv["run"][0]) == str(base), scripted.argv["run"]
     red = {"service": "api", "journey": "Onboard staff", "report": str(base / "report.md")}
-    kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
-    assert kept["reds"] == [red], kept
-    assert agent.args[0]["base_reds"] == [red], agent.args[0]
-    assert "## What the books held before the story" in (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
+    assert [each.model_dump() for each in held.reds] == [red]
+    assert json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))["reds"] == [red]
 
 
-def test_a_play_the_book_refused_to_start_is_unjudged_and_never_red(based: _BasedLane) -> None:
-    """A refused command says nothing of the app, so a red entry would blame the story for a play nobody made."""
-    based.book(run=(2, 0))
-    agent = _Agent(based.repo)
+def test_a_branch_plays_its_calls_and_its_journeys_and_only_the_first_play_reloads_the_data(
+    play: Callable[[], BasePlay], book: Callable[..., _Book]
+) -> None:
+    """`--only` and `--journey` combine as AND in one run, so they cannot share it."""
+    scripted = book(plans={"services.api": affected_report(only=["ListX"], by_journey=[JOURNEY])})
 
-    result = based.drive(agent)
+    assert play().reds == []
 
-    assert result.status == "passed", result
-    kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
-    assert kept["reds"] == [], kept
-    assert kept["stopped"] == ["api: run said exit 2"], kept
+    first, second = scripted.argv["run"]
+    assert first[first.index("--only") + 1] == "ListX" and played_journeys(first) == [], first
+    assert played_journeys(second) == [JOURNEY] and "--only" not in second, second
+    assert ["--fresh-data" in argv for argv in (first, second)] == [True, False]
+
+
+def test_a_play_the_book_refused_to_start_is_stopped_and_never_red(play: Callable[[], BasePlay], book: Callable[..., _Book]) -> None:
+    """A refused command says nothing of the app, so a red entry would blame the branch for a play nobody made."""
+    book(run=(2,))
+
+    held = play()
+
+    assert (held.reds, held.stopped) == ([], ["api: run said exit 2"]), held
+
+
+def test_a_journey_stopped_at_its_own_limit_is_stopped_and_not_red(play: Callable[[], BasePlay], book: Callable[..., _Book]) -> None:
+    book(plans=PLANS, stops={1: ("Export a year",), 2: ("Add a todo",)})
+
+    held = play()
+
+    assert held.reds == [], held
+    assert held.stopped == ["api: Export a year outlived its own limit", "services.web: Add a todo outlived its own limit"], held
+
+
+def test_the_red_play_of_an_app_that_asks_a_changed_endpoint_is_kept(play: Callable[[], BasePlay], book: Callable[..., _Book]) -> None:
+    scripted = book(plans=PLANS, run=(0, 1), reports={2: "# web\n\n## FAIL Add a todo\n"})
+
+    held = play()
+
+    out = _spec_dir() / "qa" / "base" / "api" / "dependents" / "services.web"
+    assert [_module_of(argv) for argv in scripted.argv["run"]] == ["services.api", "services.web"]
+    assert _out(scripted.argv["run"][1]) == str(out)
+    assert [each.model_dump() for each in held.reds] == [{"service": "services.web", "journey": "Add a todo", "report": str(out / "report.md")}]
+
+
+def test_a_kept_play_is_read_back_and_not_played_again(play: Callable[[], BasePlay], book: Callable[..., _Book]) -> None:
+    scripted = book(run=(1,), reports={1: RED})
+    first = play()
+    runs = len(scripted.argv["run"])
+
+    assert play() == first and first.reds
+    assert len(scripted.argv["run"]) == runs
 
 
 def test_a_play_the_book_stopped_halfway_keeps_the_reason_and_not_the_calls_that_passed() -> None:
@@ -84,73 +100,3 @@ def test_a_play_the_book_stopped_halfway_keeps_the_reason_and_not_the_calls_that
 
     assert why_refused(output) == "error: nothing in the stack gives staff_id"
     assert why_refused("run said exit 2\n") == "run said exit 2"
-
-
-def test_a_red_play_the_checker_judges_a_regression_goes_back_to_the_developer(based: _BasedLane) -> None:
-    based.book(changed={"services.api": API_CHANGED}, run=(1, 0), reports={1: BASE_RED})
-    broke = {
-        "red": 1,
-        "verdict": "regression",
-        "evidence": "the site admin can no longer change a role: 403",
-        "target": "acme/role.go:12",
-    }
-
-    reply = JUDGED | {"base_verdicts": [broke], "defects": [_defect(based.repo, "red play", 1, "acme/role.go:12")]}
-
-    result = based.judge(_Agent(based.repo, reply, leaves={TEST_FILE: TEST_TEXT}))
-
-    assert result.status == "refix", result
-    [filed] = result.cases
-    assert filed.payload["summary"].startswith("acme/role.go:12: "), filed
-    assert filed.payload["rule"] == "red play 1", filed
-    review = (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
-    assert "regression" in review and "403" in review, review
-
-
-def test_a_red_play_the_checker_left_unjudged_gets_one_more_turn(based: _BasedLane) -> None:
-    based.book(run=(1, 0), reports={1: BASE_RED})
-    agent = _Agent(based.repo, JUDGED, JUDGED | {"base_verdicts": [CLAIMED]})
-
-    result = based.judge(agent)
-
-    assert result.status == "passed", result
-    assert len(agent.args) == 2
-    assert "no verdict for red play 1" in agent.args[1]["report"], agent.args[1]["report"]
-
-
-def test_a_kept_base_play_is_read_back_and_not_played_again(based: _BasedLane) -> None:
-    red = {"service": "api", "journey": "Onboard staff", "report": "kept.md"}
-    (_spec_dir() / "qa-base.json").write_text(json.dumps({"played": True, "reds": [red], "unjudged": []}), encoding="utf-8")
-    scripted = based.book()
-    agent = _Agent(based.repo, JUDGED | {"base_verdicts": [CLAIMED]})
-
-    result = based.judge(agent)
-
-    assert result.status == "passed", result
-    assert len(scripted.argv["run"]) == 1, scripted.argv["run"]
-    assert agent.args[0]["base_reds"] == [red], agent.args[0]
-
-
-def test_a_green_base_play_hands_the_checker_no_red_play(based: _BasedLane) -> None:
-    scripted = based.book()
-    agent = _Agent(based.repo)
-
-    result = based.judge(agent)
-
-    assert result.status == "passed", result
-    assert len(scripted.argv["run"]) == 2, scripted.argv["run"]
-    assert agent.args[0]["base_reds"] == []
-
-
-def test_the_check_prompt_renders_the_red_plays_of_the_books_as_they_stood(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    coder = Path(role.__file__).resolve().parent.parent
-    reds = [{"service": "api", "journey": "Onboard staff", "report": "r.md"}]
-
-    check = render("review/prompts/review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"], "base_reds": reds}, coder)
-
-    assert "1. `api`, journey `Onboard staff`: `r.md`" in check
-    assert "Nobody checked that these steps passed before" in check and "cannot do now" not in check
-    for verdict in ("claimed", "book", "repaired", "regression"):
-        assert f"`{verdict}`" in check, verdict

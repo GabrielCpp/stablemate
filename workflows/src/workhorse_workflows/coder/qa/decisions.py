@@ -1,4 +1,4 @@
-"""The decisions a story's change touched: the inputs a changed screen decides on that no condition reads, the cells to play for its decisions, and the flag differences the plays declared."""
+"""The decisions a story's change touched: the inputs a changed screen decides on that no condition reads, and the cells to play for its decisions."""
 from __future__ import annotations
 
 import logging
@@ -11,13 +11,12 @@ from pathlib import Path
 
 from ostler.book.cellselect import PLAYED, UNREACHED
 from ostler.book.change import Reading, change_in
-from ostler.book.parity import SECTION
 from ostler.layered.shelf import is_layered
 from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.coder.qa.apps import book_modules, module_name, service_app
 from workhorse_workflows.coder.qa.nodes import BOOK_OUT, CELLS_OUT, play_tool, story_reading
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.qa.value import BookDecisions, BookPlay, FlagDifference, FlagDifferences
+from workhorse_workflows.coder.qa.value import BookDecisions, BookPlay
 from workhorse_workflows.kit import find_book_root
 
 GAP_HEADING = re.compile(r"^## Inputs an? .*decides? on\b")
@@ -56,11 +55,6 @@ def parse_cells(text: str) -> tuple[list[str], list[str], frozenset[str]]:
         if " (" in entry
     }
     return [e.rsplit(" (", 1)[0] for e in played], [e.rsplit(" (", 1)[0] for e in unreached], frozenset(screens)
-
-
-def parse_flag_differences(text: str) -> list[str]:
-    """The lines of the differences a report declares under `## Flag differences the book declares`."""
-    return _section(text, SECTION)
 
 
 def changed_paths(logger: logging.Logger, app: str, base: str, story: str) -> frozenset[str]:
@@ -134,17 +128,4 @@ def book_decisions(
     return held
 
 
-@blueprint.node
-def read_flag_differences(logger: logging.Logger, spec_dir: str) -> FlagDifferences:
-    """The flag differences the plays of the cells declared, read from the reports under `qa/book/cells`, one entry per line in the order of the modules."""
-    found: list[FlagDifference] = []
-    for report in sorted((Path(spec_dir) / BOOK_OUT / CELLS_OUT).glob("*/*.md")):
-        found += [
-            FlagDifference(service=report.parent.name, line=line, report=str(report))
-            for line in parse_flag_differences(report.read_text(encoding="utf-8"))
-        ]
-    logger.info("the plays of the cells declared %d flag difference(s)", len(found))
-    return FlagDifferences(differences=found)
-
-
-__all__ = ["book_decisions", "gaps_text", "parse_cells", "parse_flag_differences", "parse_gaps", "read_flag_differences"]
+__all__ = ["book_decisions", "gaps_text", "parse_cells", "parse_gaps"]

@@ -18,8 +18,8 @@ files on disk over your memory of an earlier turn.
 - Spec dir: `{{ workhorse_var('spec_dir') }}`
 - Docs root: `{{ workhorse_var('docs_root') }}`
 - Book root: `{{ workhorse_var('book_root') }}`
-- QA plan: `{{ workhorse_var('qa_plan') }}`. A story QA never played has none. It lists the calls and journeys played for each covered service, the exit of each play, and the story's change as the selection read it.
-- Play reports: `{{ workhorse_var('play_reports') }}`. The report of each play is here.
+- QA plan: `{{ workhorse_var('qa_plan') }}`. A story QA never played has none. It names the story's happy path, the one journey QA played, with the exit of its play, and the change each book read.
+- Play reports: `{{ workhorse_var('play_reports') }}`. The report of that play is here.
 - Story base commit: `{{ workhorse_var('story_base') }}`
 {% include "review/prompts/_app.md" %}
 
@@ -45,46 +45,6 @@ One lack is not `unmet`: the criterion needs a screen, a call or a file that ano
 not exist yet. Search with `ostler search <word> --root epics`, open that story, and check that its status is not
 done. Quote its criterion in the evidence, and judge the rest of this story's criterion as usual. The decision's own
 word that something comes later is not enough. With no such story, the lack is `unmet`.
-
-{% endif %}
-{% if base_reds %}
-## What the books held before the story
-
-The workflow played the story's selection on the books as they stood when the story
-started, against the story's app. These plays went red, numbered from 1. Nobody checked that these steps passed before the
-story, so a red step is a behaviour the story broke or a step the book had wrong from the start.
-
-{% for red in base_reds %}{{ loop.index }}. `{{ red.service }}`{% if red.journey %}, journey `{{ red.journey }}`{% endif %}: `{{ red.report }}`
-{% endfor %}
-Read each report and find the red steps. Give each red play exactly one verdict in `base_verdicts`, the first that
-its evidence supports:
-
-- `claimed`: an acceptance criterion of the story changes the behaviour the red step held. Quote the criterion. A
-  technical note, a plan or a review answer is not a criterion.
-- `book`: the step failed on its own setup, such as a fixture field the story's app now requires, an expected answer
-  the book left open or a value the stack never gave, and a green step of
-  this pass's plays shows the same actor doing the same thing with the same answer. Name that step.
-- `repaired`: the same step, with the same actor, input and expected answer, passes in this pass's plays. Name it.
-- `regression`: none of the above. Name the user who loses what, the call, and the answer the app gives now. Give
-  `target` as for `unmet`. It is a defect, so it needs a failing test.
-
-{% endif %}
-{% if flag_differences %}
-## Flag differences the book declares
-
-The workflow played each cell of the decisions the story touched with a flag off and on. The app showed or answered
-these cells differently, and a phase or the model of the book says it should. The differences are numbered from 1. A
-mark in a line says what the flag took from the person, such as dropped data or a lost warning.
-
-{% for difference in flag_differences %}{{ loop.index }}. `{{ difference.service }}`: {{ difference.line }}
-{% endfor %}
-Read each report and judge whether the flag should change this. Give each difference exactly one verdict in
-`flag_verdicts`, the first that its evidence supports:
-
-- `claimed`: an acceptance criterion of the story, or a decision or page of the books, says the flag should change
-  this for the person. Quote it. The book declaring the difference is not that evidence.
-- `harm`: otherwise. Name the person, what they lose and the cell. Give `target` as for `unmet`. It is a
-  defect, so it needs a failing test.
 
 {% endif %}
 {% if report %}
@@ -139,8 +99,8 @@ reads as no careful caller would.
 
 ## Defects and remarks
 
-A defect is what one failing test of yours shows. Every `unmet`, `regression` and `harm` needs one, and so does anything
-else you call a defect.
+A defect is what one failing test of yours shows. Every `unmet` needs one, and so does anything else you
+call a defect.
 
 {% include "review/prompts/_tests.md" %}
 
@@ -155,5 +115,5 @@ around them. Any other shape fails to parse, and the turn is asked again.
 
 {{ result_schema }}
 
-Each verdict names its `criterion` by its number above, and each flag verdict its `difference`. On `unmet`, `target` names where the defect lives as
+Each verdict names its `criterion` by its number above. On `unmet`, `target` names where the defect lives as
 `repo/path:line`, or the story's path when the criterion names something that does not exist.

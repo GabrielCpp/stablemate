@@ -38,7 +38,7 @@ def test_every_lane_has_the_time_for_a_slow_build(lane_name: str) -> None:
 def test_a_prompt_leaves_the_long_checks_to_the_run_and_allows_a_slow_build(prompt: str, tmp_path: Path) -> None:
     text = _rendered(prompt, tmp_path)
 
-    assert "The whole suites and the whole play of a book are the run's own steps" in text
+    assert "The whole suites are the run's own step" in text
     assert "A slow command that the work needs, such as a full build, is fine" in text
 
 
@@ -47,6 +47,6 @@ def test_the_build_prompt_plays_its_own_journeys_and_leaves_the_rest_to_the_run(
 
     assert "The run then runs every check the touched services declare and plays the book" in text
     assert "smoke" not in text
-    assert "play the journeys you wrote or changed, and no others" in text
+    assert "play the happy path, and no other journey" in text
     assert "ostler book run services.<name> --copy <copy> --fresh-data --partial --journey <Journey>" in text
     assert "ostler env down --copy <copy>" in text

@@ -30,7 +30,7 @@ The turn reads no plan, because a plan can misread the story. Files farrier gene
 
 - a stack that is not up
 - a turn that was cut, or that reports itself blocked
-- a criterion judged unmet, a regression or a harm with no failing test
+- a criterion judged unmet with no failing test
 - the third entry of `check`
 
 Each pair of rules the reviewer reports in `conflicts` goes to the run's inbox, and the story goes on.

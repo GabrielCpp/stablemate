@@ -26,7 +26,7 @@ from workhorse_workflows.coder.qa import nodes as book_nodes
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.review import review as review_flow
 from workhorse_workflows.coder.review.review import Review
-from workhorse_workflows.coder.qa.value import BasePlay, StackCopy, StackStatus, StackTarget, StackTornDown
+from workhorse_workflows.coder.qa.value import StackCopy, StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
 from coder.qa.parked import _Parked, _Resolve
@@ -96,6 +96,9 @@ MODULE_CALLS = {
 }
 
 
+JOURNEY = "ShareAList"
+
+
 def affected_report(plan: str = "partial", **fields: Any) -> dict[str, Any]:
     """The JSON `ostler book affected` writes, with the fields a test names over a quiet default."""
     report: dict[str, Any] = {
@@ -103,11 +106,21 @@ def affected_report(plan: str = "partial", **fields: Any) -> dict[str, Any]:
         "whole": plan == "whole",
         "reason": "",
         "only": [],
-        "by_journey": [],
+        "by_journey": [JOURNEY],
         "uncovered": [],
         "diff": {"app_files": 1, "book_files": 0, "not_computed": {"count": 0, "paths": []}},
     }
     return report | fields
+
+
+def index_text(module: str, journeys: tuple[str, ...] = (JOURNEY,)) -> str:
+    """The index lines of a book: the calls and the journeys its commands know by name."""
+    rows = [("endpoint", call) for call in MODULE_CALLS.get(module, [])] + [("journey", title) for title in journeys]
+    return "".join(f"{kind}\t{name}\tx:{name}\td\n" for kind, name in rows)
+
+
+def played_journeys(argv: list[str]) -> list[str]:
+    return [argv[at + 1] for at, word in enumerate(argv) if word == "--journey"]
 
 
 class _Book:
@@ -160,7 +173,8 @@ class _Book:
             return self._stale(argv)
         if verb == "index":
             kept = Path(cache_path(str(Path(cwd) / Path(*argv[argv.index("index") + 1].split(".")))))
-            kept.touch()
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_text(index_text(argv[argv.index("index") + 1]), encoding="utf-8")
             return subprocess.CompletedProcess(argv, 0, f"{kept}: unchanged\n", "")
         if verb == "run":
             self.run_cwds.append(cwd)
@@ -311,7 +325,6 @@ def lane(
     write(repo / "services" / "api" / "service.py", "# the api book\n")
     write(repo / "services" / "api" / "records.py", "# base\n")
     write(repo / "services" / "api" / "journeys" / "existing.py", "# base\n")
-    write(_spec_dir() / "qa-base.json", BasePlay().model_dump_json())
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "chore: add the api book")
     return repo
@@ -370,7 +383,7 @@ def _commits(repo: Path, git: Callable[..., subprocess.CompletedProcess[str]]) -
     return git(repo, "log", "--format=%s%n%b%x00").stdout.split("\0")[:-1]
 
 
-def test_a_green_pass_plays_the_named_calls_and_commits_no_book_when_nothing_is_stale(
+def test_a_green_pass_plays_one_journey_and_commits_no_book_when_nothing_is_stale(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -378,7 +391,7 @@ def test_a_green_pass_plays_the_named_calls_and_commits_no_book_when_nothing_is_
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """The selection is played against the run's copy, and a run with nothing stale leaves the builder's commit last."""
+    """The happy path is played against the run's copy, and a run with nothing stale leaves the builder's commit last."""
     scripted = book()
     agent = _Agent(lane)
 
@@ -387,7 +400,8 @@ def test_a_green_pass_plays_the_named_calls_and_commits_no_book_when_nothing_is_
     assert (result.status, result.cases) == ("passed", [])
     assert agent.calls == [], agent.calls
     [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
+    assert played_journeys(argv) == [JOURNEY] and "--only" not in argv, argv
+    assert "--fresh-data" in argv and "--partial" in argv, argv
     assert argv[argv.index("--copy") + 1] == stack_lease(argv), argv
     assert argv[argv.index("services.api") - 1] == "run", argv
     landed = _commits(lane, git)[0]
@@ -943,72 +957,6 @@ def test_a_book_whose_pointers_exist_passes_the_check(repo: Path) -> None:
     assert played.exit_code == 0, played.output
 
 
-def _played_whole(argv: list[str]) -> bool:
-    return "--only" not in argv
-
-
-def test_a_pass_that_changed_only_a_new_journey_and_the_index_plays_the_named_calls(
-    lane: Path,
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A new journey states one claim nothing else reads, so the named calls judge it."""
-    write(lane / "services" / "api" / "index.tsv", "refreshed\n")
-    write(lane / "services" / "api" / "decisions" / "why.md", "why\n")
-    scripted = book()
-
-    drive_flow(_flow(), env(), _Agent(lane, built="journeys/new.py"))
-
-    [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
-
-
-@pytest.mark.parametrize("touch", ["model/records.py", "journeys/existing.py", "records.py"])
-def test_a_pass_that_changed_a_shared_part_plays_the_selection_and_owes_the_rest(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    touch: str,
-) -> None:
-    """A model, fixture or existing journey edit can move a call the selection never named, and a story never plays the whole book."""
-    scripted = book()
-    agent = _Agent(lane, built="")
-    agent.build(f"services/api/{touch}", footer=FOOTER)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == "ListX,BuildX", argv
-    assert argv[argv.index("--copy") + 1] == stack_lease(argv), argv
-    assert f"- owed to the scheduled whole play: services/api/{touch}" in _plan_md()
-
-
-def test_a_shared_edit_beside_a_new_journey_still_owes_the_shared_path(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """One shared path is owed, whatever else the story added."""
-    scripted = book()
-
-    agent = _Agent(lane, built="")
-    agent.build("services/api/journeys/new.py", footer=FOOTER)
-    agent.build("services/api/fixtures.py", footer=FOOTER)
-
-    drive_flow(_flow(), env(), agent)
-
-    assert not _played_whole(scripted.argv["run"][0]), scripted.argv["run"]
-    assert "- owed to the scheduled whole play: services/api/fixtures.py" in _plan_md()
-
-
 def test_a_play_has_no_limit_of_its_own(
     lane: Path,
     book: Callable[..., _Book],
@@ -1016,31 +964,11 @@ def test_a_play_has_no_limit_of_its_own(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    scripted = book(plans={"services.api": affected_report(only=["ListX"], direct_only=["ListX"], direct_journeys=["Share a list"])})
-
-    drive_flow(_flow(), env(), _Agent(lane))
-
-    assert scripted.timeouts == [None, None]
-
-
-def test_a_play_of_the_named_calls_registers_nothing(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A targeted play reaches only the story's own calls, so it registers nothing outside them."""
     scripted = book()
 
     drive_flow(_flow(), env(), _Agent(lane))
 
-    [argv] = scripted.argv["run"]
-    assert "--register-outside" not in argv and "--register" not in argv, argv
-
-
-def test_the_register_is_a_record_no_play_reads_for_scope() -> None:
-    assert book_nodes.shared_book_paths("services/api", dict.fromkeys((f"services/api/{name}" for name in ("UNDERSPECIFIED.md", "STAMPS", "cli/decisions/why.md")), False)) == []
+    assert scripted.timeouts == [None]
 
 
 def test_the_modules_of_a_namespaced_book_are_found_under_its_repository_folder(tmp_path: Path) -> None:
@@ -1055,59 +983,18 @@ def test_the_modules_of_a_namespaced_book_are_found_under_its_repository_folder(
     assert book_nodes.book_dir("services.acme", "api") == "services/acme/api"
 
 
-def test_a_book_reads_no_surface_from_its_own_module() -> None:
-    assert book_nodes._surface("services.acme.api", "services.acme.api") == ""  # pyright: ignore[reportPrivateUsage]
-    assert book_nodes._surface("services.acme.groom.http", "services.acme.groom") == "http"  # pyright: ignore[reportPrivateUsage]
-
-
-def test_the_shared_rule_names_what_a_play_reads() -> None:
-    changed = {
-        "services/api/journeys/new.py": True,
-        "services/api/journeys/old.py": False,
-        "services/api/index.tsv": False,
-        "services/api/WALLS.md": True,
-        "services/api/DISAGREEMENTS.md": False,
-        "services/api/VERIFIED": False, "services/api/decisions/a.md": False,
-        "services/api/web/list/journeys.py": True, "services/api/web/sort/journeys.py": False,
-        "services/api/model/records.py": True,
-        "services/other/model/records.py": True,
-    }
-
-    shared = book_nodes.shared_book_paths("services/api", changed)
-
-    assert shared == ["services/api/journeys/old.py", "services/api/model/records.py", "services/api/web/sort/journeys.py"], shared
-
-
-def test_the_shared_rule_reads_each_surface_folder_as_a_book_of_its_own() -> None:
-    changed = {
-        "services/api/web/index.tsv": False,
-        "services/api/web/journeys/new.py": True,
-        "services/api/http/journeys/old.py": False,
-        "services/api/http/service.py": False,
-        "services/api/model/records.py": False,
-    }
-
-    shared = book_nodes.shared_book_paths("services/api", changed, frozenset({"http", "web"}))
-
-    assert shared == [
-        "services/api/http/journeys/old.py",
-        "services/api/http/service.py",
-        "services/api/model/records.py",
-    ], shared
-
-
 def _two_surfaces(
     repo: Path, git: Callable[..., subprocess.CompletedProcess[str]], write: Callable[[Path, str], Path]
 ) -> None:
     (repo / "services" / "api" / "service.py").unlink()
-    for surface, kind, call in (("http", "endpoint", "ListX"), ("web", "interaction", "BuildX")):
+    for surface, journeys in (("http", ()), ("web", (JOURNEY,))):
         write(repo / "services" / "api" / surface / "service.py", f"# the api {surface} surface\n")
-        write(Path(cache_path(str(repo / "services" / "api" / surface))), f"{kind}\t{call}\tx:{call}\td\n")
+        write(Path(cache_path(str(repo / "services" / "api" / surface))), index_text(f"services.api.{surface}", journeys))
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "chore: split the api book by surface")
 
 
-def test_a_book_with_two_surfaces_checks_each_and_plays_each_its_own_calls(
+def test_a_book_with_two_surfaces_checks_each_and_plays_the_one_that_holds_the_journey(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     write: Callable[[Path, str], Path],
@@ -1116,7 +1003,7 @@ def test_a_book_with_two_surfaces_checks_each_and_plays_each_its_own_calls(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    """Each surface is its own module, so a call is played only by the surface whose index lists it."""
+    """The surface without the journey would play nothing and pass, so only the one whose index lists it is asked."""
     _two_surfaces(lane, git, write)
     scripted = book()
 
@@ -1125,56 +1012,11 @@ def test_a_book_with_two_surfaces_checks_each_and_plays_each_its_own_calls(
     assert result.status == "passed", result
     checked = [argv[argv.index("check") + 1] for argv in scripted.argv["check"]]
     assert checked[:2] == ["services.api.http", "services.api.web"], checked
-    played = {argv[argv.index("run") + 1]: argv for argv in scripted.argv["run"]}
-    assert sorted(played) == ["services.api.http", "services.api.web"], played
-    assert played["services.api.http"][played["services.api.http"].index("--only") + 1] == "ListX"
-    assert played["services.api.web"][played["services.api.web"].index("--only") + 1] == "BuildX"
-    for module, argv in played.items():
-        assert argv[argv.index("--out") + 1].endswith(f"/{module}"), argv
-
-
-def test_a_shared_model_edit_plays_every_surface_its_calls_and_never_the_whole_book(
-    lane: Path,
-    git: Callable[..., subprocess.CompletedProcess[str]],
-    write: Callable[[Path, str], Path],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The model sits under every surface, so an edit there can move a call of any of them."""
-    _two_surfaces(lane, git, write)
-    scripted = book()
-
-    drive_flow(_flow(), env(), _Agent(lane, built="model/records.py"))
-
-    played = {argv[argv.index("run") + 1]: argv for argv in scripted.argv["run"]}
-    assert sorted(played) == ["services.api.http", "services.api.web"], played
-    assert not any(_played_whole(argv) for argv in played.values()), played
-    assert played["services.api.http"][played["services.api.http"].index("--only") + 1] == "ListX"
-    assert played["services.api.web"][played["services.api.web"].index("--only") + 1] == "BuildX"
-    assert all("--register-outside" not in argv for argv in played.values()), played
+    assert [(_module_of(argv), played_journeys(argv)) for argv in scripted.argv["run"]] == [("services.api.web", [JOURNEY])]
 
 
 def _plan_md() -> str:
     return (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
-
-
-def test_the_selection_picks_the_calls_that_are_played(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """The diff picks what is played."""
-    scripted = book(plans={"services.api": affected_report(only=["Picked"])})
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
-
-    assert result.status == "passed", result
-    [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == "Picked", argv
 
 
 def test_a_selection_runs_against_the_story_base_into_the_spec_dir(
@@ -1192,156 +1034,6 @@ def test_a_selection_runs_against_the_story_base_into_the_spec_dir(
     assert argv[argv.index("--out") + 1] == str(_spec_dir() / "qa" / "book"), argv
     assert argv[argv.index("--app") + 1] == str(lane), argv
     assert argv[argv.index("affected") + 1] == "services.api"
-
-
-def test_the_journeys_of_a_plan_are_a_second_play_and_only_the_first_reloads_the_data(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """`--only` and `--journey` combine as AND in one run, so they cannot share it."""
-    scripted = book(plans={"services.api": affected_report(only=["ListX"], by_journey=["Share a list", "Open a list"])})
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
-
-    assert result.status == "passed", result
-    first, second = scripted.argv["run"]
-    assert first[first.index("--only") + 1] == "ListX" and "--journey" not in first, first
-    assert "--fresh-data" in first, first
-    assert "--only" not in second and "--partial" in second, second
-    assert [second[i + 1] for i, arg in enumerate(second) if arg == "--journey"] == ["Share a list", "Open a list"]
-    assert "--fresh-data" not in second, second
-
-
-def test_a_plan_of_journeys_alone_plays_one_partial_run_on_fresh_data(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(plans={"services.api": affected_report(by_journey=["Share a list"])})
-
-    drive_flow(_flow(), env(), _Agent(lane))
-
-    [argv] = scripted.argv["run"]
-    assert "--fresh-data" in argv and "--partial" in argv and "--only" not in argv, argv
-
-
-def _plays_a_whole_book(argv: list[str]) -> bool:
-    return "--only" not in argv and "--journey" not in argv
-
-
-def test_a_whole_plan_plays_what_it_selects_and_never_a_whole_book(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(
-        plans={
-            "services.api": affected_report(
-                "whole", only=["ListX"], by_journey=["Share a list"], reason="the model changed"
-            )
-        }
-    )
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
-
-    assert result.status == "passed", result
-    first, second = scripted.argv["run"]
-    assert first[first.index("--only") + 1] == "ListX", first
-    assert "--fresh-data" in first, first
-    assert "--partial" in second and second[second.index("--journey") + 1] == "Share a list", second
-    assert not any(_plays_a_whole_book(argv) for argv in scripted.argv["run"]), scripted.argv["run"]
-    assert all("--register-outside" not in argv for argv in scripted.argv["run"])
-    assert "- owed to the scheduled whole play: the model changed" in _plan_md()
-
-
-def test_a_whole_plan_with_nothing_narrowed_plays_nothing_ends_the_pass_and_is_owed(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(plans={"services.api": affected_report("whole", reason="a fallback made the plan whole")})
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix" and agent.calls == [], result
-
-    assert scripted.argv["run"] == []
-    assert "- play exit: not played" in _plan_md()
-    assert "- owed to the scheduled whole play: a fallback made the plan whole" in _plan_md()
-
-
-def test_a_story_that_plays_nothing_and_owes_something_ends_the_pass_with_the_owed_reasons(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    book(plans={"services.api": affected_report("whole", reason="a fallback made the plan whole")})
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix" and agent.calls == [], result
-
-    [report] = result.problems
-    assert "the story's plays" in report, report
-    assert "could not be narrowed to any play" in report, report
-    assert "- `api`: a fallback made the plan whole" in report, report
-    assert "select no play" not in report, report
-
-
-def test_an_outside_system_book_whose_shared_paths_changed_owes_them_without_holding_the_story(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(outside=("services.api",))
-
-    agent = _Agent(lane, built="")
-    agent.build("services/api/model/records.py", footer=FOOTER)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "passed", result
-    assert scripted.argv["run"] == []
-    assert "- owed to the scheduled whole play: services/api/model/records.py" in _plan_md()
-
-
-def test_what_a_play_will_cover_is_logged_as_activity_before_the_play(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    seen: list[str] = []
-
-    def before() -> None:
-        seen.extend(r.getMessage() for r in caplog.records if getattr(r, "activity", False) and "playing" in r.getMessage())
-
-    scripted = book(
-        plans={"services.api": affected_report(only=["ListX", "BuildX"], by_journey=["Share a list"])}, on_run=before
-    )
-
-    with caplog.at_level(logging.INFO):
-        drive_flow(_flow(), env(), _Agent(lane))
-
-    assert scripted.argv["run"]
-    assert seen[0] == "playing 2 call(s) and 1 journey(s) of api", seen
 
 
 def test_a_changed_function_no_element_names_ends_the_pass_and_nothing_is_played(
@@ -1384,27 +1076,6 @@ def test_a_selection_that_exits_2_ends_the_pass_with_its_output(
     assert scripted.argv["run"] == [] and agent.calls == []
 
 
-def test_a_story_whose_changes_select_no_play_ends_the_pass(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    diff = {"app_files": 2, "book_files": 0, "not_computed": {"count": 1, "paths": ["docs/a.md"]}}
-    scripted = book(plans={"services.api": affected_report("empty", diff=diff, reason="no element names them")})
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix" and agent.calls == [], result
-
-    assert scripted.argv["run"] == []
-    [report] = result.problems
-    assert "the story's plays" in report and "3 files" in report and "select no play" in report, report
-    assert "ignore pattern" in report, report
-
-
 def test_a_story_that_changed_nothing_passes_with_no_play(
     lane: Path,
     book: Callable[..., _Book],
@@ -1413,7 +1084,7 @@ def test_a_story_that_changed_nothing_passes_with_no_play(
     drive_flow: Callable[..., Any],
 ) -> None:
     diff = {"app_files": 0, "book_files": 0, "not_computed": {"count": 0, "paths": []}}
-    scripted = book(plans={"services.api": affected_report("none", diff=diff)})
+    scripted = book(plans={"services.api": affected_report("none", diff=diff, by_journey=[])})
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
@@ -1421,67 +1092,7 @@ def test_a_story_that_changed_nothing_passes_with_no_play(
     assert result.status == "passed", result
     assert agent.calls == [], agent.calls
     assert scripted.argv["run"] == []
-    assert "- plan: none" in _plan_md() and "- play exit: not played" in _plan_md()
-
-
-def test_the_plan_is_written_from_code_with_the_calls_and_the_exit_of_each_play(
-    lane: Path,
-    git: Callable[..., subprocess.CompletedProcess[str]],
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    diff = {"app_files": 2, "book_files": 1, "not_computed": {"count": 4, "paths": []}}
-    agent = _Agent(lane)
-    base = git(lane, "rev-parse", "HEAD").stdout.strip()
-    book(plans={"services.api": affected_report(only=["ListX", "BuildX"], by_journey=["Share a list"], diff=diff)})
-
-    drive_flow(_flow(), env(), agent)
-
-    assert _plan_md() == "\n".join(
-        [
-            "# QA plan",
-            "",
-            "whole plays are never run for a story; what the selection could not narrow is listed as owed",
-            "",
-            "## api",
-            "",
-            "- plan: partial",
-            "- change read: the range since " + base,
-            "- calls: ListX, BuildX",
-            "- journeys: Share a list",
-            "- uncovered: none",
-            "- changed files: 7",
-            "- files not judged: 4",
-            "- play exit: 0",
-            "",
-        ]
-    )
-
-
-def test_a_whole_plan_plays_its_direct_selection_and_owes_the_rest_capped(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(
-        plans={
-            "services.api": affected_report(
-                "whole", only=["ListX"], by_journey=["Share a list"], owed=[f"reason {i}" for i in range(25)]
-            )
-        }
-    )
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
-
-    assert result.status == "passed", result
-    assert len(scripted.argv["run"]) == 2, scripted.argv["run"]
-    owed = "; ".join(f"reason {i}" for i in range(10)) + "; and 15 more"
-    assert f"- owed to the scheduled whole play: {owed}" in _plan_md()
-    assert "reason 24" not in _plan_md()
+    assert "- happy path: none played" in _plan_md()
 
 
 def test_the_selection_reads_the_storys_commits_when_they_carry_the_trailer(
@@ -1523,88 +1134,3 @@ def test_the_selection_falls_back_to_the_range_when_no_commit_carries_the_traile
 
     assert all("--story" not in argv for argv in scripted.argv["affected"]), scripted.argv["affected"]
     assert "no commit carries 'Story: STORY-1'" in caplog.text
-
-
-def _direct(**fields: Any) -> dict[str, Any]:
-    return affected_report(
-        only=["ListX", "BuildX"],
-        by_journey=["Other"],
-        direct_journeys=["Share a list"],
-        direct_only=["ListX"],
-        reached={"calls": 1, "journeys": 1, "causes": []},
-    ) | fields
-
-
-def test_a_direct_plan_plays_its_journeys_first_on_fresh_data_then_its_calls(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(plans={"services.api": _direct()})
-
-    result = drive_flow(_flow(), env(), _Agent(lane))
-
-    assert result.status == "passed", result
-    first, second = scripted.argv["run"]
-    assert "--partial" in first and first[first.index("--journey") + 1] == "Share a list", first
-    assert "--fresh-data" in first and "--only" not in first, first
-    assert second[second.index("--only") + 1] == "ListX" and "--fresh-data" not in second, second
-    assert not any("BuildX" in arg or "Other" in arg for argv in scripted.argv["run"] for arg in argv)
-
-
-def test_the_reached_selection_is_listed_as_owed_and_never_played(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    causes = [{"cause": f"acme.go::c{n}", "calls": n, "journeys": 1} for n in (3, 6, 1, 5, 2, 4)]
-    scripted = book(plans={"services.api": _direct(reached={"calls": 109, "journeys": 52, "causes": causes})})
-
-    drive_flow(_flow(), env(), _Agent(lane))
-
-    top = ", ".join(f"acme.go::c{n} ({n} calls, 1 journeys)" for n in (6, 5, 4, 3, 2))
-    assert (
-        f"- reached beyond the direct selection, owed to the scheduled whole play: 109 calls, 52 journeys; top causes: {top}"
-        in _plan_md()
-    )
-    assert "acme.go::c1" not in _plan_md()
-    assert not any("BuildX" in arg for argv in scripted.argv["run"] for arg in argv)
-
-
-def test_a_report_without_direct_fields_plays_only_then_by_journey_as_before(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(plans={"services.api": affected_report(only=["ListX"], by_journey=["Share a list"])})
-
-    drive_flow(_flow(), env(), _Agent(lane))
-
-    first, second = scripted.argv["run"]
-    assert "--only" in first and "--journey" in second, scripted.argv["run"]
-    assert "reached beyond" not in _plan_md()
-
-
-def test_a_direct_plan_that_names_nothing_directly_ends_the_pass_with_what_it_reaches(
-    lane: Path,
-    book: Callable[..., _Book],
-    stack: _Stack,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    scripted = book(plans={"services.api": _direct(direct_journeys=[], direct_only=[], reached={"calls": 3, "journeys": 2, "causes": []})})
-    agent = _Agent(lane)
-
-    result = drive_flow(_flow(), env(), agent)
-
-    assert result.status == "refix" and agent.calls == [], result
-
-    assert scripted.argv["run"] == []
-    [report] = result.problems
-    assert "select no play" in report and "only through shared code" in report, report

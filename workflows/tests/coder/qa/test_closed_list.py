@@ -2,20 +2,43 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CompletedProcess
+from typing import Any
 
 import pytest
+from workhorse.pyflow.engine import RunEnv
 
-from coder.qa.test_base_play import _BasedLane, based
-from coder.qa.test_flow import _add_web_book, _Agent, _spec_dir, _unmet, book, lane, stack
+from coder.qa.test_flow import _add_web_book, _Agent, _Book, _flow, _review, _spec_dir, _Stack, _unmet, book, lane, stack
 
-__all__ = ["based", "book", "lane", "stack"]
+__all__ = ["book", "lane", "stack"]
+
+
+@dataclass
+class _Lane:
+    """The repo, the scripted book and one drive of the flow."""
+
+    repo: Path
+    book: Callable[..., _Book]
+    env: Callable[..., RunEnv]
+    drive_flow: Callable[..., Any]
+
+    def drive(self, agent: _Agent) -> Any:
+        return self.drive_flow(_flow(), self.env(), agent)
+
+    def judge(self, agent: _Agent) -> Any:
+        """Play the story, then have it reviewed."""
+        assert self.drive(agent).status == "passed"
+        return self.drive_flow(_review(), self.env(), agent)
 
 
 @pytest.fixture
-def repaired(based: _BasedLane) -> _BasedLane:
+def repaired(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> _Lane:
     """The lane after a first pass sent its story back and the builder repaired it."""
+    based = _Lane(lane, book, env, drive_flow)
     based.book()
     agent = _unmet(based.repo)
     result = based.judge(agent)
@@ -24,7 +47,7 @@ def repaired(based: _BasedLane) -> _BasedLane:
     return based
 
 
-def test_the_pass_after_a_repair_replays_the_books_with_no_agent_turn(repaired: _BasedLane) -> None:
+def test_the_pass_after_a_repair_replays_the_books_with_no_agent_turn(repaired: _Lane) -> None:
     """A check on every pass can find one more thing each time, and a story then never ends."""
     scripted = repaired.book()
     agent = _Agent(repaired.repo, built="")
@@ -37,7 +60,7 @@ def test_the_pass_after_a_repair_replays_the_books_with_no_agent_turn(repaired: 
 
 
 def test_every_book_is_checked_before_any_is_played(
-    repaired: _BasedLane, git: Callable[..., CompletedProcess[str]], write: Callable[[Path, str], Path]
+    repaired: _Lane, git: Callable[..., CompletedProcess[str]], write: Callable[[Path, str], Path]
 ) -> None:
     """A red second book found after the first book's plays throws those plays away."""
     _add_web_book(repaired.repo, git, write)
@@ -50,7 +73,7 @@ def test_every_book_is_checked_before_any_is_played(
     assert scripted.argv["run"] == [], scripted.argv["run"]
 
 
-def test_a_play_still_red_after_the_repair_goes_back_to_the_developer(repaired: _BasedLane) -> None:
+def test_a_play_still_red_after_the_repair_goes_back_to_the_developer(repaired: _Lane) -> None:
     repaired.book(run=(1,), reports={1: "# api\n\n## FAIL Share a list\n\n- 500\n"})
     agent = _Agent(repaired.repo, built="")
 
@@ -61,7 +84,7 @@ def test_a_play_still_red_after_the_repair_goes_back_to_the_developer(repaired: 
     assert "ostler book run services.api" in result.problems[0], result.problems
 
 
-def test_changed_criteria_have_the_story_reviewed_again(repaired: _BasedLane) -> None:
+def test_changed_criteria_have_the_story_reviewed_again(repaired: _Lane) -> None:
     """The kept check judged other promises, so nobody has judged the new ones."""
     story = next(_spec_dir().parent.glob("story.md"))
     story.write_text(story.read_text(encoding="utf-8").replace("- the thing is fast", "- the thing is small"), encoding="utf-8")

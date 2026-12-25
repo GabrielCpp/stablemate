@@ -81,30 +81,13 @@ def unproven_text(paths: list[str]) -> str:
     )
 
 
-def unnarrowed_text(owed_reasons: list[str]) -> str:
-    """Nothing was played because the change could not be narrowed to a play."""
+def unwritten_text(total: int) -> str:
+    """No journey was written for the story and none reaches its change."""
     return (
-        "The story's change could not be narrowed to any play, so nothing was played and these are owed "
-        "to the scheduled whole play:\n\n" + "\n".join(owed_reasons) + "\n\n"
-        "State the change in an element a play reaches, so the selection can narrow to it."
+        f"The story changed {total} files, it added or edited no journey, and no journey of the books reaches its change. "
+        "Write the story's happy path as one journey in the book of the service the person meets: the main route "
+        "a person takes through what the story delivers."
     )
 
 
-def unselected_text(total: int, plans: list[BookPlan]) -> str:
-    """Nothing was played because the books select no play for the files the story changed."""
-    text = (
-        f"The story changed {total} files and the books select no play for them, so the book does not "
-        "state what the story changed. State it in the book, or name the files in an ignore pattern."
-    )
-    reaches = [plan for plan in plans if plan.direct and (plan.reached_calls or plan.reached_journeys)]
-    if reaches:
-        text += (
-            f"\n\nThe change reaches {sum(p.reached_calls for p in reaches)} call(s) and "
-            f"{sum(p.reached_journeys for p in reaches)} journey(s) only through shared code or shared book "
-            "definitions, and the scheduled whole play owes them. Add or edit the journey that states the "
-            "story's claims, so the story plays it."
-        )
-    return text
-
-
-__all__ = ["changed_tests_text", "gate", "overran_again_text", "overran_text", "uncovered_text", "unnarrowed_text", "unproven_text", "unselected_text", "why_refused"]
+__all__ = ["changed_tests_text", "gate", "overran_again_text", "overran_text", "unproven_text", "uncovered_text", "unwritten_text", "why_refused"]

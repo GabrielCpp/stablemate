@@ -85,8 +85,8 @@ Send your code the inputs no caller would: a malformed id, an empty value, a ver
 record that holds a value the new options leave out. Each gets the answer the product gives a bad
 input, never a server error.
 
-Run the tests of the code you touched, one file or package at a time. Leave the whole suites, the
-lint and the whole play of a book to the run.
+Run the tests of the code you touched, one file or package at a time. Leave the whole suites
+and the lint to the run, and never play a whole book.
 {% include "dev/prompts/_race-owner.md" %}
 {% if book_services %}
 
@@ -100,8 +100,9 @@ Update the executable book of {% for name in book_services %}`{{ name }}`{% if n
 
 - Rewrite each element the story changes. Every file and function you changed is named by one, and
   its `source=` points at what you built.
-- Give each criterion a journey, and the empty value, the bound and the refusal their own. A new journey
-  states its `estimate_s`. A claim no call can observe gets a test in the service's suite.
+- Write one journey, the story's happy path: the main route a person takes through what the story delivers.
+  It goes in the book of the service the person meets, and states its `estimate_s`. The empty value, the bound,
+  the refusal and every claim no call can observe get a test in the service's suite.
 - A step states what the story owes, never what the code happens to do. Never hand a step to another
   actor or change its input to turn it green, and put no sleep or retry in the book.
 - File a tradeoff as a new page under `decisions/`, with this story's id. Correct a sentence there that
@@ -115,9 +116,9 @@ From `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var
 until it exits 0. Then run `ostler book stale` with the same arguments and `--story {{ workhorse_var('story_id') }}`. Read
 each element it lists against its code, and stamp it with `ostler book stamp`.
 
-Last, play the journeys you wrote or changed, and no others, on a stack copy of your own. From the code checkout, run
-`ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --fresh-data --partial --journey <Journey>`,
-with one `--journey` for each. Repair what is red and play it again on the same copy. Check the book again after an
+Last, play the happy path, and no other journey, on a stack copy of your own. From the code checkout, run
+`ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --fresh-data --partial --journey <Journey>`.
+Repair what is red and play it again on the same copy. Check the book again after an
 edit to it. Remove the copy with `ostler env down --copy <copy>` before you end.
 {% else %}
 

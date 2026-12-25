@@ -11,19 +11,18 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFai
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.plan import resolve_impl_context
 from workhorse_workflows.coder.qa.apps import service_apps
-from workhorse_workflows.coder.qa.base import read_base_play, write_qa_review
+from workhorse_workflows.coder.qa.base import write_qa_review
 from workhorse_workflows.coder.qa.check import close_check, defect_case, open_check, prove_tests, read_check, remark_item, without_generated
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
-from workhorse_workflows.coder.qa.decisions import read_flag_differences
 from workhorse_workflows.coder.qa.nodes import BOOK_OUT, PLAN_FILE, covered_services, story_base_of
 from workhorse_workflows.coder.qa.reports import gate
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
-from workhorse_workflows.coder.qa.value import BaseRed, CheckProof, QaCheckResult, StackTarget
+from workhorse_workflows.coder.qa.value import CheckProof, QaCheckResult, StackTarget
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.review.comments import close_comments, open_comments, record_comments
 from workhorse_workflows.coder.review.nodes import branch_folder, resolve_review_target, written_decisions
 from workhorse_workflows.coder.review.value import Comments, ReviewPaths, ReviewTarget
-from workhorse_workflows.coder.review.verdict import judged_findings, review_gaps, unshown_text
+from workhorse_workflows.coder.review.verdict import review_gaps, unmet_findings, unshown_text
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, cut_notes, owner_options, turn_seconds
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
@@ -96,10 +95,6 @@ class Review(Workflow):
     def _criteria(self) -> list[str]:
         """What the checker judges: the story's acceptance criteria, and none without a story."""
         return [] if self.work is None else self.call(story_criteria, self.ctx.story_path).criteria
-
-    def _base_reds(self) -> list[BaseRed]:
-        """The plays of the books as they stood at story start that the story's app failed."""
-        return self.call(read_base_play, self.ctx.spec_dir).reds
 
     def operator(
         self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "auto",
@@ -178,7 +173,7 @@ class Review(Workflow):
             return Continue(stack, self.operator, question=question, state="check", value=work).because("the stack is not up: ask")
         return None
 
-    def _check_args(self, work: Work, criteria: list[str], reds: list[BaseRed]) -> dict[str, Any]:
+    def _check_args(self, work: Work, criteria: list[str]) -> dict[str, Any]:
         """What the checker reads about the story, its services and what QA left."""
         services = self.output(covered_services).services
         base = self.output(story_base_of)
@@ -193,7 +188,6 @@ class Review(Workflow):
             "services": services,
             "story_base": base.base,
             "service_apps": service_apps(self.repo_dir, self.workspace, services, base.bases),
-            "base_reds": [red.model_dump() for red in reds],
             "criteria": criteria,
             "written_decisions": self.call(written_decisions, self.ctx.story_id),
             "qa_plan": str(spec / PLAN_FILE),
@@ -207,8 +201,6 @@ class Review(Workflow):
     def check(self, work: Work) -> Continue | Done:
         """Run one turn that judges the story and leaves a failing test for each defect, then prove those tests on the builder's code."""
         criteria = self._criteria()
-        reds = self._base_reds()
-        flags = self.call(read_flag_differences, self.ctx.spec_dir).differences
         services = list(self.output(covered_services).services)
         if parked := self._hold_or_ensure(work):
             return parked
@@ -227,22 +219,19 @@ class Review(Workflow):
             with scoped_envs(target.env):
                 result: QaCheckResult = self.agent(
                     turn.prompt, returns=turn.returns, **owner_options(self._session, turn_seconds(self.turn_minutes), dirs),
-                    args=turn.args | self._check_args(work, criteria, reds) | {
-                        "flag_differences": [flag.model_dump() for flag in flags],
-                        "repos": [repo.model_dump() for repo in change.repos],
-                    },
+                    args=turn.args | self._check_args(work, criteria) | {"repos": [repo.model_dump() for repo in change.repos]},
                 )
         except AgentTimeout as exc:
             return Continue(None, self.operator, question=cut_notes("The review", exc), state="check", value=work).because("the turn was cut: ask")
         if result.blocked:
             return Continue(result, self.operator, question=result.notes, state="check", value=work).because("the checker is blocked: ask")
-        if gaps := review_gaps(result, len(criteria), len(reds), len(flags)):
+        if gaps := review_gaps(result, len(criteria)):
             self.call(record_comments, self.ctx.spec_dir, result, CheckProof(refused=gaps), **about)
             return Continue(result, self.check, work=work.facing([gate("the review", gaps)])).because("a criterion has no verdict")
         result = without_generated(result, change.repos)
         preexisting = list(self.output(snapshot_worktree_state).entries)
         proof = self.call(prove_tests, self._records, result, services, target, self.ctx.story_slug, self.ctx.story_id, preexisting)
-        unshown = "" if proof.refused else unshown_text(judged_findings(result, criteria, reds, flags, self.ctx.story_path), proof.record.defects)
+        unshown = "" if proof.refused else unshown_text(unmet_findings(result.verdicts, criteria, self.ctx.story_path), proof.record.defects)
         self.call(record_comments, self.ctx.spec_dir, result, proof, unshown, **about)
         if proof.changed and not self.delivery:
             self._stop("These files changed while the review ran: " + ", ".join(f"`{path}`" for path in proof.changed) + ".")
@@ -250,7 +239,7 @@ class Review(Workflow):
             return Continue(result, self.check, work=work.facing([gate("the review", proof.refused)])).because("a test was refused")
         if result.conflicts and self.delivery:
             self.call(tell_conflicts, str(self.run_dir), self.ctx.story_slug, result.conflicts)
-        self.call(write_qa_review, self._records, criteria, result.verdicts, reds, result.base_verdicts, flags, result.flag_verdicts)
+        self.call(write_qa_review, self._records, criteria, result.verdicts)
         if unshown:
             return Continue(result, self.operator, question=gate("the review", f"{unshown}\n\n{SETTLE}" if self.delivery else unshown), state="check", value=work.facing([]), mode="operator").because("unmet with no failing test: ask")
         self.call(close_check, self._records)

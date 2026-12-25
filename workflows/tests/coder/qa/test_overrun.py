@@ -1,7 +1,6 @@
 """A journey that outlives its own limit: it goes to the builder once, reaches the operator the second time, and never counts as passed."""
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -10,11 +9,9 @@ import pytest
 from workhorse.pyflow.engine import RunEnv
 
 from coder.qa.parked import _Parked, _Resolve
-from coder.qa.test_base_play import _BasedLane, based
-from coder.qa.test_dependents import PLANS
-from coder.qa.test_flow import _Agent, _Book, _flow, _spec_dir, _Stack, book, lane, stack
+from coder.qa.test_flow import _Agent, _Book, _flow, _Stack, book, lane, stack
 
-__all__ = ["based", "book", "lane", "stack"]
+__all__ = ["book", "lane", "stack"]
 
 
 def _after_a_repair(lane: Path) -> _Agent:
@@ -84,32 +81,3 @@ def test_another_journey_stopped_after_the_first_goes_to_the_developer(
     assert result.status == "refix", result
     assert resolve.asked == []
     assert "- `api: Import a year`" in result.problems[0], result.problems
-
-
-def test_a_journey_of_a_dependent_book_is_counted_the_same_way(
-    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], resolve: _Resolve
-) -> None:
-    book(plans=PLANS, stops={2: ("Add a todo",)})
-    first = drive_flow(_flow(), env(), _Agent(lane))
-    assert first.status == "refix" and "- `services.web: Add a todo`" in first.problems[0], first
-    book(plans=PLANS, stops={2: ("Add a todo",)})
-
-    resolve.park = True
-    with pytest.raises(_Parked):
-        drive_flow(_flow(), env(), _after_a_repair(lane))
-
-    (asked,) = resolve.asked
-    assert "- `services.web: Add a todo`" in asked.note, asked
-
-
-def test_a_base_play_stopped_at_a_journey_s_limit_is_unjudged_and_not_red(based: _BasedLane) -> None:
-    """A slow machine is not a behaviour the users lost, so the checker is not asked to judge it as one."""
-    based.book(plans=PLANS, stops={1: ("Export a year",), 2: ("Add a todo",)})
-    agent = _Agent(based.repo)
-
-    result = based.drive(agent)
-
-    assert result.status == "passed", result
-    kept = json.loads((_spec_dir() / "qa-base.json").read_text(encoding="utf-8"))
-    assert kept["reds"] == [], kept
-    assert kept["stopped"] == ["api: Export a year outlived its own limit", "services.web: Add a todo outlived its own limit"], kept

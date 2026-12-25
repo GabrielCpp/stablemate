@@ -1,4 +1,4 @@
-"""The book lane's deterministic spine: coverage, the two plays of the book tool, the memory and the commit."""
+"""The book lane's deterministic spine: coverage, the plays of the book tool, the memory and the commit."""
 from __future__ import annotations
 
 import json
@@ -14,25 +14,22 @@ from ostler.book import index as book_index
 from ostler.book.index import cache_path
 from ostler.book.index import parse as parse_index
 from ostler.book.sources import story_commits
+from ostler.layered.shelf import is_layered
 from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.coder.qa.apps import ServiceApp, book_dir, book_modules, booked_services, leaf_service, match_booked, module_name, service_app
-from workhorse_workflows.coder.qa.edited_journeys import edited_journeys
 from workhorse_workflows.coder.qa.strays import qa_changes
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_base
 from workhorse_workflows.coder.qa.value import (
-    BookDecisions,
     BookPlan,
     BookPlay,
-    BookScope,
     CoveredServices,
     DependentBook,
+    HappyPath,
     StoryBase,
 )
 from workhorse_workflows.coder.run_branch.value import StoryCommitted
-from workhorse_workflows.coder.run_branch.leftover import untouched_since
-from workhorse_workflows.kit.agent_files import changed_paths
 from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
     book_command,
@@ -44,11 +41,9 @@ from workhorse_workflows.kit.book_files import (
 from workhorse_workflows.kit import (
     GitError,
     commit_paths,
-    find_book_package,
     find_book_root,
     find_docs_root,
     find_repo_root,
-    open_repo,
 )
 from workhorse_workflows.kit.qa.runner import stack_env
 from workhorse_workflows.kit.tools import run_tool
@@ -71,9 +66,6 @@ PLAN_FILE = "qa-plan.md"
 ENVIRONMENT_EXIT = 3
 TIMED_OUT = "TIMEOUT  "
 AFFECTED_USAGE_EXIT = 2
-WHOLE_PLAYS_NEVER_RUN = "whole plays are never run for a story; what the selection could not narrow is listed as owed"
-OWED_CAP = 10
-REACHED_CAUSE_CAP = 5
 PLAN_STRENGTH = ("none", "empty", "partial", "whole")
 OUTSIDE_SYSTEM = "describes an outside system"
 
@@ -82,15 +74,6 @@ NO_HOLDER = (
     "no code repository holds service `{name}`: declare it under `services:` in the repo's agents.yml, "
     "or run `ostler book move {name} --repo <repo>`"
 )
-
-
-def _package(repo_dir: str, workspace: str, service: str) -> str:
-    found = service_app(repo_dir, workspace, service)
-    return found.package if found is not None else find_book_package(repo_dir)
-
-
-def _surface(module: str, base: str) -> str:
-    return module.removeprefix(base + ".") if module.startswith(base + ".") else ""
 
 
 def _tail(text: str) -> str:
@@ -320,79 +303,6 @@ def stamp_books_verified(
     return BookPlay(exit_code=0, output="")
 
 
-SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "UNDERSPECIFIED.md", "VERIFIED", "STAMPS", "SOURCES"})
-
-
-def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset[str] = frozenset()) -> list[str]:
-    """The changed paths under a service's book that other claims depend on, from `{path: added by the story}`.
-
-    A new journey file states one more claim and no other journey reads it, so a targeted play of
-    the named calls judges it. An edit to an existing journey, to the model, the fixtures, the
-    backstage or any other file of the book can move the answer of a call this pass never named,
-    so only a play of the whole book judges it. The index, the disagreement and wall notes, the
-    register of underspecified fields, the verified commit, the stamps and the decisions are records
-    about the book that no play reads. In a book with several surfaces, each surface folder in `surfaces`
-    holds the same kinds of file, and the shared model beside them is shared.
-    """
-    prefix = folder + "/"
-    shared: list[str] = []
-    for rel, added in sorted(changed.items()):
-        if not rel.startswith(prefix):
-            continue
-        inner = rel[len(prefix):]
-        head, _, rest = inner.partition("/")
-        if rest and head in surfaces:
-            inner = rest
-        if inner in SHARED_EXEMPT_FILES or "decisions" in inner.split("/")[:-1]:
-            continue
-        if added and (inner.endswith("/journeys.py") or "journeys" in inner.split("/")[:-1]):
-            continue
-        shared.append(rel)
-    return shared
-
-
-def _added_since(root: Path, base: str, rel: str) -> bool:
-    try:
-        _ = open_repo(root).commit(base).tree / rel
-    except KeyError:
-        return True
-    except (GitError, OSError, TypeError, ValueError, RuntimeError):
-        return False
-    return False
-
-
-@blueprint.node
-def book_scope(
-    logger: logging.Logger,
-    service: str,
-    preexisting: list[str] | None = None,
-    story_slug: str = "",
-    story_id: str = "",
-    repo_dir: str = "",
-    workspace: str = "",
-) -> BookScope:
-    """Decide whether the play of a service's book is the whole book: it is when the story changed a shared part of it. Name the journeys the story wrote or edited, committed or not, because the story's selection misses one that reaches the story's code through another call."""
-    root = find_book_root(repo_dir)
-    excused = untouched_since(root, tuple(preexisting or ()))
-    package = _package(repo_dir, workspace, service)
-    folder = book_dir(package, service)
-    prefix = folder + "/"
-    base = _story_base(logger, root, story_slug, story_id) or "HEAD"
-    changed = {
-        rel: _added_since(root, base, rel)
-        for rel in changed_paths(root, base)
-        if rel.startswith(prefix) and rel not in excused
-    }
-    whole = module_name(package, service)
-    surfaces = frozenset(_surface(module, whole) for module in book_modules(root, package, service)) - {""}
-    shared = shared_book_paths(folder, changed, surfaces)
-    logger.info(
-        "the story changed %d path(s) of %s, %d of them shared: %s book",
-        len(changed), service, len(shared), "whole" if shared else "named-call",
-    )
-    return BookScope(whole=bool(shared), shared=shared, changed=len(changed), journeys=edited_journeys(root, changed, base))
-
-
 @blueprint.node
 def story_base_of(
     logger: logging.Logger,
@@ -425,11 +335,6 @@ def _commits_of(logger: logging.Logger, app: str, story: str, since: str) -> lis
     except subprocess.CalledProcessError as exc:
         logger.info("the commits of story %s could not be read: %s", story, exc)
         return []
-
-
-def owed_summary(reasons: list[str], cap: int = OWED_CAP) -> str:
-    kept = "; ".join(reasons[:cap])
-    return f"{kept}; and {len(reasons) - cap} more" if len(reasons) > cap else kept
 
 
 def _affected_report(folder: Path, module: str, service: str, multi: bool, printed: str = "") -> dict[str, Any] | None:
@@ -486,11 +391,8 @@ def book_plan(
     direct_journeys: list[str] = []
     direct_only: list[str] = []
     dependents: dict[str, DependentBook] = {}
-    reached_calls = reached_journeys = 0
-    causes: dict[str, list[int]] = {}
     read_any = False
     reasons: list[str] = []
-    owed_reasons: list[str] = []
     reads: list[str] = []
     uncovered: list[str] = []
     changed = not_judged = exit_code = 0
@@ -527,19 +429,8 @@ def book_plan(
         held_books = [DependentBook.model_validate(d) for d in report.get("dependent_books") or []] if report.get("direct_only") else []
         for held in (d for d in held_books if d.book_kind != "third_party"):
             dependents[held.book] = held if held.book not in dependents else _joined(dependents[held.book], held)
-        reached = report.get("reached") or {}
-        reached_calls += int(reached.get("calls", 0))
-        reached_journeys += int(reached.get("journeys", 0))
-        for cause in reached.get("causes", []):
-            total = causes.setdefault(str(cause["cause"]), [0, 0])
-            total[0] += int(cause["calls"])
-            total[1] += int(cause["journeys"])
         if report.get("reason") and report["reason"] not in reasons:
             reasons.append(str(report["reason"]))
-        owed_reasons += [
-            str(why)
-            for why in report.get("owed") or ([report["reason"]] if report.get("reason") else [])
-        ]
         seen = report.get("commits") or [commit[:7] for commit in commits]
         read = (
             f"story {story}: {len(seen)} commit(s), {seen[0]} to {seen[-1]}"
@@ -554,7 +445,6 @@ def book_plan(
         not_judged += unjudged
         changed += int(diff.get("app_files", 0)) + int(diff.get("book_files", 0)) + unjudged
     direct = direct and read_any
-    top = sorted(causes.items(), key=lambda item: (-item[1][0], -item[1][1], item[0]))[:REACHED_CAUSE_CAP]
     logger.info(
         "book plan of %s: %s, %d call(s), %d journey(s), %d direct call(s), %d direct journey(s), %d uncovered",
         service, kind, len(only), len(by_journey), len(direct_only), len(direct_journeys), len(uncovered),
@@ -567,13 +457,8 @@ def book_plan(
         direct=direct,
         direct_journeys=direct_journeys,
         direct_only=direct_only,
-        reached_calls=reached_calls,
-        reached_journeys=reached_journeys,
-        reached_causes=[f"{cause} ({c} calls, {j} journeys)" for cause, (c, j) in top],
         dependents=list(dependents.values()),
-        whole=kind == "whole",
         reason="; ".join(reasons),
-        owed_reasons=list(dict.fromkeys(owed_reasons)),
         read="; ".join(reads),
         uncovered=uncovered,
         changed=changed,
@@ -592,38 +477,29 @@ def write_qa_plan(
     logger: logging.Logger,
     spec_dir: str,
     plans: list[BookPlan],
-    exits: dict[str, int] | None = None,
-    decisions: list[BookDecisions] | None = None,
+    path: HappyPath | None = None,
+    play_exit: int | None = None,
 ) -> BookPlay:
-    """Write `qa-plan.md` in the spec dir from the plans the book selected, the cells of the touched decisions and the exit of each play, with no agent involved."""
-    exits = exits or {}
-    lines = ["# QA plan", "", WHOLE_PLAYS_NEVER_RUN, ""]
+    """Write `qa-plan.md` in the spec dir: the happy path played with its exit, and what each book read of the story's change."""
+    lines = ["# QA plan", ""]
+    if path is None or not path.journey:
+        lines += ["- happy path: none played", ""]
+    else:
+        lines += [
+            f"- happy path: `{path.journey}` of `{path.service}`",
+            f"- play exit: {'not played' if play_exit is None else play_exit}",
+            "",
+        ]
     for plan in plans:
-        lines += [f"## {plan.service}", "", f"- plan: {plan.plan}"]
+        lines += [f"## {plan.service}", ""]
         if plan.read:
             lines.append(f"- change read: {plan.read}")
         lines += [
-            f"- calls: {', '.join(plan.direct_only if plan.direct else plan.only) or 'none'}",
-            f"- journeys: {', '.join(plan.direct_journeys if plan.direct else plan.by_journey) or 'none'}",
             f"- uncovered: {', '.join(plan.uncovered) or 'none'}",
             f"- changed files: {plan.changed}",
             f"- files not judged: {plan.not_judged}",
-            f"- play exit: {exits[plan.service] if plan.service in exits else 'not played'}",
+            "",
         ]
-        for held in (d for d in decisions or [] if d.service == plan.service and (d.played or d.unreached)):
-            lines += [
-                f"- cells: {'; '.join(held.played) or 'none'}",
-                f"- cells no scene reaches: {'; '.join(held.unreached) or 'none'}",
-            ]
-        if plan.direct:
-            if plan.reached_calls or plan.reached_journeys:
-                reached = f"- reached beyond the direct selection, owed to the scheduled whole play: {plan.reached_calls} calls, {plan.reached_journeys} journeys"
-                if plan.reached_causes:
-                    reached += "; top causes: " + ", ".join(plan.reached_causes)
-                lines.append(reached)
-        if plan.owed:
-            lines.append(f"- owed to the scheduled whole play: {plan.owed}")
-        lines.append("")
     target = Path(spec_dir) / PLAN_FILE
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines), encoding="utf-8")
@@ -645,9 +521,8 @@ def book_run(
     workspace: str = "",
     module: str = "",
     cells: dict[str, str] | None = None,
-    kept: list[str] | None = None,
 ) -> BookPlay:
-    """Play the named calls of the service's book against the run's copy of the stack. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed, and the `kept` ones an earlier pass proved. The first play of the service reloads the data when `fresh`, and so does each play over cells, because it replays journeys that already left their data behind. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
+    """Play the named calls of the service's book against the run's copy of the stack. Each journey is played by the surface whose index lists it, and one no index lists is red, because the book tool would play nothing and pass. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed. The first play of the service reloads the data when `fresh`, and so does each play over cells, because it replays journeys that already left their data behind. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
@@ -658,27 +533,34 @@ def book_run(
     wanted = list(journeys or [])
     if not only and not wanted and not cells:
         return BookPlay(exit_code=0, output="nothing selected to play")
+    if wanted and all(is_layered(root / Path(*held.split("."))) for held in modules):
+        only, wanted = wanted, []
+    claims = _named_by_module(root, modules) if wanted or len(modules) > 1 else {}
+    if lost := [title for title in wanted if not any(title in held for held in claims.values())]:
+        return BookPlay(exit_code=1, output=f"the book of {service} does not list {', '.join(lost)} among its journeys, so nothing can play it: add it to the journeys of its service.py")
     laps = [([], wanted), (only, [])] if direct else [(only, []), ([], wanted)]
     laps = [(calls, titles) for calls, titles in laps if calls or titles]
     journeys_green, reload = not wanted, fresh
     outputs: list[str] = []
     for named_calls, titles in laps:
-        skip = [*(kept or []), *wanted] if direct and named_calls and journeys_green else []
+        skip = wanted if direct and named_calls and journeys_green else []
         for module in modules:
             if len(modules) == 1:
                 named, target = named_calls, out_dir
             else:
-                claims = _calls_by_module(root, modules)
-                named = [call for call in named_calls if call in claims[module] or (module == modules[0] and not any(call in held for held in claims.values()))]
+                named = [call for call in named_calls if call in claims[module] or (module == next(iter(modules)) and not any(call in held for held in claims.values()))]
                 if named_calls and not named:
                     continue
                 target = str(Path(out_dir) / module)
-            if titles:
+            mine = [title for title in titles if title in claims[module]]
+            if titles and not mine:
+                continue
+            if mine:
                 target = str(Path(target) / "journeys")
-            argv = _run_argv(module, named, copy, target, journeys=titles, fresh=reload, skip=skip)
+            argv = _run_argv(module, named, copy, target, journeys=mine, fresh=reload, skip=skip)
             reload = False
             play = play_tool(argv, where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
-            what = f"{len(named)} call(s)" if named else f"{len(titles)} journey(s)"
+            what = f"{len(named)} call(s)" if named else f"{len(mine)} journey(s)"
             logger.info("book run of %s over %s exited %d", module, what, play.exit_code)
             if play.exit_code != 0:
                 return play if len(modules) == 1 else BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}", timeouts=play.timeouts)
@@ -728,7 +610,7 @@ def cells_argv(module: str, listing: str, copy: str, out_dir: str, fresh: bool =
     return [*argv, "--cells", listing, "--parity", "--copy", copy, "--out", out_dir]
 
 
-def _calls_by_module(root: Path, modules: tuple[str, ...]) -> dict[str, frozenset[str]]:
+def _named_by_module(root: Path, modules: tuple[str, ...]) -> dict[str, frozenset[str]]:
     held: dict[str, frozenset[str]] = {}
     for module in modules:
         folder = str(root / Path(*module.split(".")))
@@ -739,7 +621,7 @@ def _calls_by_module(root: Path, modules: tuple[str, ...]) -> dict[str, frozense
         index = Path(cache_path(folder))
         if not index.is_file():
             raise RuntimeError(f"ostler book index {module} wrote no index at {index}")
-        held[module] = frozenset(entry.name for entry in parse_index(index.read_text(encoding="utf-8")) if entry.kind in ("endpoint", "interaction", "screen"))
+        held[module] = frozenset(entry.name for entry in parse_index(index.read_text(encoding="utf-8")) if entry.kind in ("endpoint", "interaction", "screen", "journey"))
     return held
 
 
@@ -790,10 +672,8 @@ __all__ = [
     "book_plan",
     "book_modules",
     "book_run",
-    "book_scope",
     "commit_service_book",
     "covered_services",
-    "shared_book_paths",
     "stamp_books_verified",
     "play_tool",
     "said",
