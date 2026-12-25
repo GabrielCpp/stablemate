@@ -44,7 +44,7 @@ TEST_PATHS = (
 )
 ALWAYS_IGNORE = (
     ".git/**", ".agents/**", ".claude/**", ".github/**", "docs/**", "**/mockups/**", "**/*.md",
-    "**/package-lock.json", "**/npm-shrinkwrap.json", "**/pnpm-lock.yaml", "**/*.lock", "**/go.sum",
+    "**/package-lock.json", "**/npm-shrinkwrap.json", "**/pnpm-lock.yaml", "**/*.lock", "**/go.sum", "**/*.swagger.json",
 )
 
 GENERATED_MARKERS = ("Code generated", "DO NOT EDIT", "DO NOT MODIFY", "@generated")
@@ -310,7 +310,7 @@ def has_marker(path: Path, markers: Sequence[str]) -> bool:
             head = [handle.readline() for _ in range(MARKER_LINES)]
     except OSError:
         return False
-    return any(marker in line for line in head for marker in markers)
+    return any(marker.casefold() in line.casefold() for line in head for marker in markers)
 
 
 def pairs_from_report(report: Mapping, root: Path, limits: Threshold) -> list[CopyPair]:
