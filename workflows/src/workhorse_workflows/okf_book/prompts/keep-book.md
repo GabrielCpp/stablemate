@@ -13,8 +13,8 @@ nothing to say. You own this book from its first line to its last.
 {%- endif %}
 
 The format, and the steps to write a first book, to move an older one and to catch up with
-commits, are in this skill. Load it first:
-{{ skill_command("ostler-book") }}
+commits, are in the `ostler` skill's `references/book.md` guide. Load it first:
+{{ skill_command("ostler") }}
 
 This is what stands against the book now:
 
@@ -26,7 +26,7 @@ The book is finished when, in this order:
 2. A reader who did not write the book finds no hole in it, or {{ readers }} readers have read it
    and you closed what the last one found. Start one subagent with only these lines:
 
-   > Audit a service book. Follow this skill: {{ skill_command("ostler-book-audit") }}
+   > Audit a service book. Load {{ skill_command("ostler") }} and follow its `references/book-audit.md` guide.
    > The app: `{{ app }}/`. The book: `{{ book_root }}/{{ folder }}/`, module `{{ module }}`.
    > Read {{ scope }}.
    > Write your findings to `{{ audits }}/N.json`, where N is one more than the last file there.

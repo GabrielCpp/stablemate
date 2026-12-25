@@ -34,7 +34,7 @@ def read_audits(logger: logging.Logger, folder: Path, app: Path) -> Audits:
     try:
         findings = Findings.model_validate_json(last.read_text(encoding="utf-8"))
     except ValidationError as bad:
-        return Audits(owed=f"`{last}` is not in the form the `ostler-book-audit` skill gives:\n\n{bad}\n\nHave its reader write it again.")
+        return Audits(owed=f"`{last}` is not in the form the `ostler` skill's `references/book-audit.md` gives:\n\n{bad}\n\nHave its reader write it again.")
     holes = tuple(str(hole) for hole in findings.standing_on(app))
     logger.info("reader %d of the book found %d holes", len(files), len(holes))
     if not holes or len(files) >= READERS:

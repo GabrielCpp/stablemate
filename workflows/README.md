@@ -234,8 +234,8 @@ dropped the unresolvable names while the prose around it still enumerated them.
 `tests/coder/test_prompt_stack_neutrality.py` renders every coder prompt against a
 one-stack skill catalog and holds that line.
 
-A skill the workflow itself needs in every repo, such as the `ostler-book` format a docs turn
-writes to, is named outright with `{% raw %}{{ skill_command("ostler-book") }}{% endraw %}`. A
+A skill the workflow itself needs in every repo, such as the `ostler` skill for service books,
+is named outright with `{% raw %}{{ skill_command("ostler") }}{% endraw %}`. A
 repo without it fails the turn, and the run warns about it before the first state.
 
 The vocabulary the coder prompts query is `runbook`, `standards`, `tests`, `qa` and

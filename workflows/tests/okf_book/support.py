@@ -103,7 +103,7 @@ class ScriptedRunner(AgentRunner):
 
 def install_book_skill(home: Path, monkeypatch: pytest.MonkeyPatch | None = None) -> None:
     """The two book skills under `home`, which a prompt that references them needs to render. Given a monkeypatch, `home` becomes the home of the process."""
-    for name in ("ostler-book", "ostler-book-audit"):
+    for name in ("ostler",):
         skill = home / ".claude/skills" / name / "SKILL.md"
         skill.parent.mkdir(parents=True)
         _ = skill.write_text(f"---\nname: {name}\nmetadata:\n  name: {name}\n---\n", encoding="utf-8")
