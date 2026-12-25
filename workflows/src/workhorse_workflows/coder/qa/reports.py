@@ -6,6 +6,13 @@ from workhorse_workflows.coder.qa.value import BookPlan
 DISAGREES_EXIT = 1
 
 
+def why_refused(text: str) -> str:
+    """The line that says why a play ended without a verdict: its last refusal, else the first thing it printed."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    told = [line for line in lines if line.startswith(("error: ", "could not judge: ")) or ": internal error at " in line]
+    return told[-1] if told else lines[0] if lines else "no output"
+
+
 def gate(name: str, notes: str) -> str:
     """One failed check, as the turn that repairs it reads it."""
     return f"Check: {name}\n\n{notes.strip() or 'the check reported no detail.'}"
@@ -90,4 +97,4 @@ def unselected_text(total: int, plans: list[BookPlan]) -> str:
     return text
 
 
-__all__ = ["changed_tests_text", "gate", "overran_again_text", "overran_text", "uncovered_text", "unnarrowed_text", "unproven_text", "unselected_text"]
+__all__ = ["changed_tests_text", "gate", "overran_again_text", "overran_text", "uncovered_text", "unnarrowed_text", "unproven_text", "unselected_text", "why_refused"]

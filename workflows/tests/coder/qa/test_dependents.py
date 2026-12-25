@@ -6,6 +6,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from workhorse.pyflow.engine import RunEnv
 
 from coder.qa.test_base_play import CLAIMED
@@ -43,10 +45,11 @@ def test_a_red_play_of_an_app_that_asks_the_changed_endpoint_goes_back_to_the_de
     assert agent.calls == [], agent.calls
 
 
-def test_a_play_of_an_asking_app_the_copy_cannot_judge_is_owed_and_does_not_stop_the_story(
-    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+@pytest.mark.parametrize("ended", [2, 3, 70], ids=["refused", "not judged", "crashed"])
+def test_a_play_of_an_asking_app_without_a_verdict_is_owed_and_does_not_stop_the_story(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], ended: int
 ) -> None:
-    scripted = book(plans=PLANS, run=(0, 3))
+    scripted = book(plans=PLANS, run=(0, ended))
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
@@ -55,7 +58,7 @@ def test_a_play_of_an_asking_app_the_copy_cannot_judge_is_owed_and_does_not_stop
     assert agent.counts() == {"qa-check": 1}, agent.counts()
     assert len(scripted.argv["run"]) == 2
     plan = (_spec_dir() / "qa-plan.md").read_text(encoding="utf-8")
-    assert "services.web, which reaches the change from AddForm: the copy could not judge its play" in plan, plan
+    assert "services.web, which reaches the change from AddForm: its play judged nothing: " in plan, plan
 
 
 def test_an_asking_app_red_before_the_story_is_owed_and_not_sent_to_the_developer(

@@ -7,7 +7,8 @@ import logging
 from pathlib import Path
 
 from workhorse_workflows.coder.qa.apps import book_modules, module_name, service_app
-from workhorse_workflows.coder.qa.nodes import ENVIRONMENT_EXIT, book_run
+from workhorse_workflows.coder.qa.nodes import book_run
+from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT, why_refused
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.value import BasePlay, DependentBook, DependentPlays
 from workhorse_workflows.kit import find_book_root
@@ -53,7 +54,7 @@ def play_dependents(
     repo_dir: str = "",
     workspace: str = "",
 ) -> DependentPlays:
-    """Play each dependent book's interactions and calls that reach a changed call of `service`. A covered service's book plays its own selection, so it is left out. A book no play reaches is owed, and so is a play the copy could not judge, because the copy may not serve that app. A book that was red in the story's base play stays red without stopping the story. With `stop`, the first other red ends the plays and comes back with its output."""
+    """Play each dependent book's interactions and calls that reach a changed call of `service`. A covered service's book plays its own selection, so it is left out. A book no play reaches is owed, and so is a play that ended without a verdict, because the copy may not serve that app. A book that was red in the story's base play stays red without stopping the story. With `stop`, the first other red ends the plays and comes back with its output."""
     own = _covered_modules(covered, repo_dir, workspace)
     before = _red_before(spec_dir)
     found = DependentPlays()
@@ -69,8 +70,8 @@ def play_dependents(
             logger, service, held.only, copy, str(Path(out_dir) / DEPENDENTS_OUT / held.book),
             repo_dir=repo_dir, workspace=workspace, module=held.book,
         )
-        if play.exit_code == ENVIRONMENT_EXIT:
-            found.owed.append(f"{reached}: the copy could not judge its play")
+        if play.exit_code not in (0, DISAGREES_EXIT):
+            found.owed.append(f"{reached}: its play judged nothing: {why_refused(play.output)}")
         elif play.exit_code and held.book in before:
             found.owed.append(f"{reached}: red before the story too")
         elif play.exit_code:
