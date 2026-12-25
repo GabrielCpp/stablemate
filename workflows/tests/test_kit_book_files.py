@@ -105,6 +105,17 @@ def test_a_deletion_already_staged_is_still_staged(root: Path) -> None:
     assert "services/shared/accounts.py" in stageable(root, ["services/shared"])
 
 
+def test_a_picture_or_a_sample_the_ignore_file_holds_back_is_left_behind(root: Path) -> None:
+    (root / ".gitignore").write_text("*.png\n")
+    held = ["services/ticket/captures/icon.png", "services/ticket/look/Home/open.png"]
+    for name in (*held, "services/ticket/scratch.png"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(b"")
+    before = left_behind(root, ["services/ticket"])
+
+    assert [path for path in before if path.endswith(".png")] == held
+
+
 def test_what_a_commit_left_behind_names_untracked_and_modified_files_but_not_compiled_ones(root: Path) -> None:
     _ = import_shared(root, "ticket")
     specs = book_pathspecs(root, "services.ticket")

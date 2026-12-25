@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 CACHE_DIR = "__pycache__"
 COMPILED_SUFFIXES = (".pyc", ".pyo")
+SAMPLE_FOLDERS = ("captures", "look")
 
 
 BOOK_ENV = {"PYTHONDONTWRITEBYTECODE": "1"}
@@ -87,13 +88,15 @@ def stageable(root: Path, pathspecs: Iterable[str]) -> list[str]:
 
 
 def left_behind(root: Path, pathspecs: Iterable[str]) -> list[str]:
-    """The files under *pathspecs* that are untracked, modified or only staged, so a commit that just ran did not take them. Compiled files do not count."""
+    """The files under *pathspecs* that are untracked, modified or only staged, so a commit that just ran did not take them. A sample or a picture the ignore file holds back counts, because the book names it. Compiled files do not."""
     specs = list(pathspecs)
     if not specs:
         return []
     git = open_repo(root).git
     found = git.ls_files("--others", "--modified", "--exclude-standard", "--", *specs).splitlines()
     found += git.diff("--cached", "--name-only", "--no-renames", "--", *specs).splitlines()
+    ignored = git.ls_files("--others", "--ignored", "--exclude-standard", "--", *specs).splitlines()
+    found += [path for path in ignored if set(SAMPLE_FOLDERS) & set(Path(path).parts)]
     return sorted(set(without_compiled(found)))
 
 
@@ -109,4 +112,4 @@ def left_behind_refusal(paths: Iterable[str]) -> str:
     listing = "\n".join(f"- `{path}`" for path in paths)
     if not listing:
         return ""
-    return f"The book commit left these files untracked or modified, and the book needs them to load:\n\n{listing}\n\nCommit or restore each one."
+    return f"The book commit left these files untracked, ignored or modified, and the book needs them to load:\n\n{listing}\n\nCommit or restore each one."
