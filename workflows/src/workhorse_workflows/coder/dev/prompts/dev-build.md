@@ -95,8 +95,8 @@ and the lint to the run, and never play a whole book.
 
 ## 4. Write the book
 
-{% if has_skill("ostler-book") %}Load the skill and follow it: {{ skill_command("ostler-book") }}
-{% else %}No skill here holds the book's format. Return `blocked` and say that the `ostler-book` skill is missing.
+{% if has_skill("ostler") %}Load the skill and follow its `references/book.md` guide: {{ skill_command("ostler") }}
+{% else %}No skill here holds the book's format. Return `blocked` and say that the `ostler` skill is missing.
 {% endif %}
 Update the executable book of {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} under
 `{{ workhorse_var('service_books') }}/<name>/` to what the story makes true:

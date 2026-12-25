@@ -18,9 +18,9 @@ PROMPTS = (
 def _rendered(prompt: str, tmp_path: Path, with_skill: bool, **args: object) -> str:
     repo = tmp_path / "repo"
     if with_skill:
-        skill = repo / ".claude/skills/ostler-book/SKILL.md"
+        skill = repo / ".claude/skills/ostler/SKILL.md"
         skill.parent.mkdir(parents=True)
-        _ = skill.write_text("---\nname: ostler-book\n---\n", encoding="utf-8")
+        _ = skill.write_text("---\nname: ostler\n---\n", encoding="utf-8")
     (repo / ".git").mkdir(parents=True, exist_ok=True)
     base = {
         "_node_cwd": str(repo),
