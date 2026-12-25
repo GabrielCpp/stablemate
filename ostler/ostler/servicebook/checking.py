@@ -13,7 +13,7 @@ from typing import Any
 
 from ostler.book.stamps import read_pointer
 from ostler.servicebook import asking, counting, following, invariants, invariants_links, proving, scenarios, words
-from ostler.servicebook.cases import INTERFACES, Reader
+from ostler.servicebook.cases import INTERFACES, Reader, reader_of
 from ostler.servicebook.loading import Book, BookError, Library
 from ostler.servicebook.routes import Routes, is_record, taken_by
 from ostler.servicebook.stack import Stack, StackError
@@ -78,7 +78,7 @@ def check_flags(checker: argparse.ArgumentParser) -> None:
 
 def check(library: Library, book: Book, stack_of: Callable[[Library, str], Stack], app: str | None, *, before_build: bool = False) -> int:
     fmt_errors, fmt_warnings = invariants.format_version(book)
-    reader = Reader(library)
+    reader = reader_of(library)
     code = code_of(book, app) if app is not None and not book.vendor else None
     broken = [*fmt_errors, *_refs(library, book), *_decisions(book), *_layers(library, book, reader), *_results(library, book, reader), *scenarios.faults(library, book)]
     if book.service.format >= 1:
@@ -320,7 +320,7 @@ def explain(library: Library, book: Book, name: str) -> int:
 
 def _kept(library: Library, book: Book, state: type[words.State]) -> None:
     """Where a state is, what it permits, and every surface that meets it."""
-    reader = Reader(library)
+    reader = reader_of(library)
     print(f"  kept in    {', '.join(said(each) for each in held_in(state))}\n  permits    {', '.join(state.permitted)}")
     for other in (library.book(each) for each in library.siblings(book.repository)):
         for surface in reader.interfaces(other):

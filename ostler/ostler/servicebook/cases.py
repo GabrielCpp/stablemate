@@ -387,4 +387,11 @@ class Reader:
         )
 
 
-__all__ = ["APART", "Cases", "INTERFACES", "Key", "Reader", "Row", "ValidationRow", "address_of", "cell", "listing", "merged", "names_of", "tested"]
+def reader_of(library: Library) -> Reader:
+    """The one reader of a library, so each command on it calls a result once."""
+    if library.reader is None:
+        library.reader = Reader(library)
+    return library.reader
+
+
+__all__ = ["APART", "Cases", "INTERFACES", "Key", "Reader", "Row", "ValidationRow", "address_of", "cell", "listing", "merged", "names_of", "reader_of", "tested"]

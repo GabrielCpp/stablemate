@@ -9,7 +9,7 @@ from typing import Any
 
 from ostler.servicebook import asking, words
 from ostler.servicebook.case_parts import about_what_is_kept, kept, replies, unsent
-from ostler.servicebook.cases import INTERFACES, Key, Reader, Row, tested
+from ostler.servicebook.cases import INTERFACES, Key, Row, reader_of, tested
 from ostler.servicebook.lists import ANYTHING, counted, listed
 from ostler.servicebook.loading import BookError, Library
 from ostler.servicebook.refusals import refusals
@@ -49,7 +49,7 @@ class Shape:
 
 class Outcomes:
     def __init__(self, library: Library) -> None:
-        self.library, self.reader = library, Reader(library)
+        self.library, self.reader = library, reader_of(library)
         self.seen: dict[int, set[str]] = {}
         self.seen_rows: dict[int, set[tuple[tuple[frozenset[str], ...], str]]] = {}
         self.state_values: dict[int, str] = {}

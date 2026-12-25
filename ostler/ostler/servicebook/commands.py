@@ -18,7 +18,7 @@ from ostler.servicebook.cases import Key, Reader, listing
 from ostler.servicebook.checking import check, explain, search
 from ostler.servicebook.followers import plays_named
 from ostler.servicebook.journeying import journey
-from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form
+from ostler.servicebook.loading import Book, BookError, Library, book_folder, is_new_form, open_library
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.play import Player
 from ostler.servicebook.probes import Probes
@@ -296,7 +296,7 @@ def _app_for(raw: Any, repo: str, cwd: Path) -> tuple[str | None, dict[str, str]
 def _read(args: argparse.Namespace, root: Path) -> int | None:
     cwd = Path.cwd()
     here = books.repository_folder(cwd)
-    library = Library(root)
+    library = open_library(root)
     if args.command in ("up", "down"):
         repository = args.target or here
         copy_name = getattr(args, "copy", "")

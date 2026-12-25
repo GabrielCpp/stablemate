@@ -9,7 +9,9 @@ import importlib.machinery
 import importlib.util
 import sys
 import traceback
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import GeneratorType, ModuleType
@@ -191,6 +193,7 @@ class Library:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self.books: dict[str, Book] = {}
+        self.reader: Any = None
         install(self.root)
 
     def book(self, module: str) -> Book:
@@ -295,3 +298,27 @@ class Library:
             raise BookError(f"{name} {wrong}")
         book.elements[name] = value
         book.homes[id(value)], book.names[id(value)] = home, name
+
+
+_HELD: ContextVar[dict[Path, Library] | None] = ContextVar("held libraries", default=None)
+
+
+@contextmanager
+def held_libraries() -> Iterator[None]:
+    """While it is open, every command that opens the same root reads the same library. The books must not change in between."""
+    token = _HELD.set({})
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
+def open_library(root: Path) -> Library:
+    """The library of a root: the one being held, or one read for this call alone."""
+    held = _HELD.get()
+    if held is None:
+        return Library(root)
+    place = root.resolve()
+    if place not in held:
+        held[place] = Library(root)
+    return held[place]

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ostler.servicebook import asking, words
-from ostler.servicebook.cases import Key, Reader, listing
+from ostler.servicebook.cases import Key, Reader, listing, reader_of
 from ostler.servicebook.changes import Changes, changed_for_story, changed_since, same
 from ostler.servicebook.followers import elsewhere, followers, journeys_over, stepped
 from ostler.servicebook.loading import Book, BookError, Library
@@ -195,7 +195,7 @@ def affected(
         resolved_since = next((m.commit for m in kept.values() if m.commit), None)
     if not resolved_app or (not resolved_since and not story):
         raise BookError("affected reads the code that changed: give --app and --since or --story")
-    reader = Reader(library)
+    reader = reader_of(library)
     repo = books_list[0].repository
     all_siblings = [library.book(m) for m in library.siblings(repo)]
     found = reach(reader, books_list, [], since=resolved_since, story=story, app=resolved_app, once=True)

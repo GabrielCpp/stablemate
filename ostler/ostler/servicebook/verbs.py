@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ostler.book import cellselect, decisions as book_decisions, index as book_index
 from ostler.servicebook import words
-from ostler.servicebook.cases import Reader
+from ostler.servicebook.cases import reader_of
 from ostler.servicebook.indexing import element_kind, index_items
 from ostler.servicebook.loading import Book, Library
 from ostler.servicebook.report import Report
@@ -71,7 +71,7 @@ def cells_command(
     story: str | None,
 ) -> int:
     """List playable and unreached cases touched by a change in `ostler book cells` markdown format."""
-    reader = Reader(library)
+    reader = reader_of(library)
     found = reach(reader, [book], [], since=since, story=story, app=app, once=True)
     routes = Routes(reader, library.siblings(book.repository))
     played: list[str] = []
