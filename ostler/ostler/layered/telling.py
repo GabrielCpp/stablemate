@@ -10,7 +10,8 @@ from typing import Any
 from ostler import words
 from ostler.book import decisions, index
 from ostler.book.search import Item
-from ostler.layered import folder, replaying, sources
+from ostler.layered import chains, folder, replaying, sources, trips, walking
+from ostler.layered.effects_listing import screen_listing
 from ostler.layered.shelf import folder_of, refused
 from ostler.servicebook.verbs import load_decisions
 from ostler.textsources import markdown_under
@@ -71,6 +72,18 @@ def indexed(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def worked_out(ns: dict[str, Any], item: Any) -> Iterator[str]:
+    """What follows from the book and that no file writes down: what a page's controls lead to, what is met after a save, and which entries hand each other a value."""
+    if isinstance(item, type) and issubclass(item, words.Screen):
+        yield from ("\nleads to", *screen_listing(ns, walking.sub(ns, words.Screen), item)[0][1:])
+    for trip in trips.trips(ns):
+        if trip.page is item:
+            yield f"\nread back: {trip}"
+            yield from (f"  {question.replace('_', ' ')}: {answer}" for question, answer in trips.answers(trip, ns).items())
+    met = [f"  {first}  ->  {second}{label}\n      {ends}" for first, second, label, ends in chains.chains(ns) if item in (first.entry, second.entry)]
+    yield from ("\nchains", *met) if met else ()
+
+
 def explain(root: Path, args: argparse.Namespace) -> int:
     book = folder_of(root, args.service)
     graph = replaying.graph(book)
@@ -87,6 +100,7 @@ def explain(root: Path, args: argparse.Namespace) -> int:
         "decided": [each.line() for each in decisions.select(load_decisions(book), None, name)],
     }
     print("".join(f"\n{label}: {', '.join(found)}" for label, found in told.items() if found))
+    print("\n".join(worked_out(graph.ns, graph.ns[name])))
     return 0
 
 

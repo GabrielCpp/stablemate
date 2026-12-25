@@ -215,6 +215,20 @@ def test_explain_tells_an_item_with_its_users_and_its_code(desk, capsys):
     assert "It has ListGuests" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "book, name, said",
+    [
+        ("ticket", "TicketPage", ["leads to", "box · key Enter", "runs RenameTicket", "read back: Ticket.title", "no answer: Before", "after restart:"]),
+        ("notes", "PostNote", ["chains", "POST /notes  ->  GET /notes/{id}", "by Note.id from Created: Found, Note.title as sent"]),
+    ],
+)
+def test_explain_tells_what_follows_from_the_three_layers(desk, capsys, book, name, said):
+    shutil.copytree(BOOKS / book, desk.book.parent / book)
+    assert main(["explain", f"services.acme.{book}", name]) == 0
+    told = capsys.readouterr().out
+    assert [each for each in said if each not in told] == []
+
+
 def test_search_finds_an_item_and_a_page_of_the_book(desk, capsys):
     (desk.book / "decisions").mkdir()
     (desk.book / "decisions" / "short-names.md").write_text("# Names stay short\n\nThe card holds 40 letters.\n")
