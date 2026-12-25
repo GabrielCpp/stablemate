@@ -24,6 +24,7 @@ from workhorse_workflows.coder.run_branch.record import (
     set_flag,
     update_record,
 )
+from workhorse_workflows.coder.work_item.story_folder import epics_dir
 from workhorse_workflows.kit import (
     find_open_pr,
     origin_url,
@@ -168,11 +169,21 @@ OWED = "owed"
 MARKERS = ("<<<<<<< ", ">>>>>>> ")
 
 
+def _only_planning(folder: Path, before: str, onto: str) -> bool:
+    """Whether *before* and *onto* differ in epics and stories alone, which no play reads."""
+    main = main_folder(folder)
+    done = _git(main, "diff", "--quiet", before, onto, "--", ".", f":(exclude,top){epics_dir(main)}")
+    return _succeeds(done)
+
+
 def _settle_record(folder: Path, branch: str, onto: str, parent: str | None) -> None:
+    record = read_record(folder, branch)
+    proven = record is not None and _only_planning(folder, record.fork, onto)
     fork = _merge_base(folder, branch, onto) or rev(folder, onto)
     update_record(folder, branch, fork=fork, parent=parent)
     set_flag(folder, branch, SETTLE, REPLAYED)
-    set_flag(folder, branch, PLAY, OWED)
+    if not proven:
+        set_flag(folder, branch, PLAY, OWED)
 
 
 def replay(folder: Path, branch: str, onto: str, fork: str, parent: str | None) -> list[str]:

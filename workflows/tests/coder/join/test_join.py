@@ -83,6 +83,26 @@ def test_a_second_milestone_moves_onto_the_first_ones_landing_and_is_played_whol
     assert _owed(world) == []
 
 
+@pytest.mark.parametrize(("arrived", "plays_owed"), [("epics/sharing/stories/open-a-link/story.md", 0), ("services/acme/api.py", 1)])
+def test_a_moved_book_branch_owes_a_play_unless_its_base_gained_only_planning(
+    world: World, git: Git, plays: Plays, join: Any, arrived: str, plays_owed: int
+) -> None:
+    world.cut(BRANCH)
+    book = world.book(BRANCH)
+    _commit(git, book, "own.md")
+    (world.top / arrived).parent.mkdir(parents=True)
+    (world.top / arrived).write_text("planned\n", encoding="utf-8")
+    git(world.top, "add", "-f", arrived)
+    git(world.top, "commit", "-qm", "land elsewhere")
+    git(world.top, "push", "-q", "origin", "HEAD")
+    landed = git(world.top, "rev-parse", "HEAD").stdout.strip()
+
+    assert join().reds == []
+
+    assert git(book, "merge-base", landed, BRANCH).stdout.strip() == landed
+    assert len(plays.played) == plays_owed, plays.played
+
+
 def test_a_conflict_is_resolved_by_a_turn_in_the_branchs_checkout(world: World, git: Git, plays: Plays, join: Any) -> None:
     tree = _clashing(world, git)
     calls: list[dict[str, Any]] = []
