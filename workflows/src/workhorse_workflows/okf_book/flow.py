@@ -12,7 +12,7 @@ from workhorse_workflows.kit.answer import answer_below
 from workhorse_workflows.kit.paths import find_book_root
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.okf_book.models import BookKept, BooksKept, OwnerReply
-from workhorse_workflows.okf_book.nodes.audits import READERS, read_audits
+from workhorse_workflows.okf_book.nodes.audits import AUDITS, BEHAVIOURS, read_audits
 from workhorse_workflows.okf_book.nodes.commands import check_book, play_book
 from workhorse_workflows.okf_book.nodes.commits import commit_book, commit_checks, commit_subject
 from workhorse_workflows.okf_book.nodes.opening import notes_of, open_book, written_whole
@@ -20,7 +20,6 @@ from workhorse_workflows.okf_book.nodes.opening import notes_of, open_book, writ
 KEEP_PROMPT = "prompts/keep-book.md"
 BOOK = "book"
 KEPT = "kept.json"
-AUDITS = "audits"
 TURNS = 8
 ANSWER_CHARS = 8000
 
@@ -31,7 +30,7 @@ def _mark(red: str) -> str:
 
 @dry_run(services=["dry_run"])
 class KeepBooks(Workflow):
-    """Writes, moves or catches up the book of each service in turn, and commits each one when its check, its reader and its play are clean. `services` left empty means every service the repository's `agents.yml` lists."""
+    """Writes, moves or catches up the book of each service in turn, and commits each one when its check, its readers and its play are clean. `services` left empty means every service the repository's `agents.yml` lists."""
 
     services: list[str] = []
 
@@ -93,9 +92,9 @@ class KeepBooks(Workflow):
             "folder": folder,
             "stack": f"{books.package_folder(books.service_package(self.app))}/stack",
             "old_book": notes_of(records),
-            "scope": "the whole book" if written_whole(records) else "each file of the book you changed or added, and the code its lines in `SOURCES` name",
+            "whole": written_whole(records),
+            "behaviours": str(records / BEHAVIOURS),
             "audits": str(records / AUDITS),
-            "readers": READERS,
             "red": red,
             "result_schema": schema_block(OwnerReply),
         }
@@ -113,10 +112,11 @@ class KeepBooks(Workflow):
 
     def judge(self, service: str, turn: int, last: str = "", unplayable: str = "") -> Transition:
         """Check, read, play and commit the book in that order, and send the first red back to its owner. The same red twice, or too many turns, asks the operator."""
-        audits = self.call(read_audits, self._records(service) / AUDITS, self.app)
+        records = self._records(service)
+        audits = self.call(read_audits, records, self.app, self.root.joinpath(*self._module(service).split(".")), written_whole(records))
         red = self._first_red(service, audits.owed, unplayable)
         if not red:
-            return self._kept(BookKept(service=service, turns=turn, unplayed=unplayable, holes=audits.holes))
+            return self._kept(BookKept(service=service, turns=turn, unplayed=unplayable, areas=audits.areas))
         if _mark(red) == last or turn >= TURNS:
             return self._ask(service, f"The {service} book is still red after {turn} turns:\n\n{red}")
         return Continue(red, self.write, service=service, red=red, turn=turn + 1).because("the book is red")

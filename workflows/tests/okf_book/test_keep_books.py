@@ -10,7 +10,7 @@ from workhorse.worklist import WorkItem
 from workhorse_workflows.okf_book.flow import KeepBooks
 from workhorse_workflows.okf_book.nodes import commits
 
-from okf_book.flows import OLDER, OWNER, book_says, commit_all, findings, keeper, kept, question_of, repository, walk, write_book, writes
+from okf_book.flows import OLDER, OWNER, book_says, commit_all, keeper, kept, question_of, repository, walk, write_book, writes
 from okf_book.support import dry_run_said, git
 
 
@@ -51,7 +51,7 @@ def test_a_book_behind_its_app_is_caught_up(tmp_path: Path, monkeypatch: pytest.
 
     said = runner.args_of(OWNER)[0]
     assert "app.py::pay changed" in str(said["red"])
-    assert said["scope"] != "the whole book"
+    assert not said["whole"]
     assert git(repo, "log", "-1", "--format=%s").strip() == "docs(ledger): catch the ledger book up with the app"
 
 
@@ -79,7 +79,7 @@ def test_an_older_book_is_set_aside_as_notes_and_its_decisions_and_stack_stay(tm
     assert seen == [["decisions", "ops"]]
     assert (notes / "service.py").read_text(encoding="utf-8") == OLDER
     assert (notes / "model/entry.py").is_file()
-    assert said["scope"] == "the whole book"
+    assert said["whole"]
     assert git(repo, "status", "--porcelain") == ""
     assert "services/ledger/model/entry.py" not in git(repo, "ls-files")
 
@@ -95,7 +95,7 @@ def test_a_book_opened_twice_keeps_its_first_notes(tmp_path: Path, monkeypatch: 
     first, later = runner.args_of(OWNER)
     assert later["old_book"] == first["old_book"]
     assert (Path(str(later["old_book"])) / "service.py").read_text(encoding="utf-8") == OLDER
-    assert later["scope"] == "the whole book"
+    assert later["whole"]
     assert later["red"] == "half written"
 
 
@@ -126,18 +126,6 @@ def test_each_red_goes_back_to_the_same_session_in_order(tmp_path: Path, monkeyp
     assert [said for said, red in zip(["no book", "a word is unknown", "did not start", "list is empty", "a private name"], reds, strict=True) if said not in red] == []
     assert {chain for _, chain in runner.chains} == {"book:ledger"}
     assert runner.resumed == [False, True, True, True, True]
-
-
-def test_a_book_no_reader_compared_is_not_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = repository(tmp_path)
-    asked = book_says(monkeypatch)
-    flow, runner = keeper(tmp_path, repo, monkeypatch, writes(repo, read=False))
-
-    end = walk(flow)
-
-    assert isinstance(end, Await)
-    assert "No reader" in str(runner.args_of(OWNER)[1]["red"])
-    assert "run" not in asked
 
 
 def test_the_same_red_twice_asks_the_operator_and_the_answer_reaches_the_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -189,25 +177,6 @@ def test_an_app_that_cannot_run_here_is_kept_unplayed_and_says_why(tmp_path: Pat
 
     assert kept(walk(flow)).books[0].unplayed == "it needs a phone"
     assert "run" not in asked
-
-
-def test_holes_are_read_again_until_the_last_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = repository(tmp_path)
-    _ = book_says(monkeypatch)
-    turns: list[int] = []
-
-    def _owner(args: dict[str, object]) -> dict[str, object]:
-        turns.append(1)
-        _ = write_book(repo)
-        findings(args, {"kind": "absent", "what": f"hole {len(turns)}", "source": "app.py::pay"}, {"kind": "wrong", "what": "elsewhere", "source": "gone.py::x"})
-        return {"status": "done", "said": "", "unplayable": ""}
-
-    flow, runner = keeper(tmp_path, repo, monkeypatch, _owner)
-    book = kept(walk(flow)).books[0]
-
-    assert "hole 1" in str(runner.args_of(OWNER)[1]["red"])
-    assert "elsewhere" not in str(runner.args_of(OWNER)[1]["red"])
-    assert (book.turns, book.holes) == (3, ("absent: hole 3 (app.py::pay)",))
 
 
 def test_every_listed_service_is_kept_by_its_own_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
