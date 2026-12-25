@@ -153,8 +153,8 @@ class Dev(Workflow):
             brief.write_text(text, encoding="utf-8")
             return text
 
-        fresh = not holds_brief(brief, self.chain_session(chain))
-        if fresh:
+        new_session = not holds_brief(brief, self.chain_session(chain))
+        if new_session:
             write_brief()
         elif work.note not in ("", CUT_CONTINUE_NOTE):
             write_brief(report="")
@@ -170,7 +170,7 @@ class Dev(Workflow):
             "add_dirs": workspace_dirs(self),
         }
         try:
-            if fresh:
+            if new_session:
                 return self.agent(turn.prompt, args=args, **seat)
             return self.agent(
                 "dev/prompts/dev-follow-up.md",

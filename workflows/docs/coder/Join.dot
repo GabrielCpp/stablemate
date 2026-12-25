@@ -27,11 +27,17 @@ digraph Join {
       f0__play__3 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
       f0__play__4 [label="play_branch\nPlay everything the whole branch\naffects at *tips*. A reading of the\nsame tips is read back, and a play\nthat gave none is played again.", shape=box, fillcolor=white];
       f0__play__5 [label="release_copy\nTear down this run's copy of a per-\nrun stack, so the next pass builds\nthe code it QAs.", shape=box, fillcolor=white];
-      f0__play__0 -> f0__play__1 [style=invis];
-      f0__play__1 -> f0__play__2 [style=invis];
-      f0__play__2 -> f0__play__3 [style=invis];
-      f0__play__3 -> f0__play__4 [style=invis];
-      f0__play__4 -> f0__play__5 [style=invis];
+      f0__play__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__play__0 -> f0__play__if0;
+      f0__play__if0 -> f0__play__1 [label="[not services]", fontsize=9];
+      f0__play__if0 -> f0__play__2 [label="[else]", fontsize=9];
+      f0__play__2 -> f0__play__3;
+      f0__play__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__play__3 -> f0__play__if1;
+      f0__play__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__play__if1 -> f0__play__out0 [label="[stack.ready == 'no']", fontsize=9];
+      f0__play__if1 -> f0__play__4 [label="[else]", fontsize=9];
+      f0__play__4 -> f0__play__5;
     }
     subgraph cluster_f0__resolve {
       label="resolve"; fontsize=12;
@@ -70,18 +76,21 @@ digraph Join {
     legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
     legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
     subgraph cluster_legend_state {
-      label="a state: what it runs, top to bottom";
+      label="a state: what it runs, along its arrows";
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
-      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_call [label="a node call\nits docstring;\ndrawn once, at its first use", shape=box, fillcolor=white];
       legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
       legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
       legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
       legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
       legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
       legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_if [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      legend_then [label="one side of an if", shape=plaintext, style=""]; legend_else [label="the other side", shape=plaintext, style=""];
+      legend_if -> legend_then [label="[condition]", fontsize=9]; legend_if -> legend_else [label="[else]", fontsize=9];
       legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
-      legend_handoff -> legend_name [style=invis];
+      legend_handoff -> legend_name [style=invis]; legend_name -> legend_if [style=invis];
     }
   }
 }

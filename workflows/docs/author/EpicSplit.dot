@@ -18,8 +18,8 @@ digraph EpicSplit {
       f0__commit__0 [label="name_epics\nName the epics on the milestone in\ncoding order and read them back.", shape=box, fillcolor=white];
       f0__commit__1 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
       f0__commit__2 [label="commit_folders\nCommit the given folders and files\nof the artifacts folder.", shape=box, fillcolor=white];
-      f0__commit__0 -> f0__commit__1 [style=invis];
-      f0__commit__1 -> f0__commit__2 [style=invis];
+      f0__commit__0 -> f0__commit__1;
+      f0__commit__1 -> f0__commit__2;
     }
     subgraph cluster_f0__write {
       label="write"; fontsize=12;
@@ -30,10 +30,15 @@ digraph EpicSplit {
       f0__write__2 [label="milestone_epics\nRead the epics the milestone lists,\nin coding order.", shape=box, fillcolor=white];
       f0__write__3 [label="AGENT rework-epics.md\nrepair the epics for the defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
       f0__write__4 [label="AGENT write-epics.md\nwrite the epics of the milestone\nNEW session each time", shape=note, fillcolor="lightyellow"];
-      f0__write__0 -> f0__write__1 [style=invis];
-      f0__write__1 -> f0__write__2 [style=invis];
-      f0__write__2 -> f0__write__3 [style=invis];
-      f0__write__3 -> f0__write__4 [style=invis];
+      f0__write__0 -> f0__write__1;
+      f0__write__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__write__1 -> f0__write__if0;
+      f0__write__if0 -> f0__write__2 [label="[reworking]", fontsize=9];
+      f0__write__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__write__2 -> f0__write__if1;
+      f0__write__if0 -> f0__write__if1 [label="[else]", fontsize=9];
+      f0__write__if1 -> f0__write__3 [label="[reworking]", fontsize=9];
+      f0__write__if1 -> f0__write__4 [label="[else]", fontsize=9];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
@@ -53,18 +58,21 @@ digraph EpicSplit {
     legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
     legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
     subgraph cluster_legend_state {
-      label="a state: what it runs, top to bottom";
+      label="a state: what it runs, along its arrows";
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
-      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_call [label="a node call\nits docstring;\ndrawn once, at its first use", shape=box, fillcolor=white];
       legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
       legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
       legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
       legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
       legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
       legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_if [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      legend_then [label="one side of an if", shape=plaintext, style=""]; legend_else [label="the other side", shape=plaintext, style=""];
+      legend_if -> legend_then [label="[condition]", fontsize=9]; legend_if -> legend_else [label="[else]", fontsize=9];
       legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
-      legend_handoff -> legend_name [style=invis];
+      legend_handoff -> legend_name [style=invis]; legend_name -> legend_if [style=invis];
     }
   }
 }

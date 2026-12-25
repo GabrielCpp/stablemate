@@ -18,8 +18,15 @@ digraph Judge {
       f0__check__0 [label="count_journeys\nCount the user journeys of a\nmilestone folder.", shape=box, fillcolor=white];
       f0__check__1 [label="check_story\nList the faults of one written story\nagainst the story shape, one line\neach.", shape=box, fillcolor=white];
       f0__check__2 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
-      f0__check__0 -> f0__check__1 [style=invis];
-      f0__check__1 -> f0__check__2 [style=invis];
+      f0__check__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__check__if0 -> f0__check__0 [label="[isinstance(self.split, Epics)]", fontsize=9];
+      f0__check__if0 -> f0__check__1 [label="[else]", fontsize=9];
+      f0__check__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__check__0 -> f0__check__if1;
+      f0__check__1 -> f0__check__if1;
+      f0__check__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__check__if1 -> f0__check__out0 [label="[found]", fontsize=9];
+      f0__check__if1 -> f0__check__2 [label="[else]", fontsize=9];
     }
     subgraph cluster_f0__read {
       label="read"; fontsize=12;
@@ -29,13 +36,13 @@ digraph Judge {
       f0__read__1 [label="AGENT read-stories.md\nread the stories against the request\nNEW session each time", shape=note, fillcolor="lightyellow"];
       f0__read__2 [label="split_text\nRender one split as the text a\nreader judges.", shape=box, fillcolor=white];
       f0__read__3 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
-      f0__read__0 -> f0__read__1 [style=invis];
-      f0__read__1 -> f0__read__2 [style=invis];
-      f0__read__2 -> f0__read__3 [style=invis];
+      f0__read__0 -> f0__read__1;
+      f0__read__1 -> f0__read__2;
+      f0__read__2 -> f0__read__3;
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
-    f0____start -> f0__check__0 [lhead=cluster_f0__check];
+    f0____start -> f0__check__if0 [lhead=cluster_f0__check];
     f0__check__2 -> f0____end [label="the check found a fault", color=darkgoldenrod, ltail=cluster_f0__check];
     f0__check__2 -> f0__read__0 [label="no fault: read the split", tooltip="before", ltail=cluster_f0__check, lhead=cluster_f0__read];
     f0__read__3 -> f0____end [label="split read: report what it found", color=darkgoldenrod, ltail=cluster_f0__read];
@@ -52,18 +59,21 @@ digraph Judge {
     legend_c -> legend_d [label="await: parked on an operator gate", style=dashed, color=darkorange];
     legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];
     subgraph cluster_legend_state {
-      label="a state: what it runs, top to bottom";
+      label="a state: what it runs, along its arrows";
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
-      legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
+      legend_call [label="a node call\nits docstring;\ndrawn once, at its first use", shape=box, fillcolor=white];
       legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
       legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
       legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
       legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
       legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
       legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_if [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      legend_then [label="one side of an if", shape=plaintext, style=""]; legend_else [label="the other side", shape=plaintext, style=""];
+      legend_if -> legend_then [label="[condition]", fontsize=9]; legend_if -> legend_else [label="[else]", fontsize=9];
       legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
-      legend_handoff -> legend_name [style=invis];
+      legend_handoff -> legend_name [style=invis]; legend_name -> legend_if [style=invis];
     }
   }
 }
