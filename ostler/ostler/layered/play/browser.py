@@ -108,7 +108,8 @@ class Browser:
             focus = next(iter(seen(focused.aria_snapshot())), None)
             typed, start, end = focused.evaluate(SELECTED) or (None, None, None)
             selected = None if start is None or end is None else (start, end)
-        return Shown(seen(self.page.locator("body").aria_snapshot()), self.page.title(),
+        body = self._try(lambda: self.page.locator("body").aria_snapshot(), f"{came.path} shows no page")
+        return Shown(seen(body), self.page.title(),
                      came.path + (f"?{came.query}" if came.query else ""), focus, typed, selected)
 
     def use(self, what: str, line: Line, nth: int, behind: int, value: Any) -> None:
@@ -120,11 +121,11 @@ class Browser:
         acts: dict[str, Callable[[], Any]] = {"type": lambda: found.fill(value), "key": lambda: found.press(value)}
         self._try(acts.get(what, found.click), f"a person cannot {what} {line.role} {line.text!r}")
 
-    def _try(self, does: Callable[[], Any], lost: str) -> None:
+    def _try(self, does: Callable[[], Any], lost: str) -> Any:
         from playwright.sync_api import Error
 
         try:
-            does()
+            return does()
         except Error as gone:
             raise Lost(f"{lost}: {gone.message.splitlines()[0]}") from gone
 

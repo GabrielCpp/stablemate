@@ -132,6 +132,13 @@ def test_a_part_no_play_can_read_is_named(ask):
     assert "not judged  Home: a page that shows Pages" in said
 
 
+def test_a_picture_opened_where_a_page_should_be_is_a_mismatch(ask):
+    code, said = ask("run", [HOME.replace('"/"', '"/logo.svg"')], {"/logo.svg": LOGO})
+
+    assert code == 1
+    assert "Home" in said and "/logo.svg shows no page" in said
+
+
 def test_a_linked_page_is_kept_under_its_own_name_only(ask, look):
     ask("look", [ABOUT, LINKED], {"/": "<h1>Home</h1><a href=/about>About</a>", "/about": "<h1>About us</h1>"})
 
