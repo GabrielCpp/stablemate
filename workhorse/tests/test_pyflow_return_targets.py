@@ -78,3 +78,9 @@ def test_a_churn_gate_returns_to_the_state_it_guards():
     operator = state_graph(Churning).state("operator")
     assert operator is not None
     assert [(edge.target, edge.dynamic) for edge in operator.edges] == [("write", False)]
+
+
+def test_the_arrow_to_a_churn_gate_says_why_it_is_taken():
+    write = state_graph(Churning).state("write")
+    assert write is not None
+    assert [edge.reason for edge in write.edges if edge.target == "operator"] == ["entered too many times"]

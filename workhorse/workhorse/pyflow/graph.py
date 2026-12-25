@@ -226,6 +226,7 @@ def _read_state(cls: type[Workflow], spec: StateSpec, workflow_dir: Path | None)
                 target=gate,
                 kind="continue",
                 dangling=gate not in cls.state_names(),
+                reason="entered too many times",
                 binds=(("state", spec.name),),
             )
         )
