@@ -10,6 +10,7 @@ A person sends a picture with a title, and a language model of another company w
 
 ```python
 from ostler.words import *
+from .shared.every_command import EveryCommand
 from .shared.bar import Bar
 from .entries.studio import Studio
 from .entries.no_such_page import NoSuchPage
@@ -19,7 +20,10 @@ from .entries.other_words import OtherWords
 class StudioService(Service):
     """Keeps pictures that a person sends, with a title written by a model."""
     entries = (Studio, NoSuchPage, AddByCommand, OtherWords)
-    shared = (Bar,)
+    shared = (Bar, EveryCommand)
+    without = {"start": "it prints nothing and does no work of its own",
+               "stop": "a picture that is sent is cut off like any other",
+               "logs": "it prints no line while it runs"}
 ```
 
 `entries/studio.py`
@@ -129,6 +133,16 @@ class Bar(Around):
     """The bar every page has."""
     entries = "all"; on = page
     frame = Column(Row(Icon("boat", name="Studio", width="24px"), Space(), Link("Pictures", goes=Goes("/"))), Inside())
+```
+
+`shared/every_command.py`
+
+```python
+class EveryCommand(Around):
+    """How the options of each command are read."""
+    entries = "all"; on = command
+    again = "last"
+    options = Options(unknown="anything else", equals="read")
 ```
 
 `core/bad_title.py`

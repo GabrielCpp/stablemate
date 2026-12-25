@@ -71,4 +71,5 @@ A template may use `{{ repo }}`, `{{ repos["name"] }}` for another repository, `
 
 - **Another book's app** that this one calls is a `Place` on `call`, as any company is. The stack may run the real one in place of a stand-in: give the caller its address and leave the place out of `stands_in_for`.
 - **Machines and cloud parts** are a book of their own, whose entry is the command that makes them. [Servers](example-servers.md) shows one.
-- **A store two apps share** is one `Place` in each book, with the other app under `read_by`.
+- **A store two apps share** is one `Place` in each book, with the other app under `read_by`. Its product then belongs to the book, because a builder who chose another would cut the other app off: `at = At(store, product="Acme Identity", shared_with="the web app")`.
+- **A company's product that remembers**, such as a sign-in service that keeps accounts, is played on its emulator. Write it as that same `At(store, product=, shared_with=)`, run the emulator as a part, and list the book under its `keeps`. The play then follows what it holds, as it does for any store. A stand-in gives captured answers and remembers nothing.

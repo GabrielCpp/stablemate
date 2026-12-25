@@ -10,6 +10,7 @@ A person drags cards between columns and types a draft that saves itself. The ap
 
 ```python
 from ostler.words import *
+from .shared.every_command import EveryCommand
 from .shared.signed_in_only import SignedInOnly
 from .entries.sign_in import SignIn
 from .entries.board import Board
@@ -22,7 +23,9 @@ from .entries.no_such_page import NoSuchPage
 class WiderService(Service):
     """A board of cards that a person drags, filters and opens."""
     entries = (AskCards, SignIn, Board, Listens, Export, AnythingElse, NoSuchPage)
-    shared = (SignedInOnly,)
+    shared = (SignedInOnly, EveryCommand)
+    without = {"stop": "a card that is saved is kept before it is answered",
+               "logs": "it prints no line while it runs"}
 ```
 
 `entries/ask_cards.py`
@@ -133,6 +136,16 @@ class SignedInOnly(Around):
     entries = (Board,)
     open_to = SignedIn
     answers = {NotSignedIn: Goes(SignIn, back_to="here")}
+```
+
+`shared/every_command.py`
+
+```python
+class EveryCommand(Around):
+    """How the options of each command are read."""
+    entries = "all"; on = command
+    again = "last"
+    options = Options(unknown="anything else", equals="read")
 ```
 
 `core/ask_slowly.py`
