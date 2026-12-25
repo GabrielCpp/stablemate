@@ -184,6 +184,29 @@ def test_only_the_checkers_lines_are_held_in_a_file_both_wrote(app: Path, spec: 
     assert hold_tests(LOG, record, StackTarget()).changed == ([f"{app}/{TEST}"] if changed else [])
 
 
+@pytest.mark.parametrize(
+    ("between", "changed"),
+    [
+        ("\n\ndef test_total_of_nothing():\n    assert total(0, 0) == 0\n", False),
+        ("\n    return\n", True),
+    ],
+    ids=["a test of its own", "a line inside the checker's test"],
+)
+def test_the_builder_may_write_between_two_tests_of_the_checker_and_not_inside_one(app: Path, spec: Path, between: str, changed: bool) -> None:
+    first = "\n\ndef test_total_adds():\n    expected = 3\n"
+    rest = "\n    assert total(1, 2) == expected\n"
+    second = "\n\ndef test_total_adds_more():\n    assert total(2, 2) == 4\n"
+    _open(app, spec)
+    (app / TEST).write_text("from app import total\n" + first + rest + second, encoding="utf-8")
+    record = _prove(app, spec, _result(_defect(app))).record
+    assert record is not None
+
+    kept = first + between + rest + second if changed else first + rest + between + second
+    (app / TEST).write_text("from app import total\n" + kept, encoding="utf-8")
+
+    assert bool(hold_tests(LOG, record, StackTarget()).changed) is changed
+
+
 def test_a_remark_about_a_generated_file_is_dropped(app: Path) -> None:
     kept, dropped = (QaRemark(target=target, issue="odd", category="Style", cause="c") for target in ("app.py:1", "AGENTS.md:3"))
     repos = [RepoRange(path=str(app), base="a", head="b", dirty=False, generated=["AGENTS.md"])]

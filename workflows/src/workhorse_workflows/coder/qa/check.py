@@ -238,14 +238,26 @@ def close_check(logger: logging.Logger, spec_dir: str) -> CheckRecord:
     return _save(spec_dir, record.model_copy(update={"closed": True}))
 
 
+def _parts(run: list[str]) -> list[list[str]]:
+    """The run cut at each blank line that a line of its shallowest indent follows, so a test keeps the blank lines of its own body."""
+    depths = [len(line) - len(line.lstrip()) if line.strip() else None for line in run]
+    shallowest = min((depth for depth in depths if depth is not None), default=0)
+    parts: list[list[str]] = [[]]
+    for at, line in enumerate(run):
+        if at and depths[at] == shallowest and depths[at - 1] is None:
+            parts.append([])
+        parts[-1].append(line)
+    return [part for part in ("\n".join(part).strip("\n").split("\n") for part in parts) if any(part)]
+
+
 def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
-    """Whether every run of lines the checker wrote into *rel* still stands there, unbroken. The builder may change the lines around them."""
+    """Whether each test the checker wrote into *rel* still stands there, unbroken. The builder may write before, between and after them."""
     written = open_repo(root).git.diff("--unified=0", "--no-renames", "--no-color", "--no-ext-diff", built, checked, "--", rel)
     _, *hunks = written.split("\n@@ ")
     runs = [[line[1:] for line in hunk.split("\n")[1:] if line.startswith("+")] for hunk in hunks]
     path = root / rel
     now = "\n" + path.read_text(encoding="utf-8", errors="replace") + "\n" if path.is_file() else ""
-    return all("\n" + "\n".join(run) + "\n" in now for run in runs if run)
+    return all("\n" + "\n".join(part) + "\n" in now for run in runs for part in _parts(run))
 
 
 def _red_head(defect: QaDefect) -> str:
