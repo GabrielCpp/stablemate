@@ -78,7 +78,7 @@ class Memory:
             for name, kept in columns(place).items():
                 if root(kept.of[0]) is root(field):
                     out += [row[name] for row in rows if row.get(name) is not None]
-        return [value for value in dict.fromkeys(out) if not self.draws.inside(str(value))]
+        return [value for value in {repr(one): one for one in out}.values() if not self.draws.inside(str(value))]
 
     def play(self, move: words.Move) -> Reply:
         kind: Any = type(move)

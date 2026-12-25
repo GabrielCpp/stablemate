@@ -74,3 +74,16 @@ def test_a_read_of_a_file_that_is_not_there_is_refused_where_the_book_says_so():
     read = checking.opened(BOOKS / "agent")["ReadPrompt"]
 
     assert Memory(BOOKS / "agent").play(read()).refused
+
+
+def test_a_kept_list_is_one_known_value():
+    class Album(words.Record):
+        tags = words.Field([str])
+
+    class Albums:
+        tags = words.Keeps(Album.tags)
+
+    memory = Memory(BOOKS / "maps")
+    memory.tables[Albums] = [{"tags": ["sea"]}, {"tags": ["sun"]}, {"tags": ["sea"]}]
+
+    assert memory.known(Album.tags) == [["sea"], ["sun"]]
