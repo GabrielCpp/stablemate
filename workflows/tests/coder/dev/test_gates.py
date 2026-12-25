@@ -200,13 +200,14 @@ def test_a_service_with_no_path_is_listed_at_the_repo_root(repo: Path) -> None:
     assert "`api` at `.`" in _call(declared_services, repo_dir=str(repo)).text
 
 
-def test_a_workspace_that_declares_no_services_says_nothing_rather_than_guessing(
-    repo: Path,
-) -> None:
-    """The prompt reads an empty `text` as "go and look", which beats a confident list."""
+def test_a_repo_that_declares_no_services_is_listed_by_its_workspace_name(repo: Path) -> None:
+    """The plan gate refuses every other spelling, and the folder's name is one."""
     _agents(repo, "repo: {name: acme}\n")
 
-    assert _call(declared_services, repo_dir=str(repo)).text == ""
+    text = _call(declared_services, repo_dir=str(repo)).text
+
+    assert repo.name != "acme"
+    assert text == f"- **acme** (`{repo}`): declares no services"
 
 
 def test_a_planned_service_is_matched_by_the_path_it_is_declared_at(repo: Path) -> None:

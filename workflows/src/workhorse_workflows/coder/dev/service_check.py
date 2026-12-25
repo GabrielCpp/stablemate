@@ -171,21 +171,18 @@ def gate_command(
 def declared_services(
     logger: logging.Logger, repo_dir: str = "", workspace: str = ""
 ) -> GateList:
-    """The services each repo declares, as `name` at `path` — for the planner."""
+    """Every repo of the workspace and the services it declares, for the planner."""
     repos = resolve_workspace(workspace, repo_dir)
     lines = []
     for name, info in sorted(repos.items()):
         services = info.get("services")
-        if not isinstance(services, dict) or not services:
-            continue
+        declared = services if isinstance(services, dict) else {}
         listed = ", ".join(
             f"`{service}` at `{normalize_service_path(entry.get('path') if isinstance(entry, dict) else '')}`"
-            for service, entry in services.items()
+            for service, entry in declared.items()
         )
-        lines.append(f"- **{name}** (`{info.get('path', '')}`): {listed}")
-    if not lines:
-        logger.info("no repo in this workspace declares services")
-        return GateList()
+        lines.append(f"- **{name}** (`{info.get('path', '')}`): {listed or 'declares no services'}")
+    logger.info("the workspace has %d repo(s)", len(lines))
     return GateList(text="\n".join(lines))
 
 

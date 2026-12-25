@@ -65,15 +65,13 @@ calls what you change, and one test for each criterion. A `plan.md` already ther
 yours from an earlier visit, so amend it. Search the tree before you add a function, by name, by
 behaviour and by signature. Return the plan's structure in the result, because the run picks the
 checks from its `services`.
-{% if services %}
-A service is an entry under `services:` of its repo's `agents.yml`:
+A service is an entry under `services:` of its repo's `agents.yml`. The bold name is the
+`repo` to return, whatever the folder is called:
 
 {{ services }}
 
-A directory no entry names needs `new_service`.
-{% else %}
-No repo here declares `services:`. Take them from the layout, and give each its path.
-{% endif %}
+A directory no entry names needs `new_service`. Take the services of a repo that declares
+none from its layout.
 
 ## 3. Build
 

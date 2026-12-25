@@ -15,7 +15,9 @@ class PlanService(CoderResult):
     """One service the plan changes: where it lives, what it is, what to read, what to do."""
 
     repo: str = Field(
-        default="", description="The workspace repo this service lives in."
+        default="",
+        description="The workspace's name for the repo this service lives in, as the brief "
+        "lists it. It can differ from the folder's name.",
     )
     path: str = Field(
         default="",
