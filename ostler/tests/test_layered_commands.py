@@ -32,6 +32,7 @@ def test_check_refuses_a_broken_layered_book_and_says_where(shelf, capsys):
 
 def test_check_names_the_capture_the_book_does_not_hold(shelf, capsys):
     shutil.copytree(BOOKS / "notes", shelf / "notes")
+    (shelf / "notes" / "captures" / "flags.json").unlink()
 
     assert main(["check", "services.acme.notes"]) == 1
     assert "places/flags.py names captures/flags.json, and the book holds no such file" in capsys.readouterr().out

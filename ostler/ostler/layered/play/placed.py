@@ -5,8 +5,10 @@ from typing import Any
 
 from ostler import words
 from ostler.layered.play.calling import Came
+from ostler.layered.play.outside import Outside
 from ostler.servicebook import wire
-from ostler.servicebook.stack import Part, Stack, StackError
+from ostler.servicebook.parts import Part
+from ostler.servicebook.stack import Stack, StackError
 
 
 class Placed:
@@ -25,6 +27,26 @@ class Placed:
         part = self._part(program=True)
         ran = self.stack.run(part.name, words, self.stack.settings(part.name))
         return Came(ran.code, ran.out, ran.err)
+
+    def outside(self) -> Outside | None:
+        """The part that stands in for the companies the book names, when the stack has one."""
+        part = next((part for part in self.stack.parts.values() if part.stands_in_for), None)
+        return Outside(self.stack.at(part.address or part.name), part.stands_in_for) if part else None
+
+    def cut(self) -> bool:
+        """Takes away the parts that keep what the book's app stores. Answers whether there is one."""
+        for part in self._keeping():
+            self.stack.stop(part)
+        return bool(self._keeping())
+
+    def restore(self) -> None:
+        for part in self._keeping():
+            self.stack.start(part)
+            if part in self.stack.answering():
+                self.stack.wait(part)
+
+    def _keeping(self) -> list[Part]:
+        return [part for part in self.stack.parts.values() if self.module in part.keeps]
 
     def settings(self, ns: Mapping[str, Any]) -> dict[Any, Any]:
         """The value the stack gives to each setting of the book, under the first of its names that the stack sets."""

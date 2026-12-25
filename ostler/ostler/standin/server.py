@@ -30,9 +30,15 @@ class Flags:
         self.lock = threading.Lock()
         self.values = {item["key"]: list(item["values"]) for item in definitions}
         self.versions = dict.fromkeys(self.values, 1)
-        self.users: dict[str, dict[str, str]] = {key: {} for key in self.values}
+        self.users: dict[str, dict[str, Any]] = {key: {} for key in self.values}
         self.reads: list[dict[str, Any]] = []
         self.streams: dict[Frames, Callable[[str], tuple[str, dict[str, Any]]]] = {}
+
+    def offer(self, key: str, values: list[Any]) -> None:
+        """Takes in a flag nobody declared when the stand-in started."""
+        with self.lock:
+            if key not in self.values:
+                self.values[key], self.versions[key], self.users[key] = values, 1, {}
 
     def subscribe(self, user: str | None = None) -> Frames:
         """A stream of SDK frames: the whole of every flag for a server SDK, or one user's values for a client SDK
@@ -59,10 +65,10 @@ class Flags:
         for stream, frame in self.streams.items():
             stream.put(frame(key))
 
-    def new_user(self, key: str) -> str:
+    def new_user(self, key: str) -> Any:
         return self.values[key][-1]
 
-    def put(self, key: str, user: str, value: str) -> str | None:
+    def put(self, key: str, user: str, value: Any) -> Any:
         with self.lock:
             before = self.users[key].get(user)
             if before != value:
@@ -75,7 +81,7 @@ class Flags:
             if self.users[key].pop(user, None) is not None:
                 self.changed(key)
 
-    def value_for(self, key: str, user: str) -> str:
+    def value_for(self, key: str, user: str) -> Any:
         with self.lock:
             return self.users[key].get(user, self.new_user(key))
 

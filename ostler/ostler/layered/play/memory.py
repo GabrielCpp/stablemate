@@ -3,6 +3,7 @@
 import copy
 import json
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from functools import cmp_to_key
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from ostler.layered.play.draws import Draws, Unsaid
 EMPTY = "nothing"
 TAKEN = "taken"
 KEPT_BY_THE_APP = ("store", "file")
+FIXED = (str, int, float)
 PICKS = ("read", "list", "change", "delete", "move", "lend", "set")
 
 
@@ -45,13 +47,22 @@ class Reply:
         raise Unsaid(f"the field {root(wanted).__dict__.get('name')} of an answer that does not give it")
 
 
+@dataclass
+class Call:
+    """One use of a thing outside: the move, the answer it got, and the capture that holds that answer."""
+
+    move: words.Move
+    picked: Any = None
+    capture: Path | None = None
+
+
 class Memory:
     def __init__(self, book: Path) -> None:
         self.book = book
         self.draws = Draws()
         self.tables: dict[type, list[dict[str, Any]]] = {}
-        self.told: dict[type, Any] = {}
-        self.sent: list[words.Move] = []
+        self.told: dict[Any, Any] = {}
+        self.sent: list[Call] = []
         self.settings: dict[Any, Any] = {}
 
     def snapshot(self) -> tuple[Any, ...]:
@@ -102,10 +113,17 @@ class Memory:
     def _outside(self, move: words.Move) -> Reply:
         """A thing outside answers with the capture of the answer the play picked for it."""
         kind: Any = type(move)
-        self.sent.append(move)
-        picked = self.told.get(kind.to, next((name for name in kind.answers if name is not None), None))
+        call = Call(move)
+        self.sent.append(call)
+        picked = self.told.get(kind, usual(kind))
         if picked is None or picked not in kind.answers:
             return self._silent(kind)
+        call.picked = picked
+        reply, call.capture = self.answered(kind, picked)
+        return reply
+
+    def answered(self, kind: Any, picked: Any) -> tuple[Reply, Path]:
+        """One answer of a thing outside, as its capture holds it."""
         said = kind.answers[picked]
         captured = capture_of(said)
         if captured is None:
@@ -124,8 +142,8 @@ class Memory:
             elif isinstance(value, words.Keeps):
                 values.setdefault(name, at_path(told, path_of(kind.to, value)))
         if isinstance(said, words.refused):
-            return Reply(picked, refused=True, values=values, fields=reached, reason=reason_of(said, told))
-        return Reply(picked, values=values, fields=reached)
+            return Reply(picked, refused=True, values=values, fields=reached, reason=reason_of(said, told)), file
+        return Reply(picked, values=values, fields=reached), file
 
     def _kept(self, move: words.Move) -> Reply:
         kind: Any = type(move)
@@ -195,7 +213,7 @@ class Memory:
         takes = kind.takes if isinstance(kind.takes, dict) else {}
         rows = getattr(kind, "rows", None)
         if isinstance(takes.get("rows"), dict):
-            return [name for name in takes["rows"] if name in cols]
+            return [name for name, value in takes["rows"].items() if name in cols and not isinstance(value, FIXED)]
         if rows is not None and not isinstance(rows, words.Listed):
             return [name_of(kind.to, row) for row in many(rows)]
         if isinstance(rows, words.Listed):
@@ -208,8 +226,8 @@ class Memory:
 
     def _picked(self, kind: Any, given: dict[str, Any], table: list[dict[str, Any]]) -> list[dict[str, Any]]:
         fixed = kind.takes.get("rows") if isinstance(kind.takes, dict) else None
-        fixed = {n: v for n, v in fixed.items() if isinstance(v, (str, int, float))} if isinstance(fixed, dict) else {}
-        keys = [name for name in self._keys(kind, given) if name not in fixed and name in given]
+        fixed = {n: v for n, v in fixed.items() if isinstance(v, FIXED)} if isinstance(fixed, dict) else {}
+        keys = [name for name in self._keys(kind, given) if name in given]
         hit = [
             row
             for row in table
@@ -307,6 +325,11 @@ class Memory:
             elif isinstance(given, tuple):
                 out.values[name] = told
         return out
+
+
+def usual(kind: Any) -> Any:
+    """The answer a thing outside gives when nothing else is asked of it: the first one the move names."""
+    return next((name for name in kind.answers if name is not None), None)
 
 
 def _ranked(value: Any) -> Any:

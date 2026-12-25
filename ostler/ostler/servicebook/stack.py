@@ -18,37 +18,15 @@ import yaml
 from ostler.servicebook.certificate import certify
 from ostler.servicebook.folders import Folders, folders_told
 from ostler.servicebook.fresh import new_secret, ports_of
+from ostler.servicebook.parts import Part, Seed
 from ostler.servicebook.shell import Ran, run
+from ostler.servicebook.standing import standing_in
 from ostler.servicebook.waiting import patience, patiently
 from ostler.servicebook.templates import StackError, Told, filled
 
 IMAGE = "python:3.12-slim"
 OUTPUTS = "/stablemate/outputs.env"
 WAIT_SECONDS = 120
-
-
-@dataclass
-class Part:
-    name: str
-    about: str
-    define: str
-    address: str | None = None
-    scheme: str = "http"
-    once: bool = False
-    program: bool = False
-    desktop: bool = False
-    needs: tuple[str, ...] = ()
-    outputs: tuple[str, ...] = ()
-    forwards: Mapping[str, str] = field(default_factory=dict)
-    serves: tuple[str, ...] = ()
-
-
-@dataclass
-class Seed:
-    name: str
-    why: str
-    about: str = ""
-    define: str = ""
 
 
 @dataclass
@@ -190,7 +168,7 @@ class Stack:
         self.cut(part) if part in self.answering() else self._compose("stop", "--timeout", "5", part.name)
 
     def start(self, part: Part) -> None:
-        self.restore(part) if part in self.answering() else self._compose("start", part.name)
+        self.restore(part) if part in self.answering() else self._compose("up", "--detach", "--no-deps", "--wait", part.name)
 
     def cut(self, part: Part) -> None:
         self._gate("cut", part.name)
@@ -324,6 +302,8 @@ class Stack:
         """What the template of one service gives: a container's definition, or what a desktop app launches with."""
         part = self.parts[name]
         file = self.folder / part.define
+        if part.stands_in_for and not file.is_file():
+            return standing_in(IMAGE, self.port(part))
         if not file.is_file():
             raise StackError(f"{self.file}: {part.name} has no definition at {part.define}")
         return dict(yaml.safe_load(filled(file, self._values(part), self.repository)) or {})
@@ -394,5 +374,6 @@ def read_stack(
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
                                  bool(body.get("desktop") or body.get("mobile")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
-                                 body.get("forwards") or {}, tuple(body.get("serves") or ()))
+                                 body.get("forwards") or {}, tuple(body.get("serves") or ()), tuple(body.get("keeps") or ()),
+                                 tuple(body.get("stands_in_for") or ()))
     return stack

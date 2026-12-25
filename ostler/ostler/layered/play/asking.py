@@ -31,6 +31,7 @@ class Asked:
     why: str
     other: str = ""
     person: dict[str, Any] = field(default_factory=dict)
+    told: dict[Any, Any] = field(default_factory=dict)
 
 
 def place_name(name: str, taken: words.From) -> str:

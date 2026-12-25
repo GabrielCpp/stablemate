@@ -55,7 +55,7 @@ def run(root: Path, args: argparse.Namespace) -> int:
         app = Placed(stack, args.service)
         stack.down()
         stack.up()
-        played = Session(ns, folder, app, app.settings(ns)).play(only)
+        played = Session(ns, folder, app, app.settings(ns), app.outside()).play(only)
     except StackError as gone:
         print(f"could not judge: {gone}", file=sys.stderr)
         return NOT_JUDGED

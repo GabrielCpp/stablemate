@@ -4,12 +4,12 @@ from collections.abc import Iterator
 from typing import Any
 
 from ostler import words
-from ostler.layered import walking
+from ostler.layered import walking, wiring
 from ostler.layered.links import core_of, root
 from ostler.layered.play.asking import LEFT_OUT, TYPED, Asked, fits
 from ostler.layered.play.draws import COUNTED_FROM, Unsaid, fitting
 from ostler.layered.play.expecting import arounds
-from ostler.layered.play.memory import Memory
+from ostler.layered.play.memory import KEPT_BY_THE_APP, Memory, usual
 
 ADDS = ("add", "write", "append", "add or change")
 WIDE = "\N{GRINNING FACE}"
@@ -21,14 +21,20 @@ class Picker:
 
     def __init__(self, ns: dict[str, Any], memory: Memory) -> None:
         self.ns, self.memory, self.number = ns, memory, 0
+        self.shared: set[str] = set()
+        self.captured = list(captured(ns, memory))
 
     def base(self, entry: Any) -> dict[str, Any]:
         out = {}
         for name, source in self.inputs(entry).items():
             asked = source.k.get("of")
-            known = self.memory.known(asked) if self.points(entry, asked) else []
-            out[name] = known[-1] if known else self.fresh(asked)
+            known = self.known(asked) if self.points(entry, asked) else []
+            out[name] = known[-1] if known else accepted(source, self.fresh(asked))
         return out
+
+    def known(self, asked: Any) -> list[Any]:
+        """The values of a field that a thing outside names, then those that a place of the app holds."""
+        return [*(value for field, value in self.captured if root(field) is root(asked)), *self.memory.known(asked)]
 
     def inputs(self, entry: Any) -> dict[str, words.From]:
         taken: dict[str, Any] = {}
@@ -90,7 +96,11 @@ class Picker:
     def varied(self, entry: Any) -> Iterator[Asked]:
         """Each other use of the entry. The plain values are picked again for each one, so ids stay true."""
         for name, source in self.inputs(entry).items():
-            for why, value in self.values(name, source):
+            tries = list(self.values(name, source))
+            if name not in (entry.takes or {}):
+                tries = [one for one in tries if one[1] is LEFT_OUT or name not in self.shared]
+                self.shared.add(name)
+            for why, value in tries:
                 sends = self.base(entry)
                 sends[name] = value
                 yield Asked(entry, sends, f"{source.k.get('name', name)} {why}")
@@ -102,6 +112,7 @@ class Picker:
             yield "left out", LEFT_OUT
         if not isinstance(wanted, words.Field):
             return
+        yield from ((f"like `{one}`", one) for one in examples(source) if one.strip() or place not in ("path", "argument"))
         kind = wanted.of[0] if wanted.of else str
         if wanted.k.get("drawn"):
             yield "that names nothing", self.fresh(wanted)
@@ -120,6 +131,42 @@ class Picker:
         if place == "body" and "starts" not in source.k:
             yield "that is null", None
             yield "of another type", 7 if kind is not int and kind is not float else "seven"
+
+
+def examples(source: words.From) -> list[str]:
+    """The texts that the rule of an input gives as its examples."""
+    given = [example[0] for example in getattr(source.k.get("check"), "examples", ())]
+    return [one[0] for one in given if len(one) == 1 and isinstance(one[0], str)]
+
+
+def accepted(source: words.From, value: Any) -> Any:
+    """The value, or the first example of the input's rule when the rule makes nothing of the value."""
+    check = source.k.get("check")
+    if check is None or not isinstance(value, str) or check(value):
+        return value
+    return next((one for one in examples(source) if check(one)), value)
+
+
+def captured(ns: dict[str, Any], memory: Memory) -> Iterator[tuple[Any, Any]]:
+    """Each value that the usual answer of a thing outside holds, with its field."""
+    for move in wiring.sub_of(ns, words.Move):
+        if is_outside(move) and usual(move) is not None:
+            try:
+                reply, _ = memory.answered(move, usual(move))
+            except Unsaid:
+                continue
+            yield from (pair for pair in reply.fields if pair[1] is not None)
+
+
+def is_outside(move: Any) -> bool:
+    return move.to is not None and move.to.at.surface.name not in KEPT_BY_THE_APP
+
+
+def outside(ns: dict[str, Any], core: Any) -> Iterator[tuple[Any, Any]]:
+    """Each answer, beside the usual one, of each thing outside that a core asks."""
+    for move in dict.fromkeys(walking.moves(core, ns)):
+        if hasattr(move, "does") and is_outside(move):
+            yield from ((move, answer) for answer in move.answers if answer != usual(move))
 
 
 def texts(wanted: words.Field, place: str) -> Iterator[tuple[str, str]]:

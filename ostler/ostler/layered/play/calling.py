@@ -41,6 +41,10 @@ class App(Protocol):
 
     def command(self, words: list[str]) -> Came: ...
 
+    def cut(self) -> bool: ...
+
+    def restore(self) -> None: ...
+
 
 @dataclass
 class Sent:

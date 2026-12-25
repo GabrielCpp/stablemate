@@ -24,7 +24,7 @@ def test_an_app_that_does_what_its_book_says_is_green():
 
     assert came.findings == []
     assert came.steps["call"] > 50 and came.steps["command"] > 5
-    assert {each.partition(", ")[2] for each in came.never} == {"StoreDown"}
+    assert came.never == []
 
 
 @pytest.mark.parametrize(("broken", "entry"), [
@@ -48,12 +48,14 @@ def on_a_stack(tmp_path, monkeypatch):
         servers.append(server)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         web = Part("web", "", "", address="web", serves=serves)
+        rows = Part("rows", "", "", keeps=serves)
         tool = Part("tool", "", "", program=True, serves=serves)
         came = []
         stack = SimpleNamespace(
-            file=tmp_path / "stack.yml", parts={"web": web, "tool": tool}, settings=lambda _: {},
+            file=tmp_path / "stack.yml", parts={"web": web, "tool": tool, "rows": rows}, settings=lambda _: {},
             up=lambda: came.append("up"), down=lambda: came.append("down"),
             at=lambda _: f"http://web.localhost:{server.server_port}", run=lambda _, words, __: app.command(words),
+            stop=lambda part: app.cut(), start=lambda part: app.restore(), answering=list,
         )
         monkeypatch.setattr("ostler.layered.commands.open_v1_stack", lambda *_, **__: stack)
         return came

@@ -14,9 +14,10 @@ from ostler.layered.play import cases
 from ostler.layered.play.asking import Asked
 from ostler.layered.play.calling import App, held, send
 from ostler.layered.play.draws import Unsaid
-from ostler.layered.play.expecting import Expected, arounds, expected
+from ostler.layered.play.expecting import Expected, expected
 from ostler.layered.play.matching import Difference, lined_up
-from ostler.layered.play.memory import Memory
+from ostler.layered.play.memory import Call, Memory
+from ostler.layered.play.outside import Outside, refuse_unknown
 from ostler.layered.play.showing import told_as
 
 ANYTHING_ELSE = "anything else"
@@ -53,8 +54,9 @@ class Played:
 
 
 class Session:
-    def __init__(self, ns: dict[str, Any], book: Path, app: App, settings: dict[Any, Any] | None = None) -> None:
-        self.ns, self.app = ns, app
+    def __init__(self, ns: dict[str, Any], book: Path, app: App, settings: dict[Any, Any] | None = None,
+                 outside: Outside | None = None) -> None:
+        self.ns, self.app, self.outside = ns, app, outside
         self.memory = Memory(book)
         self.memory.settings = settings or {}
         self.pick = cases.Picker(ns, self.memory)
@@ -70,6 +72,7 @@ class Session:
                 break
             if not only or asked.entry.__name__ in only or cases.adds(self.ns, asked.entry):
                 self.step(asked)
+        self.without_store(only)
         self.played.never = list(self.missed(only))
         return self.played
 
@@ -95,6 +98,34 @@ class Session:
         for entry in deleting:
             yield Asked(entry, self.base(entry), "")
             yield from self.varied(entry)
+        told: set[Any] = set()
+        for entry in self.entries:
+            for move, answer in self.answers(entry):
+                if (move, answer) in told and move not in dict(cases.outside(self.ns, core_of(entry))):
+                    continue
+                told.add((move, answer))
+                if cases.changes(self.ns, entry):
+                    yield from (Asked(one, self.base(one), "to have one more") for one in adding[-1:])
+                why = f"when {move.__name__} " + ("gets no answer" if answer is None else f"answers {answer}")
+                yield Asked(entry, self.base(entry), why, told={move: answer})
+
+    def answers(self, entry: Any) -> Iterator[tuple[Any, Any]]:
+        """The other answers of what an entry asks outside, first in what runs before it."""
+        for core in (*(gate for gate, _ in wiring.gates(self.ns, entry)), core_of(entry)):
+            if core is not None:
+                yield from cases.outside(self.ns, core)
+
+    def without_store(self, only: Collection[str]) -> None:
+        """Each entry once more while nothing the app keeps can be reached."""
+        stores = {place: None for place in wiring.sub_of(self.ns, words.Place) if place.at.surface.name == "store"}
+        if not stores or len(self.played.findings) >= ENOUGH or not self.app.cut():
+            return
+        try:
+            for entry in self.entries:
+                if core_of(entry) and (not only or entry.__name__ in only):
+                    self.step(Asked(entry, self.base(entry), "while its store is gone", told=stores), back=True)
+        finally:
+            self.app.restore()
 
     def base(self, entry: Any) -> dict[str, Any]:
         try:
@@ -115,12 +146,16 @@ class Session:
     def step(self, asked: Asked, *, back: bool = False) -> None:
         kept = self.memory.snapshot()
         entry, surface = asked.entry, asked.entry.on.name
+        self.memory.told = asked.told
         try:
             says = expected(self.ns, asked, self.memory)
+            self.tell(self.memory.sent[kept[3] :])
             sent = send(asked, self.app, self.pick.inputs(entry))
             found = held(says, sent.came, self.memory.draws, surface)
             if found and surface == "call":
                 found = self.again(asked, sent.came, says, kept)
+            if self.outside:
+                found += self.outside.held(self.memory.sent[kept[3] :], self.memory)
         except Unsaid as gone:
             self.memory.restore(kept)
             self.memory.settle()
@@ -137,6 +172,11 @@ class Session:
             for look in self.looks:
                 sends = {**self.base(look), **self.same(look, asked)}
                 self.step(Asked(look, sends, f"after {entry.__name__} {asked.why}".strip()), back=True)
+
+    def tell(self, calls: list[Call]) -> None:
+        refuse_unknown(calls, self.outside)
+        if self.outside:
+            self.outside.tell(calls)
 
     def same(self, look: Any, asked: Asked) -> dict[str, Any]:
         """The record the change named, asked for by the look that follows, also when the change took it away."""
@@ -174,13 +214,14 @@ class Session:
         return held(expected(self.ns, asked, self.memory), came, draws, asked.entry.on.name)
 
     def missed(self, only: Collection[str]) -> Iterator[str]:
+        """Each answer no step met. One that several entries share is met once for all of them."""
+        met = {end for _, end in self.played.reached}
         for entry in self.entries:
             if only and entry.__name__ not in only:
                 continue
-            answers = dict(getattr(entry, "answers", None) or {})
-            for around in arounds(self.ns, entry) if wiring.gates(self.ns, entry) else ():
-                answers.update(around.answers or {})
-            ends = [end.__name__ for end in answers] or [""]
+            ends = [end.__name__ for end in getattr(entry, "answers", None) or {}] or [""]
             for end in ends:
                 if (entry.__name__, end) not in self.played.reached:
                     yield f"{entry.__name__}, {end or 'its answer'}"
+        for around in () if only else wiring.sub_of(self.ns, words.Around):
+            yield from (f"{around.__name__}, {end.__name__}" for end in around.answers or {} if end.__name__ not in met)

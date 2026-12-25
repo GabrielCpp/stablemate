@@ -11,11 +11,19 @@ from ostler.layered.play.calling import Came
 BAD_TITLE = "title must be 1 to 80 characters"
 LOST = (404, {"error": "no such note"}, {})
 NOWHERE = (404, {"error": "no such address"}, {})
+DOWN = (503, {"error": "try again later"}, {})
 
 
 class CrudApp:
     def __init__(self, broken=""):
-        self.rows, self.broken = {}, broken
+        self.rows, self.broken, self.gone = {}, broken, False
+
+    def cut(self):
+        self.gone = True
+        return True
+
+    def restore(self):
+        self.gone = False
 
     def now(self):
         return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:23] + "Z"
@@ -42,6 +50,8 @@ class CrudApp:
         return Came(code, "" if told is None else json.dumps(told), headers=beside)
 
     def every(self):
+        if self.gone:
+            return DOWN
         rows = sorted(self.rows.values(), key=itemgetter("id"))
         rows.sort(key=itemgetter("changed_at"), reverse=self.broken != "order")
         return 200, {"notes": rows[:50]}, {}
@@ -50,10 +60,14 @@ class CrudApp:
         title = self.title(sent.get("title"))
         if title is None:
             return 400, {"error": BAD_TITLE}, {}
+        if self.gone:
+            return DOWN
         note = self.add(title)
         return 201, note, {"Location": f"/notes/{note['id']}"}
 
     def one(self, key):
+        if self.gone:
+            return DOWN
         note = self.rows.get(key)
         if note is None:
             return LOST
@@ -63,6 +77,8 @@ class CrudApp:
         title = self.title(sent.get("title"))
         if title is None:
             return 400, {"error": BAD_TITLE}, {}
+        if self.gone:
+            return DOWN
         if key not in self.rows:
             return LOST
         shown = {**self.rows[key], "title": title, "changed_at": self.now()}
@@ -71,6 +87,8 @@ class CrudApp:
         return 200, shown, {}
 
     def delete(self, key):
+        if self.gone:
+            return DOWN
         if key not in self.rows:
             return LOST
         if self.broken != "keeps":
@@ -81,7 +99,9 @@ class CrudApp:
         if words[:2] != ["notes", "add"] or len(words) > 3:
             return Came(2, "", "usage: notes add TITLE\n")
         title = self.title(words[2] if len(words) == 3 else "")
-        return Came(2, "", f"{BAD_TITLE}\n") if title is None else Came(0, f"{self.add(title)['id']}\n")
+        if title is None:
+            return Came(2, "", f"{BAD_TITLE}\n")
+        return Came(1, "", "try again later\n") if self.gone else Came(0, f"{self.add(title)['id']}\n")
 
 
 def served(app):
