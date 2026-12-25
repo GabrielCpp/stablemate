@@ -116,6 +116,16 @@ def test_a_picture_or_a_sample_the_ignore_file_holds_back_is_left_behind(root: P
     assert [path for path in before if path.endswith(".png")] == held
 
 
+def test_a_page_of_the_book_in_an_ignored_folder_is_left_behind(root: Path) -> None:
+    (root / ".gitignore").write_text("epics/\n")
+    held = ["services/ticket/decisions/epics/one-owner.md", "services/ticket/entries/epics/list_epics.py"]
+    for name in held:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("")
+
+    assert [path for path in left_behind(root, ["services/ticket"]) if "/epics/" in path] == held
+
+
 def test_what_a_commit_left_behind_names_untracked_and_modified_files_but_not_compiled_ones(root: Path) -> None:
     _ = import_shared(root, "ticket")
     specs = book_pathspecs(root, "services.ticket")
