@@ -129,24 +129,24 @@ def test_a_folder_git_does_not_know_is_named_and_is_no_defect(tmp_path: Path, mo
     monkeypatch.delenv("OSTLER_DEBUG")
     monkeypatch.setattr(cli, "_cmd_doctor", lambda *_args, **_kwargs: git(str(tmp_path), "ls-tree", "HEAD"))
 
-    assert cli.main(["-C", str(tmp_path), "--no-index", "doctor"]) == 1
+    assert cli.main(["-C", str(tmp_path), "--no-index", "doctor"]) == cli.REFUSED
     err = capsys.readouterr().err
     assert err.startswith(f"error: `git -C {tmp_path} ls-tree HEAD` failed: fatal: not a git repository"), err
 
 
-@pytest.mark.parametrize("refusal", [BookError("evctl: the surface gives evctl no EVCTL_API_URL"),
-                                     Unhealthy("shared publishes no `api` (it publishes none, since it is not up)\n")])
+@pytest.mark.parametrize(("refusal", "code", "said"), [
+    (BookError("evctl: the surface gives evctl no EVCTL_API_URL"), cli.REFUSED, "error"),
+    (Unhealthy("shared publishes no `api` (it publishes none, since it is not up)\n"), cli.CANNOT_JUDGE, "could not judge"),
+])
 def test_a_book_or_a_stack_the_runtime_refuses_prints_its_refusal_and_no_defect(tmp_path: Path, monkeypatch, capsys,
-                                                                                refusal: Exception):
+                                                                                refusal: Exception, code: int, said: str):
     def refused(*_args, **_kwargs):
         raise refusal
 
     monkeypatch.setattr(cli, "_cmd_doctor", refused)
 
-    code = cli.main(["-C", str(tmp_path), "--no-index", "doctor"])
-
-    assert code == 1
-    assert capsys.readouterr().err == f"error: {str(refusal).rstrip()}\n"
+    assert cli.main(["-C", str(tmp_path), "--no-index", "doctor"]) == code
+    assert capsys.readouterr().err == f"{said}: {str(refusal).rstrip()}\n"
 
 
 def test_a_story_id_ostler_prints_short_is_one_its_commands_take(tmp_path: Path, capsys):

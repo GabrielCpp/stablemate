@@ -1124,6 +1124,8 @@ def _env_root(start: Path) -> Path:
     return env_cli.commands.env_root(start)
 
 
+REFUSED = 2
+CANNOT_JUDGE = 3
 INTERNAL_ERROR = 70
 
 
@@ -1132,13 +1134,16 @@ def main(argv: list[str] | None = None) -> int:
         return _main(argv)
     except ConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return 2
+        return REFUSED
     except KeyboardInterrupt:
         print("stopped", file=sys.stderr)
         return 130
-    except (BookError, Unhealthy) as exc:
+    except BookError as exc:
         print(f"error: {str(exc).rstrip()}", file=sys.stderr)
-        return 1
+        return REFUSED
+    except Unhealthy as exc:
+        print(f"could not judge: {str(exc).rstrip()}", file=sys.stderr)
+        return CANNOT_JUDGE
     except Exception as exc:
         if os.environ.get("OSTLER_DEBUG"):
             raise

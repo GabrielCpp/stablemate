@@ -14,7 +14,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ostler.book.errors import BookError
+from ostler.book.errors import BookError, Unhealthy
 from ostler.book.nodedriver import NodeDriver
 from ostler.book.nodes import Node, nodes_of
 from ostler.book.listjudge import ListJudge
@@ -57,11 +57,11 @@ class Device(NodeDriver):
     def start(self) -> None:
         for tool in ("adb", "maestro"):
             if shutil.which(tool) is None:
-                raise BookError(f"a mobile book drives a device through {tool}, which is not on PATH")
+                raise Unhealthy(f"a mobile book drives a device through {tool}, which is not on PATH")
         if self.serial:
             os.environ["ANDROID_SERIAL"] = self.serial
         if not android.ready(self.serial):
-            raise BookError("a mobile book needs an Android device or emulator that adb reports as attached")
+            raise Unhealthy("a mobile book needs an Android device or emulator that adb reports as attached")
         self._read(READER_START)
 
     def stop(self) -> None:
