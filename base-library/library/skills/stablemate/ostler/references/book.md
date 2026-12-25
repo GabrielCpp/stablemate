@@ -126,13 +126,14 @@ Run one `ostler book run` at a time. [references/commands.md](commands.md) gives
 
 ### Write a first book
 
-1. Write the part every entry shares before any feature, and play it with one entry: the door, how a body, a query and a command line are read, headers, other methods, pages of other sites, the start, the settings, the log lines and the stop. When several helpers write the book, one of them owns this part. Done when `ostler book check <module>` asks nothing more of it.
-2. List what starts the app: pages, calls, commands, messages, jobs, functions. Done when each one the code registers has a file under `entries/`, and `service.py` lists it.
-3. Follow each entry down to what it stores, sends and prints, and write its core, places and values. Copy texts, limits and orders from the code. Take one entry at a time, or a few that share a core: read its code, write its files, check, then go on. A long session forgets what it only read. Done when `ostler book check <module>` prints nothing.
-4. Give each file its line in `SOURCES`, one for each piece of code it says. Done when `ostler book missing <module> --app <root>` exits 0.
-5. Play it, on a [stack](surroundings.md) that names the book. Done when every finding left is a page with no look.
-6. Keep the look of its web pages with `ostler book look <module>`, and open some of the pictures. Done when `ostler book run <module>` exits 0.
-7. Hand it to a fresh reader with [book-audit.md](book-audit.md), and close each hole. Then run `ostler book stamp <module> --app <root> --audited`.
+1. List the app's behaviours from its code, area by area, as [book-audit.md](book-audit.md) says. A fresh session makes each list. Done when every source file is in one.
+2. Write the part every entry shares before any feature, and play it with one entry: the door, how a body, a query and a command line are read, headers, other methods, pages of other sites, the start, the settings, the log lines and the stop. When several helpers write the book, one of them owns this part. Done when `ostler book check <module>` asks nothing more of it.
+3. List what starts the app: pages, calls, commands, messages, jobs, functions. Done when each one the code registers has a file under `entries/`, and `service.py` lists it.
+4. Follow each entry down to what it stores, sends and prints, and write its core, places and values. Copy texts, limits and orders from the code. Take one entry at a time, or a few that share a core: read its code, write its files, check, then go on. A long session forgets what it only read. Done when `ostler book check <module>` prints nothing.
+5. Give each file its line in `SOURCES`, one for each piece of code it says. Done when `ostler book missing <module> --app <root>` exits 0.
+6. Play it, on a [stack](surroundings.md) that names the book. Done when every finding left is a page with no look.
+7. Keep the look of its web pages with `ostler book look <module>`, and open some of the pictures. Done when `ostler book run <module>` exits 0.
+8. Hand each area to a fresh reader with [book-audit.md](book-audit.md), close each hole, and send a new reader until one finds none. Then run `ostler book stamp <module> --app <root> --audited`.
 
 ### Catch up with commits
 
