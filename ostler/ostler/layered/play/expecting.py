@@ -11,7 +11,7 @@ from ostler.layered.play.asking import Asked, taken_in
 from ostler.layered.play.draws import Unsaid
 from ostler.layered.play.memory import Memory
 from ostler.layered.play.running import run
-from ostler.layered.play.showing import Told
+from ostler.layered.play.showing import Told, freed
 
 
 @dataclass
@@ -57,7 +57,7 @@ def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
     ends: list[Any] = []
 
     def ended(end: type) -> Expected:
-        return Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory))
+        return Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory, free=freed(entry)))
 
     for core, lets in wiring.gates(ns, entry):
         for each in around:
@@ -75,7 +75,7 @@ def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
         return ended(wrong)
     core = core_of(entry)
     if core is None:
-        return Expected(None, many_shows(entry.gives), adds, Told(ends[::-1], given, memory))
+        return Expected(None, many_shows(entry.gives), adds, Told(ends[::-1], given, memory, free=freed(entry)))
     ends.append(run(core, given, memory))
     return ended(type(ends[-1]))
 

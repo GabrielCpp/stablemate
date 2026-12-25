@@ -45,6 +45,18 @@ def test_one_thing_done_otherwise_with_another_company_is_found(played, broken, 
     assert any(says in text for text in found), found
 
 
+def test_a_header_a_place_lets_differ_may_differ(played, monkeypatch):
+    opened = checking.opened
+
+    def freed(folder):
+        book = opened(folder)
+        book["Auth0"].free = {"Authorization": "the company reads only the token in it"}
+        return book
+
+    monkeypatch.setattr(checking, "opened", freed)
+    assert not [each for each in played("scheme").findings if "AskWho header" in str(each.differences)]
+
+
 def test_a_company_no_service_stands_in_for_is_told_and_never_guessed(played):
     came = played(places=("Flags",))
 

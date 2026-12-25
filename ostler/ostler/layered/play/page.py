@@ -15,7 +15,7 @@ from ostler.layered.play.expecting import shows_of
 from ostler.layered.play.companies import Reply
 from ostler.layered.play.memory import Memory
 from ostler.layered.play.running import run
-from ostler.layered.play.showing import Told, as_text, facts, filled, holds, listed, part
+from ostler.layered.play.showing import Told, as_text, facts, filled, freed, holds, listed, part
 
 RUNS = (words.Runs, words.Loads)
 MISSING = object()
@@ -96,7 +96,7 @@ class Sheet:
     def told(self, item: Any = None) -> Told:
         held = {name: self.held_value(value, item) for name, value in self.named.items()
                 if isinstance(value, words.Held) and (item is not None or not isinstance(value.k.get("per"), words.Field))}
-        return Told(self.brought, {**held, **self.given}, self.memory, item)
+        return Told(self.brought, {**held, **self.given}, self.memory, item, freed(self.entry))
 
     def held_key(self, held: Any, item: Any) -> tuple[Any, Any]:
         per = held.k.get("per")

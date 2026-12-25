@@ -5,7 +5,7 @@ import re
 from datetime import timedelta
 from typing import Any, NamedTuple
 
-from ostler.layered.play.draws import Draws, moment_of
+from ostler.layered.play.draws import ANYTHING, Draws, moment_of
 
 CLOCKS_APART = timedelta(minutes=2)
 
@@ -20,12 +20,15 @@ class Difference(NamedTuple):
 def fitted(expected: str, shown: str, draws: Draws) -> dict[str, str] | None:
     """What the app drew inside a text, or None when the text differs around it."""
     drawn = draws.inside(expected)
-    if not drawn:
+    if not drawn and ANYTHING not in expected:
         return {} if expected == shown else None
+    whatever = ".*" if expected.strip() == ANYTHING else r"[^\n]*"
     names = {made: f"drawn{at}" for at, made in enumerate(drawn)}
     pattern, met = "", set[str]()
-    for piece in re.split("(" + "|".join(map(re.escape, drawn)) + ")", expected):
-        if piece not in names:
+    for piece in re.split("(" + "|".join(map(re.escape, [*drawn, ANYTHING])) + ")", expected):
+        if piece == ANYTHING:
+            pattern += whatever
+        elif piece not in names:
             pattern += re.escape(piece)
         elif piece in draws.bound:
             pattern += re.escape(draws.bound[piece])
@@ -34,7 +37,7 @@ def fitted(expected: str, shown: str, draws: Draws) -> dict[str, str] | None:
         else:
             pattern += f"(?P<{names[piece]}>{draws.forms[piece]})"
             met.add(piece)
-    found = re.fullmatch(pattern, shown)
+    found = re.fullmatch(pattern, shown, re.DOTALL)
     if not found:
         return None
     out = {made: found[names[made]] for made in met}
@@ -49,6 +52,8 @@ def far(made: str, own: str) -> bool:
 def differences(expected: Any, shown: Any, draws: Draws, at: str = "") -> list[Difference]:
     """Each value that differs, by its path. A value the app drew is learned on the way."""
     where = at or "the answer"
+    if expected == ANYTHING:
+        return []
     if isinstance(expected, dict):
         if not isinstance(shown, dict):
             return [Difference(f"{where}: the book says an object, the app gave {brief(shown)}")]

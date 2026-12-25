@@ -20,6 +20,7 @@ IDS = {
 }
 TIME = re.compile(r"\d{4}-\d\d-\d\d([T ])\d\d:\d\d(:\d\d)?(\.\d+)?(Z|[+-]\d\d:?\d\d)?")
 COUNTED_FROM = 900_000_000
+ANYTHING = "\ue000"
 
 
 class Unsaid(Exception):

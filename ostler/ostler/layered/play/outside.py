@@ -10,10 +10,10 @@ from urllib.parse import parse_qsl
 
 from ostler import words
 from ostler.layered.play.calling import nested
-from ostler.layered.play.draws import Draws, Unsaid
+from ostler.layered.play.draws import ANYTHING, Draws, Unsaid
 from ostler.layered.play.matching import Difference, brief, differences
 from ostler.layered.play.memory import Call, Memory
-from ostler.layered.play.showing import Told, as_json, as_text, filled, setting_of, told_as
+from ostler.layered.play.showing import Told, as_json, as_text, filled, freed, setting_of, told_as
 from ostler.servicebook import wire
 
 OF_THE_CLIENT = {
@@ -114,7 +114,7 @@ def answer_of(call: Call) -> dict[str, Any] | None:
 def compared(move: words.Move, came: dict[str, Any], memory: Memory) -> list[Difference]:
     takes, draws = type(move).takes, memory.draws
     at = f"{type(move).__name__} "
-    told = Told([], vars(move), memory)
+    told = Told([], vars(move), memory, free=freed(type(move).to))
     out = differences(takes.get("method", "GET"), came["method"], draws, f"{at}method")
     out += differences(filled(str(takes.get("path", "")), told), came["path"], draws, f"{at}path")
     out += differences(_texts(sent_as(takes.get("query") or {}, told)), came["query"], draws, f"{at}query")
@@ -151,7 +151,7 @@ def _bodies(shown: Any, came: dict[str, Any], draws: Draws, at: str) -> list[Dif
 def sent_as(shape: Any, told: Told, name: str = "") -> Any:
     """What a move sends for one part of its `takes`: a value goes by the name it has there, or by its field's name."""
     if isinstance(shape, dict):
-        return {key: sent_as(value, told, key) for key, value in shape.items()}
+        return {key: ANYTHING if key in told.free else sent_as(value, told, key) for key, value in shape.items()}
     if isinstance(shape, words.Setting):
         return told.memory.setting(shape)
     if isinstance(shape, words.Leads):

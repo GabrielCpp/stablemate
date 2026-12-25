@@ -71,6 +71,9 @@ class CrudApp:
         note = self.rows.get(key)
         if note is None:
             return LOST
+        if self.broken in ("retitles", "untitled"):
+            return 200, {name: "Another" if name == "title" else value for name, value in note.items()
+                         if name != "title" or self.broken == "retitles"}, {}
         return 200, {**note, "extra": 1} if self.broken == "extra" else note, {}
 
     def put(self, key, sent):

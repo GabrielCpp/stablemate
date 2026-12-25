@@ -7,9 +7,9 @@ from typing import Any
 
 from ostler import words
 from ostler.layered.links import many
-from ostler.layered.play.draws import Unsaid
+from ostler.layered.play.draws import ANYTHING, Unsaid
 from ostler.layered.play.page import Sheet
-from ostler.layered.play.showing import as_text
+from ostler.layered.play.showing import as_text, freed
 
 WORDS = "text"
 ROLES = {
@@ -99,10 +99,18 @@ def _table(sheet: Sheet, part: Any) -> Iterator[Line]:
 
 def _line(sheet: Sheet, part: Any, item: Any) -> Iterator[Line]:
     try:
-        yield _made(sheet, part, item)
+        line = _made(sheet, part, item)
+        yield replace(line, text=line.text if part.k.get("name") else ANYTHING, value=line.value and ANYTHING) if loose(sheet, part) else line
     except Unsaid:
         if all(each in sheet.ends for each in sheet.named.values() if isinstance(each, words.Loads)):
             raise
+
+
+def loose(sheet: Sheet, part: Any) -> bool:
+    """Whether the page lets what a part shows differ: the part itself is freed, or the field it shows."""
+    shown = part.of[0] if part.of else None
+    named = shown.__dict__.get("name") if isinstance(shown, words.Field) else None
+    return any(name == named or sheet.named.get(name) is part for name in freed(sheet.entry))
 
 
 def _made(sheet: Sheet, part: Any, item: Any) -> Line:

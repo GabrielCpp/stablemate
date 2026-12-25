@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
 from ostler import words
 from ostler.layered.links import fname, root
-from ostler.layered.play.draws import Unsaid
+from ostler.layered.play.draws import ANYTHING, Unsaid
 from ostler.layered.play.companies import Reply
 from ostler.layered.play.memory import Memory
 
@@ -23,9 +23,10 @@ class Told:
     given: dict[str, Any]
     memory: Memory
     item: Any = None
+    free: frozenset[str] = frozenset()
 
     def of(self, item: Any) -> "Told":
-        return Told(self.ends, self.given, self.memory, item)
+        return replace(self, item=item)
 
     def field(self, wanted: words.Field) -> Any:
         if self.item is not None and holds(self.item, wanted):
@@ -65,6 +66,11 @@ class Told:
         for each in rest:
             value = made(value, each) if worked_out(value, each) else getattr(value, each)
         return value
+
+
+def freed(element: Any) -> frozenset[str]:
+    """The names an entry or a place lets differ."""
+    return frozenset(getattr(element, "free", None) or ())
 
 
 def facts(end: type) -> dict[str, Any]:
@@ -117,7 +123,7 @@ def made(item: Any, name: str) -> Any:
 
 
 def filled(text: str, told: Told) -> str:
-    return BLANK.sub(lambda found: as_text(told.name(found[1])), text)
+    return BLANK.sub(lambda found: ANYTHING if told.free & {found[1], *found[1].split(".")} else as_text(told.name(found[1])), text)
 
 
 def as_text(value: Any) -> str:
@@ -140,16 +146,16 @@ def told_as(shape: Any, told: Told) -> Any:
                            if declared is shape), None)
         if source is None:
             raise Unsaid(f"{shape.__name__}, which no end holds")
-        return {name: as_json(part(source, field)) if holds(source, field) else field.k.get("starts")
-                for name, field in vars(shape).items() if isinstance(field, words.Field)}
+        return {name: ANYTHING if name in told.free else as_json(part(source, field), told.free) if holds(source, field)
+                else field.k.get("starts") for name, field in vars(shape).items() if isinstance(field, words.Field)}
     if isinstance(shape, words.Field):
-        return as_json(told.field(shape))
+        return ANYTHING if fname(shape).split(".")[-1] in told.free else as_json(told.field(shape), told.free)
     if isinstance(shape, words.Exact):
         return filled(shape.of[0], told)
     if isinstance(shape, words.Leads):
         return address_of(shape, told)
     if isinstance(shape, dict):
-        return {name: told_as(value, told) for name, value in shape.items()}
+        return {name: ANYTHING if name in told.free else told_as(value, told) for name, value in shape.items()}
     if isinstance(shape, list) and len(shape) == 1:
         record = record_of(shape[0]) if isinstance(shape[0], dict) else shape[0]
         return [told_as(shape[0], told.of(row)) for row in told.rows(record)]
@@ -160,15 +166,15 @@ def told_as(shape: Any, told: Told) -> Any:
     raise Unsaid(f"a body that holds {shape!r}")
 
 
-def as_json(value: Any) -> Any:
+def as_json(value: Any, free: frozenset[str] = frozenset()) -> Any:
     if isinstance(value, words.Record):
-        return {name: as_json(getattr(value, name)) for name, field in vars(type(value)).items()
+        return {name: ANYTHING if name in free else as_json(getattr(value, name), free) for name, field in vars(type(value)).items()
                 if isinstance(field, words.Field)}
     if isinstance(value, Reply):
-        return as_json(value.rows) if value.rows else as_json(value.values)
+        return as_json(value.rows, free) if value.rows else as_json(value.values, free)
     if isinstance(value, dict):
-        return {name: as_json(each) for name, each in value.items()}
-    return [as_json(each) for each in value] if isinstance(value, (list, tuple)) else value
+        return {name: ANYTHING if name in free else as_json(each, free) for name, each in value.items()}
+    return [as_json(each, free) for each in value] if isinstance(value, (list, tuple)) else value
 
 
 def address_of(leads: words.Leads, told: Told) -> str:

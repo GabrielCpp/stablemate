@@ -142,3 +142,26 @@ def test_words_no_command_takes_reach_the_entry_that_answers_them():
     uses = {each.other: each.sends for each in session.elsewhere(other)}
     assert uses["add"] == {}
     assert uses["back ID one-word-too-many"] == {"typed": "ID one-word-too-many"}
+
+
+def freeing(broken, entry, free, **answers):
+    book = checking.opened(CRUD)
+    book[entry].free = free
+    book[entry].answers = {**book[entry].answers, **{book[end]: shows for end, shows in answers.items()}}
+    return Session(book, CRUD, CrudApp(broken)).play()
+
+
+def test_a_field_the_book_lets_differ_may_differ_and_is_still_there():
+    free = {"title": "nobody reads the title again there"}
+
+    assert "GetNote" in {each.entry for each in played("retitles").findings}
+    assert freeing("retitles", "GetNote", free).findings == []
+    assert "GetNote" in {each.entry for each in freeing("untitled", "GetNote", free).findings}
+
+
+@pytest.mark.parametrize(("says", "wrong"), [("title must be {least} to 80 characters", False), ("title must be {least} to 90 characters", True)])
+def test_a_blank_the_book_lets_differ_may_hold_any_text(says, wrong):
+    shows = words.Shows(words.command, err=words.Exact(says), exit=2)
+    came = freeing("", "AddByCommand", {"least": "it is counted anew at each start"}, BadTitle=shows)
+
+    assert ("AddByCommand" in {each.entry for each in came.findings}, came.unsaid) == (wrong, {})

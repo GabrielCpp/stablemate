@@ -140,6 +140,14 @@ def test_other_words_in_a_dialog_are_found(ask, page):
     assert "Delete it for good?" in said and "Sure?" in said
 
 
+@pytest.mark.parametrize(("free", "code"), [('free = {"count": "it moves all day and nobody relies on it"}', "0 wrong"), ("", "1 wrong")])
+def test_words_a_page_lets_differ_may_differ(ask, free, code):
+    source = HOME.replace('layout = Column(Heading("Home"))', f'count = Text("3 here")\n    layout = Column(Heading("Home"), count)\n    {free}')
+    _, said = ask("run", [source], {"/": "<h1>Home</h1><p>7 here</p>"})
+
+    assert code in said, said
+
+
 def test_a_part_no_play_can_read_is_named(ask):
     source = HOME.replace('Heading("Home"))', 'Heading("Home"), Pages(by="numbers"))')
     code, said = ask("look", [source], {"/": "<h1>Home</h1>"})
