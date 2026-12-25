@@ -38,7 +38,7 @@ The other keys:
 - `needs`: the parts that start first.
 - `once: true`: a job that runs to its end before the parts that need it. `outputs: [NAME]` lists the `NAME=value` lines it writes to `$STABLEMATE_OUTPUTS`.
 - `forwards`: for a gateway, each path with the address that answers it. `/api: api` sends `/api/items` to `/items` at `api`. `/auth: auth/auth` keeps `/auth`.
-- `generates`: secrets made anew for each stack. A template reads one as `{{ secret["session"] }}`.
+- {% raw %}`generates`: secrets made anew for each stack. A template reads one as `{{ secret["session"] }}`.
 
 ## How one part starts
 
@@ -57,7 +57,7 @@ depends_on:
     condition: service_healthy
 ```
 
-A template may use `{{ repo }}`, `{{ repos["name"] }}` for another repository, `{{ dir }}`, `{{ port }}`, `{{ address.x }}`, `{{ output.X }}`, `{{ secret["name"] }}` and `{{ certificate }}`. Real credentials stay out of it.
+A template may use `{{ repo }}`, `{{ repos["name"] }}` for another repository, `{{ dir }}`, `{{ port }}`, `{{ address.x }}`, `{{ output.X }}`, `{{ secret["name"] }}` and `{{ certificate }}`. Real credentials stay out of it.{% endraw %}
 
 - **The names of the settings are the book's.** `Setting(str, sources=("SIGN_IN_ADDRESS",))` gets the value the template gives under that name, and the play compares with it.
 - **An app that opens its store as it starts waits for it.** Give the store a `healthcheck`, and the app `condition: service_healthy`.
