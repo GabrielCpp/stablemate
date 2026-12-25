@@ -355,6 +355,8 @@ STANDS = {
         "keeps": "how long a message or a row stays",
         "type": "the kind a lent one is handed out as, such as 'image/jpeg'",
         "cached": "how long a reader may keep a copy of a lent one",
+        "product": "whose product holds it, when another app or person uses the same one. A builder then keeps that product",
+        "shared with": "who else reads or writes it there",
     },
     "cloud": {
         "product": "whose thing it is: a company's product by name, or the app of the workspace that answers",

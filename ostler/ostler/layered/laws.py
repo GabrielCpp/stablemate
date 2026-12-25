@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ostler import words
-from ostler.layered import folder, walking
+from ostler.layered import folder, shared_part, unplayed, walking
 from ostler.layered.laws_book import (
     half_said_cookies,
     unexplained_free,
@@ -218,6 +218,8 @@ def check(path: str | Path, ns: dict[str, Any]) -> list[str]:
     out += unfillable_places(ns)
     out += unopenable_app(ns)
     out += unexplained_free(ns)
+    out += unplayed.unexplained(ns)
+    out += shared_part.unsaid(ns)
     out += half_said_cookies(ns)
     out += unheard_addresses(ns)
     return out

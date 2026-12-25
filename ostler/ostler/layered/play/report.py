@@ -19,6 +19,7 @@ def _verdict(module: str, place: str, played: Played) -> str:
     gaps = sum(_gap(one) for one in played.findings)
     told = "green" if played.green else "not green"
     untried = f", {len(played.never)} never tried" if played.never else ""
+    untried += f", {len(played.unsaid)} not judged" if played.unsaid else ""
     return f"{module} on {place}: {told}, {len(played.findings) - gaps} wrong, {gaps} gaps{untried}"
 
 
@@ -27,6 +28,7 @@ def _tried(played: Played) -> Iterator[str]:
     yield f"  steps        {', '.join(steps) or 'none'}"
     yield from (f"  never tried  {each}" for each in played.never)
     yield from (f"  not judged   {each}" for each in played.unsaid)
+    yield from (f"  no play      {each}: {why}" for each, why in played.left.items())
 
 
 def _found(findings: list[Finding]) -> Iterator[str]:

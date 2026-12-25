@@ -24,6 +24,16 @@ LEFT_OUT = Left()
 
 
 @dataclass
+class Request:
+    """A call as it goes out."""
+
+    method: str
+    path: str
+    headers: dict[str, str] = field(default_factory=dict)
+    body: bytes | None = None
+
+
+@dataclass
 class Asked:
     """One use of an entry: what is sent for each input, and what makes it worth trying."""
 
@@ -33,6 +43,16 @@ class Asked:
     other: str = ""
     person: dict[str, Any] = field(default_factory=dict)
     told: dict[Any, Any] = field(default_factory=dict)
+    sent: Any = None
+    """Changes the request, or the command line, just before it goes out."""
+    ends: Any = None
+    """The Result the way it is read ends in, before its values are looked at."""
+    instead: Any = None
+    """The entry that answers in place of the one named."""
+    gives: tuple[Any, ...] = ()
+    given: dict[str, Any] = field(default_factory=dict)
+    adds: tuple[Any, ...] = ()
+    gated: bool = False
 
 
 def place_name(name: str, taken: words.From) -> str:

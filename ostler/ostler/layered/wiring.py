@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ostler.layered.cores import Core
-from ostler.layered.entries import Around, many
+from ostler.layered.entries import Around, From, many
 from ostler.layered.grammar import Refused
 
 
@@ -20,9 +20,28 @@ def covers(a, e):
         return False
     if isinstance(a.entries, tuple):
         return e in a.entries
-    return a.entries == "all" or (
-        isinstance(e.address, str) and any(word.startswith(a.entries) for word in e.address.split())
-    )
+    address = getattr(e, "written", e.address)
+    return a.entries == "all" or (isinstance(address, str) and any(word.startswith(a.entries) for word in address.split()))
+
+
+def shared(ns, e, name):
+    """What an entry says of one thing many share, or else the first of what surrounds it that does."""
+    for element in (e, *(around for around in sub_of(ns, Around) if covers(around, e))):
+        if getattr(element, name, None) is not None:
+            return getattr(element, name)
+    return None
+
+
+def takes_from(ns, e, place):
+    """The names an entry takes from one place, with what surrounds it."""
+    taken = [e.takes, *(around.takes for around in sub_of(ns, Around) if covers(around, e))]
+    return [name for takes in taken for name, value in takes.items() if isinstance(value, From) and value.of[0] == place]
+
+
+def options(ns, e):
+    """The names an entry on a command takes that the caller types as options."""
+    words = (e.address or "").split()
+    return [name for name in takes_from(ns, e, "argument") if e.takes.get(name) is None or e.takes[name].k.get("name", name) not in words]
 
 
 def gates(ns, e):

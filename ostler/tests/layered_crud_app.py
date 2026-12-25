@@ -12,6 +12,18 @@ BAD_TITLE = "title must be 1 to 80 characters"
 LOST = (404, {"error": "no such note"}, {})
 NOWHERE = (404, {"error": "no such address"}, {})
 DOWN = (503, {"error": "try again later"}, {})
+NO_OBJECT = (400, {"error": "send one JSON object"}, {})
+TOO_MUCH = (413, {"error": "send 100 kB at most"}, {})
+LONGEST = 100_000
+
+
+def read(body):
+    """The object a body holds, or None when it holds none or anything beside it."""
+    try:
+        came = json.loads(body or b"")
+    except ValueError:
+        return None
+    return came if isinstance(came, dict) else None
 
 
 class CrudApp:
@@ -41,13 +53,28 @@ class CrudApp:
 
     def call(self, method, path, headers, body):
         parts = path.strip("/").split("/")
+        if self.broken == "method" and method == "PATCH":
+            return Came(405)
         doing = {("GET", 1): self.every, ("POST", 1): self.post, ("GET", 2): self.one, ("PUT", 2): self.put,
                  ("DELETE", 2): self.delete}.get((method, len(parts)))
         if parts[0] != "notes" or doing is None:
             code, told, beside = NOWHERE
         else:
-            code, told, beside = doing(*parts[1:], *([json.loads(body)] if method in ("POST", "PUT") else []))
-        return Came(code, "" if told is None else json.dumps(told), headers=beside)
+            code, told, beside = self.answered(doing, parts[1:], body if method in ("POST", "PUT") else None)
+        typed = {} if told is None else {"Content-Type": "text/plain" if self.broken == "type" else "application/json"}
+        if self.broken == "origin" and "Origin" in headers:
+            typed["Access-Control-Allow-Origin"] = "*"
+        return Came(code, "" if told is None else json.dumps(told), headers={**typed, **beside})
+
+    def answered(self, doing, rest, body):
+        if body is None:
+            return doing(*rest)
+        if len(body) > LONGEST + (self.broken == "large"):
+            return TOO_MUCH
+        sent = {} if self.broken == "empty" and not body else read(body.removesuffix(b" more") if self.broken == "after" else body)
+        if sent is None:
+            return NO_OBJECT
+        return doing(*rest, {name.lower(): value for name, value in sent.items()} if self.broken == "capitals" else sent)
 
     def every(self):
         if self.gone:
@@ -123,6 +150,6 @@ def served(app):
         def log_message(self, format, *args):
             return None
 
-        do_GET = do_POST = do_PUT = do_DELETE = answer
+        do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = answer
 
     return ThreadingHTTPServer(("127.0.0.1", 0), Handler)

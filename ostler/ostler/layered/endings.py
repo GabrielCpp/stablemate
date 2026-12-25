@@ -7,8 +7,8 @@ from ostler.layered.entries import Around, Entry, From, Screen, many
 from ostler.layered.grammar import Refused
 from ostler.layered.laws import shown
 from ostler.layered.places import Place
-from ostler.layered.surfaces import line
-from ostler.layered.wiring import covers, gates, sub_of
+from ostler.layered.surfaces import call, command, line
+from ostler.layered.wiring import covers, gates, options, shared, sub_of, takes_from
 
 
 def spare(e):
@@ -19,12 +19,25 @@ def spare(e):
 
 def finish(ns):
     """What only the whole book shows: every end is answered once, by the entry or by what surrounds it."""
+    put_under(ns)
     shared_line_names(ns)
     for around in sub_of(ns, Around):
         malformed_entries(around)
     for entry in sub_of(ns, Entry):
         if entry is not Screen:
             unanswered_ends(ns, entry)
+
+
+def put_under(ns: dict[str, Any]) -> None:
+    """Gives each call the whole address a caller names, and keeps the one its file writes."""
+    for entry in sub_of(ns, Entry):
+        under = shared(ns, entry, "under") if entry.on is call else None
+        if under and (under[0] != "/" or under[-1] == "/"):
+            raise Refused(f"under={under!r} is the start of an address, such as '/api', or '' for nothing")
+        if under and entry.address != "anything else" and "written" not in vars(entry):
+            entry.written = entry.address
+            method, _, path = entry.address.partition(" ")
+            entry.address = f"{method} {under}{path}"
 
 
 def shared_line_names(ns: dict[str, Any]) -> None:
@@ -55,6 +68,7 @@ def unanswered_ends(ns: dict[str, Any], entry: Any) -> None:
         if result not in told:
             raise Refused(f"{entry.__name__} does not say what {result.__name__} gives")
     unanswered_wrong_inputs(entry, told)
+    unanswered_readings(ns, entry, told)
     unanswered_gate_ends(ns, entry, told)
 
 
@@ -64,6 +78,15 @@ def unanswered_wrong_inputs(entry: Any, told: set[Any]) -> None:
         ends = {result for result in ends if not shown(entry, result)}
     for result in ends - told:
         raise Refused(f"{entry.__name__} does not say what {result.__name__} gives, the end of a wrong input")
+
+
+def unanswered_readings(ns: dict[str, Any], entry: Any, told: set[Any]) -> None:
+    """Refuses an end of the way a body or an option is read that nothing answers."""
+    read = {"body": bool(takes_from(ns, entry, "body")), "options": entry.on is command and bool(options(ns, entry))}
+    for name in (name for name, met in read.items() if met):
+        for result in getattr(shared(ns, entry, name), "ends", list)():
+            if result not in told:
+                raise Refused(f"{entry.__name__} does not say what {result.__name__} gives, an end of `{name}`")
 
 
 def unanswered_gate_ends(ns: dict[str, Any], entry: Any, told: set[Any]) -> None:

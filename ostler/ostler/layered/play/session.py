@@ -20,9 +20,11 @@ from ostler.layered.play.expecting import Expected, expected
 from ostler.layered.play.look import Camera
 from ostler.layered.play.matching import Difference, lined_up
 from ostler.layered.play.memory import Call, Memory
+from ostler.layered.play.odd import Oddly
 from ostler.layered.play.outside import Outside, refuse_unknown
 from ostler.layered.play.pages import Pages
 from ostler.layered.play.showing import told_as
+from ostler.layered.unplayed import ends_of, reason, reasons
 
 ANYTHING_ELSE = "anything else"
 OTHERS = ("GET /no-such-address", "POST /no-such-address")
@@ -52,10 +54,13 @@ class Played:
     unsaid: dict[str, str] = field(default_factory=dict)
     reached: set[tuple[str, str]] = field(default_factory=set)
     never: list[str] = field(default_factory=list)
+    left: dict[str, str] = field(default_factory=dict)
+    whole: bool = True
 
     @property
     def green(self) -> bool:
-        return not self.findings and bool(self.steps)
+        """Whether nothing differed and, in a play of the whole book, each end was met or says why no play can meet it."""
+        return bool(self.steps) and not self.findings and not (self.whole and (self.never or self.unsaid))
 
 
 class Session:
@@ -71,11 +76,12 @@ class Session:
         self.entries: list[Any] = [entry for entry in service.entries if issubclass(entry, words.Entry)]
         self.screens = [entry for entry in self.entries if issubclass(entry, words.Screen)]
         self.looks = [entry for entry in self.entries if core_of(entry) and not cases.changes(ns, entry)]
+        self.odd = Oddly(ns, self.entries, self.base, self.pick)
         self.seen: set[tuple[str, str]] = set()
         self.only: Collection[str] = ()
 
     def play(self, only: Collection[str] = ()) -> Played:
-        self.only = only
+        self.only, self.played.whole = only, not only
         for asked in self.steps():
             if len(self.played.findings) >= ENOUGH:
                 break
@@ -83,8 +89,25 @@ class Session:
                 self.step(asked)
         self.on_pages(only)
         self.without_store(only)
-        self.played.never = list(self.missed(only))
+        for name, why in self.missed(only):
+            if why:
+                self.played.left[name] = why
+            else:
+                self.played.never.append(name)
+        for entry in self.entries:
+            self.explained(entry)
         return self.played
+
+    def explained(self, entry: Any) -> None:
+        """Takes the reason of an entry for what could not be judged, and refuses the reason of an end that was met."""
+        why = reason(self.ns, entry)
+        for told in [each for each in self.played.unsaid if why and each.partition(":")[0] == entry.__name__]:
+            del self.played.unsaid[told]
+            self.played.left[told] = why
+        for end in ends_of(entry):
+            if (entry.__name__, end.__name__) in self.played.reached and end in reasons(entry):
+                met = Difference(f"unplayed: a play meets {end.__name__}, so its reason no longer holds")
+                self.found(Finding(entry.__name__, "its reasons", [met]))
 
     def on_pages(self, only: Collection[str]) -> None:
         screens = [entry for entry in self.screens if not only or entry.__name__ in only]
@@ -168,10 +191,11 @@ class Session:
         """Each odd use of an entry, then every read of what they changed. An entry nobody asked for only fills the app."""
         if not self.wanted(entry):
             return
-        try:
-            yield from self.pick.varied(entry)
-        except Unsaid as gone:
-            self.unsaid(entry, gone)
+        for uses in (self.pick.varied(entry), *self.odd.uses(entry)):
+            try:
+                yield from uses
+            except Unsaid as gone:
+                self.unsaid(entry, gone)
         if cases.changes(self.ns, entry):
             for look in self.readers(entry):
                 self.step(Asked(look, self.base(look), f"after the odd uses of {entry.__name__}"), back=True)
@@ -213,7 +237,7 @@ class Session:
         self.memory.settle()
         self.played.steps[surface] = self.played.steps.get(surface, 0) + 1
         end = says.end.__name__ if says.end else ""
-        self.played.reached.add((entry.__name__, end))
+        self.played.reached.add(((asked.instead or entry).__name__, end))
         if found:
             self.found(Finding(entry.__name__, f"{sent.text} ({asked.why})" if asked.why else sent.text, found))
         elif not back and cases.changes(self.ns, entry) and (entry.__name__, asked.why) not in self.seen:
@@ -283,27 +307,25 @@ class Session:
         self.memory.restore(kept)
         return held(expected(self.ns, asked, self.memory), came, draws, asked.entry.on.name)
 
-    def missed(self, only: Collection[str]) -> Iterator[str]:
-        """Each answer no step met. One that several entries share is met once for all of them."""
+    def missed(self, only: Collection[str]) -> Iterator[tuple[str, str]]:
+        """Each answer no step met, with the reason the book gives. One that several entries share is met once for all of them."""
         met = {end for _, end in self.played.reached}
         for entry in self.entries:
             if only and entry.__name__ not in only:
                 continue
-            ends = [end.__name__ for end in ends_of(entry)]
-            yield from (f"{entry.__name__}, {end}" for end in ends if (entry.__name__, end) not in self.played.reached)
+            ends = ends_of(entry)
+            for end in ends:
+                if (entry.__name__, end.__name__) not in self.played.reached:
+                    yield f"{entry.__name__}, {end.__name__}", reason(self.ns, entry, end)
             if not ends and entry.__name__ not in {name for name, _ in self.played.reached}:
-                yield f"{entry.__name__}, its answer"
+                yield f"{entry.__name__}, its answer", reason(self.ns, entry)
         for around in () if only else wiring.sub_of(self.ns, words.Around):
-            yield from (f"{around.__name__}, {end.__name__}" for end in around.answers or {} if end.__name__ not in met)
+            for end in around.answers or {}:
+                if end.__name__ not in met:
+                    yield f"{around.__name__}, {end.__name__}", reasons(around).get(end) or reasons(around).get(None, "")
 
 
 def taken(address: str, line: str) -> bool:
     """Whether a command line has the words of an address, any word standing for one in capitals."""
     said, given = address.split(), line.split()
     return len(said) == len(given) and all(one == other or one.isupper() for one, other in zip(said, given, strict=True))
-
-
-def ends_of(entry: Any) -> list[Any]:
-    """The ends an entry can meet: those it answers, and those of each core its page runs."""
-    runs = [each.of[0] for each in vars(entry).values() if isinstance(each, (words.Runs, words.Loads))]
-    return list(dict.fromkeys([*(getattr(entry, "answers", None) or {}), *(end for core in runs for end in core.results)]))

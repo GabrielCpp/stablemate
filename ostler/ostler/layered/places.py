@@ -51,7 +51,7 @@ EACH = ("each browser", "each device")
 
 @word(
     "out",
-    "Where a place is. `At(store)` is all the app remembers by itself, and names no table, column or path, because each app built from the book chooses them. `At(store, 'each browser')` and `At(store, 'each device')` are one for each of these. A {blank} in its name makes one place for each value, and the move fills it from its `takes`.",
+    "Where a place is. `At(store)` is all the app remembers by itself, and names no table, column or path, because each app built from the book chooses them. `At(store, product='Acme Identity', shared_with='the web app')` is one that another app uses too, so a builder keeps that product and its form. `At(store, 'each browser')` and `At(store, 'each device')` are one for each of these. A {blank} in its name makes one place for each value, and the move fills it from its `takes`.",
     facts="facts of its surface. In a file's path, `~` is the home folder of the person who runs the app",
 )
 class At(Said):
@@ -66,6 +66,8 @@ class At(Said):
             raise Refused(
                 f"At(call, {name!r}) fixes an address. Write a Setting, and put an address that is the same everywhere in its starts"
             )
+        if surface is store and ("product" in facts) != ("shared_with" in facts):
+            raise Refused("At(store) names its product only when another app or person uses the same one. Say both product= and shared_with=")
         if surface.name in ("call", "cloud") and "product" not in facts:
             raise Refused(f"At({surface.name}) does not say whose product answers. Add product=")
         known = {**surface.shows, **DRIVES, **HELD_IN, **STANDS.get(surface.name, {})}
