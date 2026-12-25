@@ -108,6 +108,7 @@ class Draws:
         self.forms: dict[str, str] = {}
         self.bound: dict[str, str] = {}
         self.moved: dict[str, str] = {}
+        self.shown: set[str] = set()
 
     def draw(self, field: words.Field) -> Any:
         field = root(field)
@@ -123,10 +124,11 @@ class Draws:
         return int(made) if field.of and field.of[0] is int else made
 
     def clock(self, shape: str) -> str:
-        """A moment about now that no other stand-in has, as far as the form can tell moments apart."""
+        """A moment about now that no other stand-in and no value of the app has, as far as the form can tell moments apart."""
         step = 0.001 if "." in shape or len(shape) > 10 and shape.isdigit() else 1.0
         self.last = max(time.time(), self.last + step)
-        return written(datetime.fromtimestamp(self.last, UTC), shape)
+        text = written(datetime.fromtimestamp(self.last, UTC), shape)
+        return self.clock(shape) if step < 1 and text in self.shown else text
 
     def made(self, how: str, shape: str, number: int) -> str:
         if how == "counted":
@@ -171,6 +173,7 @@ class Draws:
             self.forms[other] = self.forms[shown]
             self.moved[shown] = other
         self.bound[made] = shown
+        self.shown.add(shown)
 
     def mark(self) -> tuple[dict[str, str], dict[str, str]]:
         return dict(self.bound), dict(self.moved)
