@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -40,12 +41,12 @@ def is_data(changes: Changes, landing: Landing) -> bool:
 
 
 def prove_once(
-    library: Library, changes: Changes, landings: Iterable[Landing], walked: Callable[[Any], bool],
+    library: Library, changes: Changes, landings: Iterable[Landing], walks: Callable[[Any], int],
 ) -> tuple[dict[int, list[Landing]], list[str]]:
     """The changes each element has to prove, with a line for each change that fewer elements prove than it reaches.
 
     A change inside one feature is proved by all it reaches there. A change that spans features is proved by the feature
-    most of the change is about, or by one element of the book when it reaches none of them."""
+    most of the change is about. When it reaches none of them, one element proves it: one already selected, or the one the fewest journeys walk."""
     proofs: dict[int, list[Landing]] = {}
     spread: dict[str, list[tuple[Landing, dict[str, list[Any]]]]] = {}
     own: dict[str, Counter[str]] = {}
@@ -72,7 +73,7 @@ def prove_once(
             reached = [one for held in features.values() for one in held]
             chosen = features.get(next((name for name in ranked if name in features), ""), [])
             if not chosen:
-                chosen = [next((one for one in reached if id(one) in proofs), None) or next((one for one in reached if walked(one)), reached[0])]
+                chosen = [next((one for one in reached if id(one) in proofs), None) or min(reached, key=lambda one: walks(one) or math.inf)]
             for each in chosen:
                 proofs.setdefault(id(each), []).append(landing)
             named = ", ".join(sorted(one.__name__ for one in chosen))

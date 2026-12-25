@@ -98,7 +98,7 @@ def _proofs(reader: Reader, opened: list[Book], changes: Changes, landings: list
             known[key] = [each for each in changes.interfaces if changes.vary(each, one.pointers, one.things) is not None]
         one.hits = known[key]
     proofs, found.proved_once = prove_once(
-        reader.library, changes, landings, lambda each: any(journeys_over(book, {id(each)}) for book in opened))
+        reader.library, changes, landings, lambda each: sum(len(journeys_over(book, {id(each)})) for book in opened))
     return proofs
 
 

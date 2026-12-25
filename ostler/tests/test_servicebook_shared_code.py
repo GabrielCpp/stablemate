@@ -98,3 +98,32 @@ def test_the_cells_listing_names_only_what_the_selection_plays(root: Path, tmp_p
 
     listed = {line[2:].split(":")[0] for line in capsys.readouterr().out.splitlines() if line.startswith("- ")}
     assert listed == set(report["direct_only"])
+
+
+JOURNEYS = """
+    from ostler.book import Journey
+    from ..surface.api.chairs import ShowChairs
+    from ..surface.api.lamps import ShowLamps
+    from ..surface.api.notebooks import ShowNotebooks
+    from ..surface.api.notes import Copy, ListNotes, WriteNote
+
+    class LookAtTheNotes(Journey):
+        \"\"\"Somebody looks at the notes and the chairs.\"\"\"
+        def steps(self):
+            for each in (ShowChairs, ListNotes, WriteNote, Copy, ShowNotebooks):
+                yield each.by()
+
+    class LookAround(Journey):
+        \"\"\"Somebody looks at everything.\"\"\"
+        def steps(self):
+            for each in (ShowChairs, ListNotes, WriteNote, Copy, ShowNotebooks):
+                yield each.by()
+            yield ShowLamps.by()
+    """
+
+
+def test_shared_code_changed_alone_is_proved_by_the_element_the_fewest_journeys_walk(root: Path, tmp_path: Path) -> None:
+    lay(root, {"proving/journeys.py": JOURNEYS})
+    report = selected(tmp_path / "out", notes=DOOR)
+
+    assert (report["direct_only"], report["direct_journeys"]) == (["ShowLamps"], ["LookAround"])
