@@ -66,8 +66,8 @@ def uncovered_text(name: str, plan: BookPlan) -> str:
     listing = "\n".join(f"- `{entry}`" for entry in plan.uncovered)
     return (
         f"These changed files or functions of the story are named by no element of the book of `{name}`:\n\n{listing}\n\n"
-        "Each changed file or function the story touched must be named by an element's `source=` or by an "
-        "ignore pattern of the book. The plays cannot be selected until it is."
+        "Each changed file or function the story touched must be named by a line of the book's `SOURCES` or by one of "
+        "its patterns for code left out. The plays cannot be selected until it is."
     )
 
 
@@ -84,9 +84,8 @@ def unproven_text(paths: list[str]) -> str:
 def unwritten_text(total: int) -> str:
     """No journey was written for the story and none reaches its change."""
     return (
-        f"The story changed {total} files, it added or edited no journey, and no journey of the books reaches its change. "
-        "Write the story's happy path as one journey in the book of the service the person meets: the main route "
-        "a person takes through what the story delivers."
+        f"The story changed {total} files, it added or edited no entry of a book, and no entry reaches its change. "
+        "Write what the story delivers in the book of the service the person meets, and give each file its line in `SOURCES`."
     )
 
 

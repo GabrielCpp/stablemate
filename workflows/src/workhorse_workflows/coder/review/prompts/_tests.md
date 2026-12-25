@@ -1,4 +1,4 @@
-- Write the test in the repository's own style, in one of its test files or as a journey in a book's `proving/` folder.
+- Write the test in the repository's own style, in one of its test files.
   Change no other file. Leave the files uncommitted. The workflow commits them. A file that already held changes no commit carries is not yours to edit, so put your test in another one.
 - The test states what the app must do. It fails today on an assertion, and passes once the app is right.
 - `command` runs that one test from the repository root. The workflow runs it again now and after the repair. It names

@@ -9,7 +9,7 @@ A story whose services have no book is refused by the build. A story that names 
 ## The states
 
 1. `start` lists the story's covered services: the declared ones, then every other service with a book whose app source the story's commits changed. It leases a stack copy and brings it up.
-2. `play` runs `ostler book check`, reads the story's change with `ostler book affected`, and plays the story's happy path on fresh data: the first journey the story added, else the first it edited, else the first that reaches its change. After a review it also compares the reviewer's tests with the commit that wrote them and runs each one. Everything red comes back in one answer, one `problem` each. A book that does not build, or whose change cannot be read, ends the pass before the play. The journey played and the change read land in `qa-plan.md`.
+2. `play` runs `ostler book check`, reads the story's change with `ostler book affected`, and plays the story's happy path on fresh data: the first entry the story added, else the first it edited, else the first that reaches its change. After a review it also compares the reviewer's tests with the commit that wrote them and runs each one. Everything red comes back in one answer, one `problem` each. A book that does not build, or whose change cannot be read, ends the pass before the play. The journey played and the change read land in `qa-plan.md`.
 3. `stamp` stamps the books that were current when the story started, commits them and returns `passed`. It runs before the review, and again after each repair.
 4. `operator` asks Resolve and returns to the state that asked.
 

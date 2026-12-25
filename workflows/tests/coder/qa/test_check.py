@@ -97,6 +97,17 @@ def test_a_change_to_the_product_is_refused_and_nothing_is_committed(app: Path, 
     assert _git(app, "rev-parse", "HEAD") == before
 
 
+def test_a_page_the_checker_wrote_in_the_book_is_refused(app: Path, spec: Path) -> None:
+    _open(app, spec)
+    page = "services/api/proving/test_totals.py"
+    (app / page).parent.mkdir(parents=True)
+    (app / page).write_text(RED, encoding="utf-8")
+
+    proof = prove_tests(LOG, str(spec), _result(), ["api"], StackTarget(), story_slug="STORY-1", repo_dir=str(app))
+
+    assert f"{page}` is not a test" in proof.refused
+
+
 def test_a_product_change_the_checker_committed_itself_is_refused(app: Path, spec: Path) -> None:
     _open(app, spec)
     (app / "app.py").write_text("def total(a, b):\n    return a + b\n", encoding="utf-8")

@@ -65,4 +65,4 @@ def test_the_builder_corrects_a_page_of_its_story_that_a_criterion_contradicts(t
 def test_the_builder_points_the_book_at_the_code_it_wrote(tmp_path: Path) -> None:
     text = _rendered("dev/prompts/dev-build.md", tmp_path, True)
 
-    assert "its `source=` points at what you built" in text
+    assert "lines in `SOURCES` name every file and function you changed" in text

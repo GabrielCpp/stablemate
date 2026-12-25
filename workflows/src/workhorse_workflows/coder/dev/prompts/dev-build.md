@@ -98,26 +98,25 @@ and the lint to the run, and never play a whole book.
 Update the executable book of {% for name in book_services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %} under
 `{{ workhorse_var('service_books') }}/<name>/` to what the story makes true:
 
-- Rewrite each element the story changes. Every file and function you changed is named by one, and
-  its `source=` points at what you built.
-- Write one journey, the story's happy path: the main route a person takes through what the story delivers.
-  It goes in the book of the service the person meets, and states its `estimate_s`. The empty value, the bound,
-  the refusal and every claim no call can observe get a test in the service's suite.
-- A step states what the story owes, never what the code happens to do. Never hand a step to another
-  actor or change its input to turn it green, and put no sleep or retry in the book.
+- Rewrite each entry, core, rule and place the story changes, and add a file for each new one. `service.py`
+  lists a new entry. The file's lines in `SOURCES` name every file and function you changed.
+- The book gives each end its core can come to, with the exact text and limit a person meets. The empty value,
+  the bound and the refusal also get a test in the service's suite.
+- A line states what the story owes, never what the code happens to do. Never loosen a line to turn a play
+  green. Write what you cannot settle as `asked` or `assumed`.
 - File a tradeoff as a new page under `decisions/`, with this story's id. Correct a sentence there that
   a criterion contradicts.
-- `{{ workhorse_var('service_books') }}/stack/stack.yml` starts every service the book names. Search every book's
-  `ops/` for a path you moved or deleted, and correct it.
+- `{{ workhorse_var('service_books') }}/stack/stack.yml` starts every part the book is played on.
 - A claim in the book that no app could turn green is the book's own mistake. Correct it there.
-- Leave `UNDERSPECIFIED.md` alone.
 
 From `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name> --app <code checkout>`
 until it exits 0. Then run `ostler book stale` with the same arguments and `--story {{ workhorse_var('story_id') }}`. Read
 each element it lists against its code, and stamp it with `ostler book stamp`.
 
-Last, play the happy path, and no other journey, on a stack copy of your own. From the code checkout, run
-`ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --fresh-data --partial --journey <Journey>`.
+Last, play the story's happy path and no other entry, on a stack copy of your own. It is the entry you added
+or changed that a person meets first. From the code checkout, run
+`ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --only <Entry>`.
+When it is a page whose look is new or changed, take the look first with `ostler book look`, under the same arguments.
 Repair what is red and play it again on the same copy. Check the book again after an
 edit to it. Remove the copy with `ostler env down --copy <copy>` before you end.
 {% else %}

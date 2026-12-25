@@ -45,8 +45,8 @@ def test_a_prompt_leaves_the_long_checks_to_the_run_and_allows_a_slow_build(prom
 def test_the_build_prompt_plays_its_own_journeys_and_leaves_the_rest_to_the_run(tmp_path: Path) -> None:
     text = _rendered("dev/prompts/dev-build.md", tmp_path)
 
-    assert "The run then runs every check the touched services declare and plays the book" in text
+    assert "Every check the touched services declare runs once, after that" in text
     assert "smoke" not in text
-    assert "play the happy path, and no other journey" in text
-    assert "ostler book run services.<name> --copy <copy> --fresh-data --partial --journey <Journey>" in text
+    assert "play the story's happy path and no other entry" in text
+    assert "ostler book run services.<name> --copy <copy> --only <Entry>" in text
     assert "ostler env down --copy <copy>" in text

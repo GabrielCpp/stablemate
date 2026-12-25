@@ -1053,7 +1053,7 @@ def test_a_changed_function_no_element_names_goes_back_to_the_builder(
 
     [report] = result.problems
     assert "`src/api.py::build`" in report and "`src/db.py`" in report, report
-    assert "`source=`" in report and "ignore pattern" in report, report
+    assert "`SOURCES`" in report and "patterns for code left out" in report, report
     assert "cannot be selected" in report, report
 
 

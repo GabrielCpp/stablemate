@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import ast
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 from git import Repo
@@ -40,11 +40,10 @@ def happy_path(
     reached: dict[str, str] = {}
     for service in services:
         prefix = book_dir(service_package(repo_dir, workspace, service), service) + "/"
-        new, old = written_journeys(root, (rel for rel in changed if rel.startswith(prefix)), since)
         plan = plans[service]
-        found = plan.direct_journeys if plan.direct else plan.by_journey
-        if is_layered(root / prefix):
-            found = plan.direct_only
+        entries = plan.direct_only if is_layered(root / prefix) else []
+        new, old = written_journeys(root, (rel for rel in changed if rel.startswith(prefix)), since, entries)
+        found = entries or (plan.direct_journeys if plan.direct else plan.by_journey)
         for held, names in ((added, new), (edited, old), (reached, found)):
             if names:
                 held[service] = names[0]
@@ -66,8 +65,8 @@ def _met_first(services: list[str], plans: dict[str, BookPlan], repo_dir: str, w
     return services[0]
 
 
-def written_journeys(root: Path, changed: Iterable[str], base: str) -> tuple[list[str], list[str]]:
-    """The journeys the changed Python files hold that the commit `base` lacks, and those whose text differs from it."""
+def written_journeys(root: Path, changed: Iterable[str], base: str, entries: Collection[str] = ()) -> tuple[list[str], list[str]]:
+    """The journeys and the named `entries` the changed Python files hold that the commit `base` lacks, and those whose text differs from it."""
     repo = open_repo(root)
     added: list[str] = []
     edited: list[str] = []
@@ -75,8 +74,8 @@ def written_journeys(root: Path, changed: Iterable[str], base: str) -> tuple[lis
         path = root / rel
         if path.suffix != ".py" or not path.is_file():
             continue
-        before = _journeys(_committed(repo, base, rel))
-        for name, text in _journeys(path.read_text(encoding="utf-8")).items():
+        before = _journeys(_committed(repo, base, rel), entries)
+        for name, text in _journeys(path.read_text(encoding="utf-8"), entries).items():
             if name not in before:
                 added.append(name)
             elif before[name] != text:
@@ -91,11 +90,11 @@ def _committed(repo: Repo, base: str, rel: str) -> str:
         return ""
 
 
-def _journeys(source: str) -> dict[str, str]:
+def _journeys(source: str, entries: Collection[str]) -> dict[str, str]:
     return {
         node.name: ast.unparse(node)
         for node in ast.parse(source).body
-        if isinstance(node, ast.ClassDef) and any(ast.unparse(base).split(".")[-1] == "Journey" for base in node.bases)
+        if isinstance(node, ast.ClassDef) and (node.name in entries or any(ast.unparse(base).split(".")[-1] == "Journey" for base in node.bases))
     }
 
 

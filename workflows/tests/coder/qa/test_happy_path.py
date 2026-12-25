@@ -171,6 +171,31 @@ def test_a_three_layer_book_plays_the_entry_the_change_names(
     assert argv[argv.index("--only") + 1] == "AddTodo" and played_journeys(argv) == [], argv
 
 
+@pytest.mark.parametrize("before, played", [({}, "ShareTodo"), ({"share": "address = 'POST /old'"}, "ShareTodo"), ({"share": ""}, "AddTodo")])
+def test_a_three_layer_book_plays_an_entry_the_story_wrote_before_one_it_reaches(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any],
+    before: dict[str, str], played: str,
+) -> None:
+    """The entry the story wrote is the one a person asked for. An older entry that shares its core proves nothing of it."""
+    entry = "class ShareTodo(Entry):\n    on = call\n    {}\n"
+    now = "address = 'POST /share'"
+    held = _Agent(lane, built="")
+    held.build("services/api/service.py", "from ostler.words import about\n")
+    for text in before.values():
+        held.build("services/api/entries/share_todo.py", entry.format(text or now))
+    scripted = book(plans={"services.api": affected_report(only=["AddTodo", "ShareTodo"], by_journey=[], direct_only=["AddTodo", "ShareTodo"], direct_journeys=[])})
+    agent = _Agent(lane, built="")
+    agent.build("services/api/records.py", "# changed\n", footer=FOOTER)
+    if before.get("share", "new"):
+        agent.build("services/api/entries/share_todo.py", entry.format(now), footer=FOOTER)
+
+    result = drive_flow(_flow(), env(), agent)
+
+    assert result.status == "passed", result
+    [argv] = scripted.argv["run"]
+    assert argv[argv.index("--only") + 1] == played, argv
+
+
 def test_what_is_played_is_logged_as_activity_before_the_play(proven: Callable[..., Any], caplog: pytest.LogCaptureFixture) -> None:
     seen: list[str] = []
 

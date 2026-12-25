@@ -18,7 +18,7 @@ files on disk over your memory of an earlier turn.
 - Spec dir: `{{ workhorse_var('spec_dir') }}`
 - Docs root: `{{ workhorse_var('docs_root') }}`
 - Book root: `{{ workhorse_var('book_root') }}`
-- QA plan: `{{ workhorse_var('qa_plan') }}`. A story QA never played has none. It names the story's happy path, the one journey QA played, with the exit of its play, and the change each book read.
+- QA plan: `{{ workhorse_var('qa_plan') }}`. A story QA never played has none. It names the story's happy path, the one book entry QA played, with the exit of its play, and the change each book read.
 - Play reports: `{{ workhorse_var('play_reports') }}`. The report of that play is here.
 - Story base commit: `{{ workhorse_var('story_base') }}`
 {% include "review/prompts/_app.md" %}
@@ -66,7 +66,7 @@ An operator answered a stop in this check. Treat the answer as fact. It override
 Give each criterion the first verdict below that its evidence supports.
 
 - `unmet`: evidence shows the criterion fails. A criterion that names a command, an option, a file or an endpoint that does not exist is unmet. A recorded measurement that misses the criterion's bar is unmet. Name what you saw and where.
-- `played`: a step of a play in the reports observes the criterion. Name the service and the journey or call.
+- `played`: a step of a play in the reports observes the criterion. Name the service and the entry.
 - `tested`: a test of the repository covers the criterion. Name the test by its path and name. Run it when one command does it within the limits below, and give the command and its result. Say so when you did not run it.
 - `recorded`: earlier evidence in the spec dir shows it. Name the file, its date and the commit it ran on. Say so when that commit is older than the story's last commit.
 - `checked`: you observed it yourself with one bounded check. Name the command and its result.

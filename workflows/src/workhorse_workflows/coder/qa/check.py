@@ -20,7 +20,6 @@ from workhorse_workflows.kit.git import head_sha
 from workhorse_workflows.kit.tools import run_tool
 
 CHECK_FILE = "check.json"
-PROVING = "proving"
 OUTPUT_TAIL = 4000
 NOTHING_RAN = ("no tests to run", "no tests ran", "No test files found", "No tests found", "collected 0 items")
 NEVER_STARTED = (
@@ -97,7 +96,7 @@ def _sorted_changes(
             in_book = root == book and rel.startswith(books)
             if not in_book and not is_product(Path(root), rel, excluded):
                 continue
-            if PROVING in Path(rel).parts if in_book else is_test_source(rel):
+            if not in_book and is_test_source(rel):
                 tests.setdefault(root, []).append(rel)
             else:
                 others.append(f"{root}/{rel}")
