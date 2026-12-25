@@ -191,13 +191,23 @@ def close_check(logger: logging.Logger, spec_dir: str) -> CheckRecord:
 
 
 @blueprint.node
+def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
+    """Whether every run of lines the checker wrote into *rel* still stands there, unbroken. The builder may change the lines around them."""
+    written = open_repo(root).git.diff("--unified=0", "--no-renames", "--no-color", "--no-ext-diff", built, checked, "--", rel)
+    _, *hunks = written.split("\n@@ ")
+    runs = [[line[1:] for line in hunk.split("\n")[1:] if line.startswith("+")] for hunk in hunks]
+    path = root / rel
+    now = "\n" + path.read_text(encoding="utf-8", errors="replace") + "\n" if path.is_file() else ""
+    return all("\n" + "\n".join(run) + "\n" in now for run in runs if run)
+
+
 def hold_tests(logger: logging.Logger, record: CheckRecord) -> TestsHeld:
     """Compare the checker's tests with the commit that wrote them, and run each one again."""
     changed = [
         f"{root}/{rel}"
         for root, rels in record.tests.items()
-        for rel in open_repo(root).git.diff("--name-only", "--no-renames", "-z", record.checked[root], "--", *rels).split("\0")
-        if rel
+        for rel in rels
+        if not _still_written(Path(root), rel, record.built[root], record.checked[root])
     ]
     red: list[str] = []
     for defect in record.defects:

@@ -41,7 +41,7 @@ def overran_again_text(titles: list[str], output: str) -> str:
 def changed_tests_text(changed: list[str]) -> str:
     """The question the operator reads when a repair changed what the checker wrote."""
     named = "\n".join(f"- `{path}`" for path in changed)
-    return f"The checker wrote these test files, and they no longer read as it wrote them:\n\n{named}\n\nRestore them, or answer to accept them as they stand."
+    return f"The checker wrote tests in these files, and they no longer read as it wrote them:\n\n{named}\n\nRestore them, or answer to accept them as they stand."
 
 
 def uncovered_text(name: str, plan: BookPlan) -> str:

@@ -246,7 +246,7 @@ class CheckProof(CoderResult):
 
 
 class TestsHeld(CoderResult):
-    """`hold_tests`: the checker's files that no longer read as it wrote them, and its tests that fail."""
+    """`hold_tests`: the files where a test of the checker no longer reads as it wrote it, and its tests that fail."""
 
     __test__ = False
 

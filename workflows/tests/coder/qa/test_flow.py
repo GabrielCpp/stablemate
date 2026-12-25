@@ -1828,7 +1828,7 @@ def test_a_repair_that_changes_the_checkers_test_asks_a_person_whose_answer_lets
     book()
     agent = _unmet(lane)
     assert drive_flow(_flow(), env(), agent).status == "refix"
-    (lane / TEST_FILE).write_text(TEST_TEXT + "\n# loosened\n", encoding="utf-8")
+    (lane / TEST_FILE).write_text(TEST_TEXT.replace("assert False", "assert True"), encoding="utf-8")
     git(lane, "commit", "-qam", "test: loosen the checker's test")
     (lane / "fixed.txt").write_text("", encoding="utf-8")
 
