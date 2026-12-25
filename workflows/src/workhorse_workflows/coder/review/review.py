@@ -27,6 +27,7 @@ from workhorse_workflows.coder.review.verdict import judged_findings, review_gap
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, cut_notes, owner_options, turn_seconds
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers
 from workhorse_workflows.coder.work_item import Item, Outcome, Work, epic_of, labels_of, story_folder, story_of
 from workhorse_workflows.coder.work_item.story import prepare_story, story_criteria
 from workhorse_workflows.kit import book_args
@@ -265,6 +266,14 @@ class Review(Workflow):
         ending = f"finished. A failing test shows each defect: {shown}." if shown else "finished, with no defect."
         path = self._comments().path
         self.call(close_comments, self.ctx.spec_dir, self._key, ending)
+        if self.delivery:
+            self.call(
+                commit_leftovers,
+                self.ctx.story_slug,
+                self.ctx.spec_dir,
+                list(self.output(snapshot_worktree_state).entries),
+                story_id=self.ctx.story_id,
+            )
         self.logger.info("the review is %s\nIts comments: %s", ending, path, extra={"activity": True})
         return Done(Outcome(
             status="refix" if record.defects else "passed",

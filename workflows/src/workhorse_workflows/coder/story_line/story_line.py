@@ -6,7 +6,7 @@ from typing import ClassVar, Literal
 
 from pydantic import PositiveInt
 from workhorse import worklist as wl
-from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed
+from workhorse.pyflow import Await, Continue, Done, NodeNotRunError, Workflow
 from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
@@ -29,12 +29,9 @@ from workhorse_workflows.coder.launch.rule import check_launch
 from workhorse_workflows.coder.launch.dependency import check_dependencies
 from workhorse_workflows.coder.run_branch.fold import record_tips, squash_story
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
-from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.ship.ship import Ship
 from workhorse_workflows.coder.launch.story import begin_run, refuse_contradiction, resolve_launch
 from workhorse_workflows.coder.run_branch.story_commit import (
-    check_repos_clean,
-    commit_leftovers,
     stamp_story_passed,
     unstamp_story,
 )
@@ -166,7 +163,7 @@ class Coder(Workflow):
             return None
 
     def open(self, work: Work) -> Continue | Await:
-        """Open the item's story worktree, resolve the story to paths, and record what was already dirty."""
+        """Open the item's story worktree and resolve the story to paths."""
         item = work.item
         opened = self._open_story(listing.story_of(item))
         asked = held_question([opened.held], opened.story_branch) if opened.held else opened.parked
@@ -179,7 +176,6 @@ class Coder(Workflow):
         )
         if asked:
             return Await(self.run_dir / "branch-held.md", asked, self.open, work=work).because("the branch is held: ask")
-        self.call(snapshot_worktree_state)
         story = self.call(prepare_story, listing.story_of(item), self._epic_of(item))
         self.call(record_tips, story.story_id, opened.story_branch, str(self.run_dir))
         self.logger.info("opening %s%s", item.id, self._progress(item), extra={"activity": True})
@@ -198,9 +194,8 @@ class Coder(Workflow):
         return self._develop(work)
 
     def _develop(self, work: Work) -> Continue:
-        """Run the builder's turns, then check what it left."""
+        """Run the builder's turns."""
         result: Outcome = self.handoff(Dev, work=self._facing(work))
-        self._clean_after("dev")
         return Continue(result, self.check, work=work.told("").facing([])).because("its own checks pass")
 
     def _facing(self, work: Work) -> Work:
@@ -210,7 +205,6 @@ class Coder(Workflow):
     def check(self, work: Work) -> Continue:
         """Play the story's books and the tests its reviewer left. What is red goes back to the builder."""
         outcome: Outcome = self.handoff(Qa, work=work)
-        self._commit_leftovers(work.item)
         work = work.told("")
         if outcome.status == "passed" and outcome.checked:
             return Continue(outcome, self.close, work=work).because("green, and reviewed before")
@@ -225,7 +219,6 @@ class Coder(Workflow):
     def review(self, work: Work) -> Continue:
         """Have a fresh session judge the story once. Each defect it proved goes back to the builder. None closes the story."""
         outcome: Outcome = self.handoff(Review, work=work, delivery=True)
-        self._commit_leftovers(work.item)
         if outcome.remarks:
             self.call(file_remarks, outcome.remarks, self._story.story_id)
         if outcome.status == "passed":
@@ -234,41 +227,15 @@ class Coder(Workflow):
         self.logger.info("the review of %s proved %d defect(s)", work.item.id, len(outcome.cases))
         return Continue(outcome, self.fix, work=work).because("a failing test shows a defect")
 
-    def _commit_leftovers(self, item: Item) -> None:
-        """Commit what the proof or the reading of this item left in the tree."""
-        story = self._story
-        state = self.call(
-            check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting())
-        )
-        if not state.clean:
-            self.call(
-                commit_leftovers,
-                self._epic_of(item),
-                story.story_slug,
-                story.spec_dir,
-                state.dirty,
-                story_id=story.story_id,
-            )
-
-    def _clean_after(self, subflow: str) -> None:
-        """Fail the run naming `subflow` when it left a repo dirty beyond what the run found."""
-        story = self._story
-        state = self.call(
-            check_repos_clean, story.story_slug, story.spec_dir, list(self._preexisting()), skip_artifacts=True
-        )
-        if not state.clean:
-            raise WorkflowFailed(f"{subflow} left uncommitted changes: {', '.join(state.dirty)}")
-
     def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "operator") -> Continue:
         """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode, so it asks the operator."""
         answer = self.handoff(Resolve, ask=self._facing(value).told(question), operator_mode=mode)
         return Continue(None, getattr(self, state), work=value.told(answer)).because("answered: back to the state that asked")
 
     def close(self, work: Work) -> Continue:
-        """Close a proven item: commit what is left in the tree, stamp a story passed, fold its commits and mark it done."""
+        """Close a proven item: stamp a story passed, fold its commits and mark it done."""
         item = work.item
         story = self._story
-        self._commit_leftovers(item)
         self.call(
             stamp_story_passed,
             self._epic_of(item),
@@ -355,13 +322,6 @@ class Coder(Workflow):
         """The ` · 3/7` suffix an activity line carries when the run knows how far through it is."""
         progress = listing.progress(self._worklist, item.id).progress
         return f" · {progress}" if progress else ""
-
-    def _preexisting(self) -> tuple[str, ...]:
-        """What `open`'s snapshot found already dirty, or nothing when it never ran."""
-        try:
-            return tuple(self.output(snapshot_worktree_state).entries)
-        except NodeNotRunError:
-            return ()
 
     @property
     def _story(self) -> StoryPaths:

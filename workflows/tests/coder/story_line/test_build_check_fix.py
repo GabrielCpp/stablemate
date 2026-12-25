@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from workhorse.artifacts import ArtifactWriter
-from workhorse.pyflow import Continue, WorkflowFailed
+from workhorse.pyflow import Continue
 from workhorse.pyflow.driver import read_resume
 from workhorse.pyflow.engine import RunEnv
 from workhorse.records import parse_checkpoint
@@ -250,28 +250,6 @@ def test_an_empty_worklist_goes_from_pick_straight_to_ship(
 
     assert result is None
     assert sub.calls == [], sub.calls
-
-
-def test_dirty_repo_after_dev_fails_naming_dev(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic()
-
-    class _Dirty(_Sub):
-        def _dev(self, child: _StubFlow) -> Outcome:
-            outcome = super()._dev(child)
-            (self._tree(child) / "src" / "stray.py").write_text("x = 1\n", encoding="utf-8")
-            return outcome
-
-    sub = _Dirty(repo).install(monkeypatch)
-
-    with pytest.raises(WorkflowFailed, match="dev left uncommitted changes"):
-        drive_flow(Coder(), env(), _Agent())
-
-    assert "Qa" not in sub.calls, sub.calls
 
 
 def test_a_journey_red_on_the_new_base_goes_back_to_the_last_story_and_the_branch_joins_again(

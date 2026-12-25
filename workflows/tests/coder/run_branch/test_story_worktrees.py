@@ -157,11 +157,11 @@ def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
     setup = git(tree, "rev-parse", "HEAD").stdout.strip()
     snapshot = leftover.snapshot_worktree_state(logger, roots=[str(tree)])
     (tree / "Makefile").write_text("generated\n", encoding="utf-8")
-    verdict = story_commit.check_repos_clean(
-        logger, preexisting=snapshot.entries, repo_dir=str(tree), roots=[str(tree)]
+    swept = story_commit.commit_leftovers(
+        logger, story_slug="STORY-1", preexisting=snapshot.entries, repo_dir=str(tree)
     )
 
-    assert verdict.dirty == []
+    assert not swept.committed
     assert git(tree, "diff", "--name-only", start, setup).stdout.split() == ["Makefile"]
     assert commits.after_setup(tree, start) == setup
     assert commits.after_setup(tree, setup) == setup

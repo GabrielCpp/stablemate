@@ -1,4 +1,4 @@
-"""Committing a story's leftovers and checking that its repositories are clean."""
+"""Committing a story's leftovers and stamping it passed."""
 from __future__ import annotations
 
 import logging
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from _epics import epics_root
 from _workspace import Workspace, cut_run_worktrees
-from workhorse_workflows.coder.run_branch import story_commit
+from workhorse_workflows.coder.run_branch import leftover, story_commit
 
 
 EPIC = "EPIC-1"
@@ -48,7 +48,7 @@ def _book(
     return str(spec)
 
 
-def test_the_leftovers_commit_lands_exactly_the_dirty_paths(
+def test_a_subflow_commits_what_it_wrote_and_leaves_what_was_dirty_before_it(
     repo: Path,
     logger: logging.Logger,
     write: Callable[[Path, str], Path],
@@ -56,25 +56,22 @@ def test_the_leftovers_commit_lands_exactly_the_dirty_paths(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """A person may start a subflow in their own checkout, so their unsaved edits stay theirs."""
     spec = _book(repo, write, git, monkeypatch, tmp_path)
+    write(repo / "src" / "mine.py", "# the person's\n")
+    before = leftover.snapshot_worktree_state(logger, repo_dir=str(repo))
     write(repo / "src" / "server.py", "def run():\n    return 2\n")
-    write(repo / "src" / "mine.py", "# not the run's\n")
 
     result = story_commit.commit_leftovers(
-        logger,
-        epic=EPIC,
-        story_slug=SLUG,
-        spec_dir=spec,
-        dirty=[f"{repo.name}:src/server.py"],
-        repo_dir=str(repo),
+        logger, story_slug=SLUG, spec_dir=spec, preexisting=before.entries, repo_dir=str(repo)
     )
 
     assert result.committed
-    assert git(repo, "show", "--name-only", "--format=%s", "HEAD").stdout.split() [-1] == "src/server.py"
+    assert git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split() == ["src/server.py"]
     assert git(repo, "status", "--porcelain").stdout.strip() == "?? src/mine.py"
 
 
-def test_the_leftovers_commit_has_nothing_to_land_when_nothing_is_dirty(
+def test_a_subflow_that_wrote_nothing_makes_no_commit(
     repo: Path,
     logger: logging.Logger,
     write: Callable[[Path, str], Path],
@@ -83,39 +80,12 @@ def test_the_leftovers_commit_has_nothing_to_land_when_nothing_is_dirty(
     tmp_path: Path,
 ) -> None:
     spec = _book(repo, write, git, monkeypatch, tmp_path)
+    head = git(repo, "rev-parse", "HEAD").stdout
 
-    result = story_commit.commit_leftovers(
-        logger, epic=EPIC, story_slug=SLUG, spec_dir=spec, dirty=[], repo_dir=str(repo)
-    )
+    result = story_commit.commit_leftovers(logger, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo))
 
     assert not result.committed
-
-
-def test_the_clean_check_skips_the_artifacts_dir_only_when_asked(
-    repo: Path,
-    logger: logging.Logger,
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    spec = _book(repo, write, git, monkeypatch, tmp_path)
-    monkeypatch.setenv("STABLEMATE_ARTIFACTS_DIR", str(repo / "artifacts"))
-    write(repo / "artifacts" / "backlogs" / "qa" / "record.json", "{}\n")
-    write(repo / "src" / "extra.py", "X = 1\n")
-
-    kept = story_commit.check_repos_clean(
-        logger, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo), skip_artifacts=True
-    )
-    counted = story_commit.check_repos_clean(
-        logger, story_slug=SLUG, spec_dir=spec, repo_dir=str(repo)
-    )
-
-    assert kept.dirty == [f"{repo.name}:src/extra.py"], kept
-    assert sorted(counted.dirty) == [
-        f"{repo.name}:artifacts/backlogs/qa/record.json",
-        f"{repo.name}:src/extra.py",
-    ], counted
+    assert git(repo, "rev-parse", "HEAD").stdout == head
 
 
 STORY_FILE = """---

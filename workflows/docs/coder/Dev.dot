@@ -57,29 +57,24 @@ digraph Dev {
       label="lint"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__lint__0 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
-      f0__lint__1 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
-      f0__lint__2 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
-      f0__lint__3 [label="check_story_status\nWhether the turn just taken stamped\nthe story finished.", shape=box, fillcolor=white];
-      f0__lint__4 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
-      f0__lint__5 [label="check_copies\nFindings for each copy this story\nadded in the first repository that\nhas one.", shape=box, fillcolor=white];
-      f0__lint__6 [label="check_repositories\nEvery check a repository declares\nthat refuses what this story changed\nin it.", shape=box, fillcolor=white];
-      f0__lint__7 [label="resolve_check_set\nThe plan's services, then each\nservice a changed file or a changed\nimport reaches.", shape=box, fillcolor=white];
-      f0__lint__8 [label="run_gate\nRun one of a service's declared gate\ncommands and report whether it\npassed.", shape=box, fillcolor=white];
-      f0__lint__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__lint__0 -> f0__lint__if0;
-      f0__lint__if0 -> f0__lint__1 [label="[not state.clean]", fontsize=9];
+      f0__lint__0 [label="commit_leftovers\nCommit what this subflow wrote, and\nnothing that was dirty before it\nstarted.", shape=box, fillcolor=white];
+      f0__lint__1 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
+      f0__lint__2 [label="check_story_status\nWhether the turn just taken stamped\nthe story finished.", shape=box, fillcolor=white];
+      f0__lint__3 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__lint__4 [label="check_copies\nFindings for each copy this story\nadded in the first repository that\nhas one.", shape=box, fillcolor=white];
+      f0__lint__5 [label="check_repositories\nEvery check a repository declares\nthat refuses what this story changed\nin it.", shape=box, fillcolor=white];
+      f0__lint__6 [label="resolve_check_set\nThe plan's services, then each\nservice a changed file or a changed\nimport reaches.", shape=box, fillcolor=white];
+      f0__lint__7 [label="run_gate\nRun one of a service's declared gate\ncommands and report whether it\npassed.", shape=box, fillcolor=white];
+      f0__lint__0 -> f0__lint__1;
       f0__lint__1 -> f0__lint__2;
-      f0__lint__if0 -> f0__lint__2 [label="[else]", fontsize=9];
-      f0__lint__2 -> f0__lint__3;
-      f0__lint__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__lint__3 -> f0__lint__if1;
-      f0__lint__if1 -> f0__lint__4 [label="[NodeNotRunError raised]", fontsize=9];
+      f0__lint__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__lint__2 -> f0__lint__if0;
+      f0__lint__if0 -> f0__lint__3 [label="[NodeNotRunError raised]", fontsize=9];
+      f0__lint__3 -> f0__lint__4;
+      f0__lint__if0 -> f0__lint__4 [label="[else]", fontsize=9];
       f0__lint__4 -> f0__lint__5;
-      f0__lint__if1 -> f0__lint__5 [label="[else]", fontsize=9];
       f0__lint__5 -> f0__lint__6;
       f0__lint__6 -> f0__lint__7;
-      f0__lint__7 -> f0__lint__8;
     }
     subgraph cluster_f0__operator {
       label="operator"; fontsize=12;
@@ -99,8 +94,8 @@ digraph Dev {
     f0__build__7 -> f0__build__0 [label="cut once: the same session goes on /\nthe plan is invalid: follow-up", tooltip="work"];
     f0__build__7 -> f0__operator__0 [label="cut twice: ask / the builder is\nblocked: ask / entered too many\ntimes", tooltip="question, state, value, mode", ltail=cluster_f0__build, lhead=cluster_f0__operator];
     f0__build__7 -> f0__lint__0 [label="built: run every check", tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__lint];
-    f0__lint__8 -> f0__build__0 [label="a check failed: dev-follow-up\nrepairs it", tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
-    f0__lint__8 -> f0____end [label="every check passed", color=darkgoldenrod, ltail=cluster_f0__lint];
+    f0__lint__7 -> f0__build__0 [label="a check failed: dev-follow-up\nrepairs it", tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
+    f0__lint__7 -> f0____end [label="every check passed", color=darkgoldenrod, ltail=cluster_f0__lint];
     f0__operator__0 -> f0__build__0 [label="answered: back to the builder", ltail=cluster_f0__operator, lhead=cluster_f0__build];
     f0__start__0 -> f0__build__0 [label="the starting tree is on record", tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__build];
   }

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from workhorse_workflows.coder.role.result import CoderResult
-from workhorse.pyflow import dry_run
 
 
 class DirtyAtStart(CoderResult):
@@ -42,15 +41,6 @@ class StoryCommitted(CoderResult):
     refused: str = ""
 
 
-@dry_run(clean=True)
-class WorktreeCleanliness(CoderResult):
-    """`check_repos_clean` — has the agent left uncommitted work behind in any repo?"""
-
-    clean: bool = False
-    dirty: list[str] = []
-    repos: list[str] = []
-
-
 class StoryStamped(CoderResult):
     """`stamp_story_passed` — the story's `QA passed` status line, and whether it moved."""
 
@@ -65,5 +55,4 @@ __all__ = [
     "StorySquashed",
     "StoryTips",
     "StoryStamped",
-    "WorktreeCleanliness",
 ]

@@ -71,15 +71,11 @@ def test_a_file_already_untracked_in_a_member_repo_is_not_the_storys_leftover(
     repo_dir = str(getattr(workspace, start))
 
     dirty = leftover.snapshot_worktree_state(logger, repo_dir=repo_dir, workspace="acme")
-    clean = story_commit.check_repos_clean(
-        logger,
-        preexisting=dirty.entries,
-        repo_dir=repo_dir,
-        workspace="acme",
-        roots=[str(workspace.api)],
+    swept = story_commit.commit_leftovers(
+        logger, story_slug="STORY-1", preexisting=dirty.entries, repo_dir=str(workspace.api), workspace="acme"
     )
 
-    assert clean.clean, clean.dirty
+    assert not swept.committed
 
 
 def test_in_one_repo_the_snapshot_names_no_checkout(tmp_path: Path, git: Git, logger: logging.Logger) -> None:

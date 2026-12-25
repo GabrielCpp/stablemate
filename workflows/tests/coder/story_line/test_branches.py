@@ -12,7 +12,7 @@ from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.coder.run_branch import record
 from workhorse_workflows.coder.run_branch.branch import open_story
 from workhorse_workflows.coder.ship.value import RunPrs
-from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers, stamp_story_passed
+from workhorse_workflows.coder.run_branch.story_commit import stamp_story_passed
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import milestone_folder, write_launch_milestone
@@ -307,27 +307,6 @@ def test_the_storys_operator_context_stays_out_of_the_repository(
     assert len(sub.calls_to("Qa")) == 2, sub.calls
     assert _dirty(repo) == "", _dirty(repo)
     assert Path(context.format(story="STORY-1")).is_file()
-
-
-def test_a_leftover_qa_already_passed_over_commits_at_close(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Dirty paths QA saw unchanged go straight to the leftovers commit: no reprove."""
-    repo = epic()
-    sub = _Sub(repo, leave_dirty=True).install(monkeypatch)
-    run_env = env()
-
-    result = drive_flow(Coder(), run_env, _Agent())
-
-    assert result.status == "skipped", result
-    assert len(sub.calls_to("Qa")) == 1, sub.calls
-    assert sub.calls == ["Dev", "Qa", "Review"], sub.calls
-    assert _output(run_env, commit_leftovers)["committed"] is True
-    assert _output(run_env, stamp_story_passed)["stamped"] is True
-    assert _dirty(repo) == "", _dirty(repo)
 
 
 def test_a_leftover_that_is_only_the_storys_markdown_commits_at_close(

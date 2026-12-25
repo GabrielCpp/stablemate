@@ -34,6 +34,7 @@ digraph Review {
       f0__check__16 [label="write_qa_review\nWrite `qa-review.md` in the spec dir\nfrom the checker's verdicts, one row\nper acceptance criterion, then one\nrow per red play of the books as\nthey stood at story start and one\nper declared flag difference, with\nno agent involved.", shape=box, fillcolor=white];
       f0__check__17 [label="close_check\nMark the story checked, so no later\npass checks it again.", shape=box, fillcolor=white];
       f0__check__18 [label="read_check\nThe finished check of the story as\nits criteria stand today, or a blank\nrecord when it has none.", shape=box, fillcolor=white];
+      f0__check__19 [label="commit_leftovers\nCommit what this subflow wrote, and\nnothing that was dirty before it\nstarted.", shape=box, fillcolor=white];
       f0__check__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__check__if0 -> f0__check__0 [label="[else]", fontsize=9];
       f0__check__if0 -> f0__check__1 [label="[self.work is None]", fontsize=9];
@@ -92,6 +93,11 @@ digraph Review {
       f0__check__if11 -> f0__check__out4 [label="[unshown]", fontsize=9];
       f0__check__if11 -> f0__check__17 [label="[else]", fontsize=9];
       f0__check__17 -> f0__check__18;
+      f0__check__if12 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__check__18 -> f0__check__if12;
+      f0__check__if12 -> f0__check__19 [label="[self.delivery]", fontsize=9];
+      f0__check__out5 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__check__if12 -> f0__check__out5 [label="[else]", fontsize=9];
     }
     subgraph cluster_f0__operator {
       label="operator"; fontsize=12;
@@ -154,9 +160,9 @@ digraph Review {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__check__18 -> f0__operator__if0 [label="the stack is not up: ask / the turn\nwas cut: ask / the checker is\nblocked: ask / unmet with no failing\ntest: ask / entered too many times", tooltip="question, state, value, mode", ltail=cluster_f0__check, lhead=cluster_f0__operator];
-    f0__check__18 -> f0__check__if0 [label="a criterion has no verdict / a test\nwas refused", tooltip="work"];
-    f0__check__18 -> f0____end [label="the story is judged: passed, or back\nto dev", color=darkgoldenrod, ltail=cluster_f0__check];
+    f0__check__19 -> f0__operator__if0 [label="the stack is not up: ask / the turn\nwas cut: ask / the checker is\nblocked: ask / unmet with no failing\ntest: ask / entered too many times", tooltip="question, state, value, mode", ltail=cluster_f0__check, lhead=cluster_f0__operator];
+    f0__check__19 -> f0__check__if0 [label="a criterion has no verdict / a test\nwas refused", tooltip="work"];
+    f0__check__19 -> f0____end [label="the story is judged: passed, or back\nto dev", color=darkgoldenrod, ltail=cluster_f0__check];
     f0__operator__3 -> f0__check__if0 [label="answered: back to the state that\nasked", ltail=cluster_f0__operator, lhead=cluster_f0__check];
     f0__operator__3 -> f0__start__0 [label="answered: back to the state that\nasked", ltail=cluster_f0__operator, lhead=cluster_f0__start];
     f0__start__9 -> f0__check__if0 [label="no service to try: read the change /\nthe stack is up, or the review goes\non without it", tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__check];

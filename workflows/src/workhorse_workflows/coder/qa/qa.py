@@ -34,6 +34,7 @@ from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.qa.value import BookDecisions, BookPlan, CheckRecord
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
+from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers
 from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, labels_of, story_folder, story_of
 from workhorse_workflows.coder.work_item.story import prepare_story, story_criteria
 from workhorse_workflows.coder.work_item.value import StoryPaths
@@ -94,8 +95,9 @@ class Qa(Workflow):
         return None
 
     def _end(self, work: Work, status: Literal["passed", "refix"], problems: list[str] | None = None) -> Done:
-        """End the pass: release the stack copy, and say what is red, what the operator answered and whether the story was reviewed."""
+        """End the pass: release the stack copy, commit what the pass wrote, and say what is red, what the operator answered and whether the story was reviewed."""
         self._release()
+        self.call(commit_leftovers, self.ctx.story_slug, self.ctx.spec_dir, self._preexisting(), story_id=self.ctx.story_id)
         record = self.call(read_check, self.ctx.spec_dir, self._criteria())
         told = [gate("the operator's answer", work.note)] if status == "refix" and work.note else []
         return Done(Outcome(status=status, problems=[*(problems or []), *told], checked=record.closed)).because("the pass ends: passed, or back to dev")

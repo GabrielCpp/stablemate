@@ -107,7 +107,6 @@ class _Sub:
         repo: Path,
         *,
         changes: bool = True,
-        leave_dirty: bool = False,
         leftover: str = "",
         qa_status: OutcomeStatus = "passed",
         qa_statuses: list[OutcomeStatus] | None = None,
@@ -119,7 +118,6 @@ class _Sub:
         self.repo = repo
         self.resolve_text = resolve_text
         self.changes = changes
-        self.leave_dirty = leave_dirty
         self.leftover = leftover
         self.dirty_at_qa: list[str] = []
         self.dirty_at_dev: list[str] = []
@@ -201,13 +199,12 @@ class _Sub:
         return Outcome(status="passed")
 
     def _leave_behind(self, tree: Path, story: str) -> None:
-        if self.leave_dirty and self.calls.count("Qa") == 1:
-            extra = tree / "src" / f"{story}-extra.py"
-            extra.write_text("# left behind\n", encoding="utf-8")
         if self.leftover and self.calls.count("Qa") == 1:
             extra = tree / self.leftover.format(story=story)
             extra.parent.mkdir(parents=True, exist_ok=True)
             extra.write_text("# left behind\n", encoding="utf-8")
+            if extra.is_relative_to(tree):
+                commit_paths(tree, f"docs: report on {story}", str(extra))
 
     def _qa(self, child: _StubFlow) -> Outcome:
         tree = self._tree(child)

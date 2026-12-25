@@ -15,7 +15,7 @@ from workhorse_workflows.kit.qa import runner as qa_runner
 from workhorse_workflows.coder.run_branch.branch import open_story
 from workhorse_workflows.coder.work_item import work
 from workhorse_workflows.coder.launch.story import begin_run, resolve_launch
-from workhorse_workflows.coder.run_branch.story_commit import check_repos_clean, stamp_story_passed
+from workhorse_workflows.coder.run_branch.story_commit import stamp_story_passed
 from workhorse_workflows.coder.story_line import Coder
 from _epics import epics_root
 from _milestones import write_launch_milestone
@@ -39,7 +39,6 @@ def test_one_epic_of_one_story_builds_it_and_ends_when_the_worklist_is_done(
 
     assert result.status == "skipped", result
     assert sub.calls == ["Dev", "Qa", "Review"], sub.calls
-    assert _output(run_env, check_repos_clean)["clean"] is True
     assert _output(run_env, stamp_story_passed)["stamped"] is True
     assert _dirty(repo) == "", _dirty(repo)
     assert (_on(repo, RUN_BRANCH) / "src" / "STORY-1.py").is_file()

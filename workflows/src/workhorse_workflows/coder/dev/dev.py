@@ -44,7 +44,6 @@ from workhorse_workflows.coder.work_item.story import (
     workspace_dirs,
 )
 from workhorse_workflows.coder.run_branch.story_commit import (
-    check_repos_clean,
     commit_leftovers,
     commit_plan_record,
 )
@@ -254,22 +253,13 @@ class Dev(Workflow):
 
     def _commit_rest(self) -> None:
         """Commit what the build or a check left uncommitted, because the repository checks read finished work only."""
-        state = self.call(
-            check_repos_clean,
+        self.call(
+            commit_leftovers,
             self.ctx.story_slug,
             self.ctx.spec_dir,
             list(self.output(snapshot_worktree_state).entries),
-            skip_artifacts=True,
+            story_id=self.ctx.story_id,
         )
-        if not state.clean:
-            self.call(
-                commit_leftovers,
-                self.ctx.story_epic,
-                self.ctx.story_slug,
-                self.ctx.spec_dir,
-                state.dirty,
-                story_id=self.ctx.story_id,
-            )
 
     def _ask(self, question: str, state: str, work: Work) -> Continue:
         """Ask through the operator state, and come back to `state` with the answer."""

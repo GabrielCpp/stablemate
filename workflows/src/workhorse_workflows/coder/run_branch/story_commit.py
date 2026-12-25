@@ -1,4 +1,4 @@
-"""The clean-tree check, the commit that records a passed story, and its stamp."""
+"""The commit of what a subflow wrote, and the stamp of a passed story."""
 from __future__ import annotations
 
 import logging
@@ -14,9 +14,8 @@ from workhorse_workflows.coder.dev.plan import get_affected_repos, load_plan_con
 from workhorse_workflows.coder.run_branch.value import (
     StoryCommitted,
     StoryStamped,
-    WorktreeCleanliness,
 )
-from workhorse_workflows.coder.run_branch.leftover import not_product_roots, untouched_since
+from workhorse_workflows.coder.run_branch.leftover import untouched_since
 from workhorse_workflows.kit import (
     GitError,
     commit_paths,
@@ -70,20 +69,6 @@ def _stamp_status(
     return True, superseded
 
 
-def _commit_roots(
-    logger: logging.Logger,
-    root: Path,
-    spec_dir: str,
-    workspace: str,
-    repo_dir: str,
-    roots: list[str] | None,
-) -> list[tuple[str, Path]]:
-    """Which checkouts this story's commit covers — the caller's list, or the plan's."""
-    if roots:
-        return [(main_folder(Path(p)).name, Path(p)) for p in roots]
-    return _affected_roots(logger, root, spec_dir, workspace, repo_dir)
-
-
 def _affected_roots(
     logger: logging.Logger, root: Path, spec_dir: str, workspace: str, repo_dir: str
 ) -> list[tuple[str, Path]]:
@@ -124,93 +109,28 @@ def uncommitted_paths(root: Path) -> list[str]:
     return sorted(dirty)
 
 
-def _leftovers(
-    logger: logging.Logger,
-    spec_dir: str,
-    preexisting: list[str] | None,
-    repo_dir: str,
-    workspace: str,
-    roots: list[str] | None,
-) -> tuple[list[tuple[str, Path, str]], list[str]]:
-    """Every uncommitted path this story owns as `(repo name, checkout, path)`, and the repo names covered."""
-    root = find_repo_root(repo_dir)
-    snapshot = tuple(preexisting or ())
-    found: list[tuple[str, Path, str]] = []
-    names: list[str] = []
-    for name, repo_path in _commit_roots(logger, root, spec_dir, workspace, repo_dir, roots):
-        names.append(name)
-        excused = untouched_since(repo_path, snapshot)
-        found.extend(
-            (name, repo_path, rel)
-            for rel in uncommitted_paths(repo_path)
-            if rel not in excused and not story_folder.is_gate_context(rel)
-        )
-    return found, names
-
-
 @blueprint.node
-def check_repos_clean(
+def commit_leftovers(
     logger: logging.Logger,
     story_slug: str = "",
     spec_dir: str = "",
     preexisting: list[str] | None = None,
     repo_dir: str = "",
     workspace: str = "",
-    roots: list[str] | None = None,
-    skip_artifacts: bool = False,
-) -> WorktreeCleanliness:
-    """Did the agent commit its own work in every repo the story touched? With *skip_artifacts*, the artifacts dir does not count, because workflow lanes write there."""
-    found, names = _leftovers(logger, spec_dir, preexisting, repo_dir, workspace, roots)
-    if skip_artifacts:
-        excluded = not_product_roots(repo_dir)
-        kept = [
-            item
-            for item in found
-            if not any((item[1] / item[2]).resolve().is_relative_to(root) for root in excluded)
-        ]
-        if len(kept) < len(found):
-            logger.info(
-                "left %d artifacts-dir path(s) out of the clean check", len(found) - len(kept)
-            )
-        found = kept
-    dirty = [f"{name}:{rel}" for name, _, rel in found]
-
-    slug = story_slug or "story"
-    if dirty:
-        logger.info(
-            "%s left %d uncommitted path(s) behind: %s",
-            slug, len(dirty), ", ".join(dirty[:10]) + (" …" if len(dirty) > 10 else ""),
-        )
-    else:
-        logger.info("%s left nothing uncommitted in %s", slug, ", ".join(names) or "the repo root")
-    return WorktreeCleanliness(clean=not dirty, dirty=dirty, repos=names)
-
-
-@blueprint.node
-def commit_leftovers(
-    logger: logging.Logger,
-    epic: str = "",
-    story_slug: str = "",
-    spec_dir: str = "",
-    dirty: list[str] | None = None,
-    repo_dir: str = "",
-    workspace: str = "",
     story_id: str = "",
 ) -> StoryCommitted:
-    """Commit exactly the paths a passed story left uncommitted, and nothing else in the tree."""
+    """Commit what this subflow wrote, and nothing that was dirty before it started."""
     slug = story_slug or "story"
     root = find_repo_root(repo_dir)
+    snapshot = tuple(preexisting or ())
     committed = False
     for name, repo_path in _affected_roots(logger, root, spec_dir, workspace, repo_dir):
-        prefix = f"{name}:"
-        keyed = [key[len(prefix):] for key in dirty or [] if key.startswith(prefix)]
-        generated = [rel for rel in keyed if story_folder.is_tool_output(rel)]
-        if generated:
-            logger.info(
-                "left %d tool-generated path(s) in %s out of the commit: %s",
-                len(generated), name, ", ".join(generated[:10]),
-            )
-        rels = [rel for rel in keyed if rel not in generated]
+        excused = untouched_since(repo_path, snapshot)
+        rels = [
+            rel
+            for rel in uncommitted_paths(repo_path)
+            if rel not in excused and not story_folder.is_gate_context(rel) and not story_folder.is_tool_output(rel)
+        ]
         if not rels:
             continue
         kind = "docs" if all(rel.endswith(".md") for rel in rels) else "fix"
@@ -227,7 +147,7 @@ def commit_leftovers(
                 f"git refused the commit for {slug} in {repo_path}: {exc}"
             ) from exc
         if landed:
-            logger.info("committed %d leftover path(s) in %s", len(rels), name)
+            logger.info("committed %d leftover path(s) in %s: %s", len(rels), name, ", ".join(rels[:10]))
         committed = committed or landed
     return StoryCommitted(committed=committed)
 
@@ -297,7 +217,6 @@ def commit_plan_record(
 
 
 __all__ = [
-    "check_repos_clean",
     "commit_leftovers",
     "commit_plan_record",
     "stamp_story_passed",
