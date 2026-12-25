@@ -15,7 +15,7 @@ digraph Coder {
       label="build"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__build__0 [label="handoff → Dev", shape=box, fillcolor=plum];
+      f0__build__0 [label="SUB-WORKFLOW Dev\nAGENT dev-build.md: CREATES session\nstory:…\nAGENT dev-follow-up.md: REUSES\nsession story:…", shape=box, fillcolor=plum];
       f0__build__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__build__0 -> f0__build__1 [style=invis];
     }
@@ -23,7 +23,7 @@ digraph Coder {
       label="check"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__check__0 [label="handoff → Qa", shape=box, fillcolor=plum];
+      f0__check__0 [label="SUB-WORKFLOW Qa\nAGENT qa-check.md: CREATES session\nqa-check:…, REUSES it when the turn\ncomes back", shape=box, fillcolor=plum];
       f0__check__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__check__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
       f0__check__3 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];
@@ -47,7 +47,7 @@ digraph Coder {
       label="fix"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__fix__0 [label="handoff → Dev", shape=box, fillcolor=plum];
+      f0__fix__0 [label="SUB-WORKFLOW Dev\nAGENT dev-build.md: CREATES session\nstory:…\nAGENT dev-follow-up.md: REUSES\nsession story:…", shape=box, fillcolor=plum];
       f0__fix__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__fix__0 -> f0__fix__1 [style=invis];
     }
@@ -55,7 +55,7 @@ digraph Coder {
       label="join"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__join__0 [label="handoff → Join", shape=box, fillcolor=plum];
+      f0__join__0 [label="SUB-WORKFLOW Join\nAGENT resolve-replay.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__join__1 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.\nWith `again` they are recorded\nafresh, because the branch moved\nunder a story that is reopened.", shape=box, fillcolor=white];
       f0__join__2 [label="unstamp_story\nTake the passing stamp off a story\nthat goes back to dev, and commit\nthat one line.", shape=box, fillcolor=white];
       f0__join__0 -> f0__join__1 [style=invis];
@@ -66,10 +66,10 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__open__0 [label="open_story\nCut the run's branch and open its\nworktree beside the operator's\ncheckout, which stays where it is.", shape=box, fillcolor=white];
-      f0__open__1 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
-      f0__open__2 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
-      f0__open__3 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.\nWith `again` they are recorded\nafresh, because the branch moved\nunder a story that is reopened.", shape=box, fillcolor=white];
-      f0__open__4 [label="hold_workspace\nWhat the operator must settle before\nthe run branch opens in every code\nrepo of the workspace, after opening\nit everywhere it can.", shape=box, fillcolor=white];
+      f0__open__1 [label="hold_workspace\nWhat the operator must settle before\nthe run branch opens in every code\nrepo of the workspace, after opening\nit everywhere it can.", shape=box, fillcolor=white];
+      f0__open__2 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
+      f0__open__3 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__open__4 [label="record_tips\nRecord the run branch's tip in each\nrepository that has it, unless this\nstory's tips are already on file.\nWith `again` they are recorded\nafresh, because the branch moved\nunder a story that is reopened.", shape=box, fillcolor=white];
       f0__open__0 -> f0__open__1 [style=invis];
       f0__open__1 -> f0__open__2 [style=invis];
       f0__open__2 -> f0__open__3 [style=invis];
@@ -79,7 +79,7 @@ digraph Coder {
       label="operator"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__operator__0 [label="handoff → Resolve", shape=box, fillcolor=plum];
+      f0__operator__0 [label="SUB-WORKFLOW Resolve\nAGENT resolve-operator.md: NEW\nsession each time", shape=box, fillcolor=plum];
     }
     f0__pick [label="pick"];
     subgraph cluster_f0__ship {
@@ -87,7 +87,7 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__ship__0 [label="run_proof\nThe proof of every story the run\nclosed, or nothing when it closed\nnone.", shape=box, fillcolor=white];
-      f0__ship__1 [label="handoff → Ship", shape=box, fillcolor=plum];
+      f0__ship__1 [label="SUB-WORKFLOW Ship\nAGENT ship.md: CREATES session\nship:…, REUSES it when the turn\ncomes back", shape=box, fillcolor=plum];
       f0__ship__0 -> f0__ship__1 [style=invis];
     }
     subgraph cluster_f0__start {
@@ -95,7 +95,7 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__start__0 [label="check_launch\nRefuse a launch whose base branch or\nlive run contradicts the\nrepositories, before the run touches\nanything.", shape=box, fillcolor=white];
-      f0__start__1 [label="handoff → Settle", shape=box, fillcolor=plum];
+      f0__start__1 [label="SUB-WORKFLOW Settle\nAGENT resolve-replay.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__start__2 [label="begin_run\nDrop the worklist and answer log a\nprevious run left in this run dir.", shape=box, fillcolor=white];
       f0__start__3 [label="resolve_launch\nEvery open story of the milestone,\nepic or story this launch names, in\norder, or a launch error before any\nturn runs.", shape=box, fillcolor=white];
       f0__start__4 [label="check_dependencies\nRefuse a story whose dependency is\nin neither trunk, the base branch\nnor earlier in the run, before any\nbranch is cut.", shape=box, fillcolor=white];
@@ -109,22 +109,23 @@ digraph Coder {
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
     f0__build__1 -> f0__check__0 [tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__check];
     f0__build__1 -> f0__operator__0 [ltail=cluster_f0__build, lhead=cluster_f0__operator];
-    f0__check__dyn [label="self.fix if outcome.checked else self.build", shape=note, fillcolor=lightgray]; f0__check__3 -> f0__check__dyn [ltail=cluster_f0__check];
     f0__check__3 -> f0__close__0 [tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__close];
+    f0__check__3 -> f0__fix__0 [label="the check proved a defect", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__fix];
+    f0__check__3 -> f0__build__0 [label="a play is red before the check", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__build];
     f0__close__3 -> f0__pick [ltail=cluster_f0__close];
     f0__fix__1 -> f0__check__0 [tooltip="work", ltail=cluster_f0__fix, lhead=cluster_f0__check];
     f0__fix__1 -> f0__operator__0 [ltail=cluster_f0__fix, lhead=cluster_f0__operator];
-    f0__join__2 -> f0__fix__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__fix];
     f0__join__2 -> f0__ship__0 [ltail=cluster_f0__join, lhead=cluster_f0__ship];
-    f0__open__4 -> f0__build__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__build];
+    f0__join__2 -> f0__fix__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__fix];
     f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
+    f0__open__4 -> f0__build__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__build];
     f0__operator__0 -> f0__build__0 [ltail=cluster_f0__operator, lhead=cluster_f0__build];
     f0__operator__0 -> f0__fix__0 [ltail=cluster_f0__operator, lhead=cluster_f0__fix];
-    f0__pick -> f0__join__0 [lhead=cluster_f0__join];
     f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
+    f0__pick -> f0__join__0 [lhead=cluster_f0__join];
     f0__ship__1 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
-    f0__start__4 -> f0__pick [ltail=cluster_f0__start];
     f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];
+    f0__start__4 -> f0__pick [ltail=cluster_f0__start];
   }
 
   subgraph cluster_legend {
@@ -142,9 +143,14 @@ digraph Coder {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
       legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
-      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
-      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
-      legend_call -> legend_agent -> legend_handoff [style=invis];
+      legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
+      legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
+      legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
+      legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
+      legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
+      legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
+      legend_handoff -> legend_name [style=invis];
     }
   }
 }

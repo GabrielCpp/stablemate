@@ -21,7 +21,7 @@ digraph Author {
       label="epic_judge"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__epic_judge__0 [label="handoff → Judge", shape=box, fillcolor=plum];
+      f0__epic_judge__0 [label="SUB-WORKFLOW Judge\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__epic_judge__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__epic_judge__0 -> f0__epic_judge__1 [style=invis];
     }
@@ -30,7 +30,7 @@ digraph Author {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__epic_split__0 [label="read_request\nRead the request lines, the\ndecisions, its areas' included, and\nthe accepted tradeoffs of a\nmilestone folder.", shape=box, fillcolor=white];
-      f0__epic_split__1 [label="handoff → EpicSplit", shape=box, fillcolor=plum];
+      f0__epic_split__1 [label="SUB-WORKFLOW EpicSplit\nAGENT rework-epics.md: NEW session\neach time\nAGENT write-epics.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__epic_split__2 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__epic_split__0 -> f0__epic_split__1 [style=invis];
       f0__epic_split__1 -> f0__epic_split__2 [style=invis];
@@ -41,7 +41,7 @@ digraph Author {
       label="story_judge"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__story_judge__0 [label="handoff → Judge", shape=box, fillcolor=plum];
+      f0__story_judge__0 [label="SUB-WORKFLOW Judge\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__story_judge__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__story_judge__0 -> f0__story_judge__1 [style=invis];
     }
@@ -49,7 +49,7 @@ digraph Author {
       label="story_split"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__story_split__0 [label="handoff → StorySplit", shape=box, fillcolor=plum];
+      f0__story_split__0 [label="SUB-WORKFLOW StorySplit\nAGENT rework-stories.md: NEW session\neach time\nAGENT write-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__story_split__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__story_split__0 -> f0__story_split__1 [style=invis];
     }
@@ -57,17 +57,17 @@ digraph Author {
 
     f0____start -> f0__epic_split__0 [lhead=cluster_f0__epic_split];
     f0__close__0 -> f0____end [label="milestone authored", color=darkgoldenrod, ltail=cluster_f0__close];
-    f0__epic_judge__1 -> f0__pick [label="epics clean: pick the first", ltail=cluster_f0__epic_judge];
     f0__epic_judge__1 -> f0__epic_split__0 [label="defects stand: split again", tooltip="defects", ltail=cluster_f0__epic_judge, lhead=cluster_f0__epic_split];
+    f0__epic_judge__1 -> f0__pick [label="epics clean: pick the first", ltail=cluster_f0__epic_judge];
     f0__epic_split__2 -> f0__epic_judge__0 [label="epics written: judge them", tooltip="epics", ltail=cluster_f0__epic_split, lhead=cluster_f0__epic_judge];
     f0__epic_split__2 -> f0__operator [ltail=cluster_f0__epic_split];
-    f0__operator -> f0__epic_split__0 [label="answered: split again", tooltip="defects", lhead=cluster_f0__epic_split];
     f0__operator -> f0__operator [label="split spent its count: ask", tooltip="question, state, value", style=dashed, color=darkorange];
     f0__operator -> f0__story_split__0 [label="answered: split again", tooltip="epic, defects", lhead=cluster_f0__story_split];
-    f0__pick -> f0__story_split__0 [label="next epic: split it", tooltip="epic, defects", lhead=cluster_f0__story_split];
+    f0__operator -> f0__epic_split__0 [label="answered: split again", tooltip="defects", lhead=cluster_f0__epic_split];
     f0__pick -> f0__close__0 [label="the list is empty", lhead=cluster_f0__close];
-    f0__story_judge__1 -> f0__pick [label="stories clean: epic done", ltail=cluster_f0__story_judge];
+    f0__pick -> f0__story_split__0 [label="next epic: split it", tooltip="epic, defects", lhead=cluster_f0__story_split];
     f0__story_judge__1 -> f0__story_split__0 [label="defects stand: split again", tooltip="epic, defects", ltail=cluster_f0__story_judge, lhead=cluster_f0__story_split];
+    f0__story_judge__1 -> f0__pick [label="stories clean: epic done", ltail=cluster_f0__story_judge];
     f0__story_split__1 -> f0__story_judge__0 [label="stories written: judge them", tooltip="epic, stories", ltail=cluster_f0__story_split, lhead=cluster_f0__story_judge];
     f0__story_split__1 -> f0__operator [ltail=cluster_f0__story_split];
   }
@@ -87,9 +87,14 @@ digraph Author {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
       legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
-      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
-      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
-      legend_call -> legend_agent -> legend_handoff [style=invis];
+      legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
+      legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
+      legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
+      legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
+      legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
+      legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
+      legend_handoff -> legend_name [style=invis];
     }
   }
 }

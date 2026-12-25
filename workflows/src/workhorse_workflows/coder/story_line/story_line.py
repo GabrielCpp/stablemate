@@ -216,7 +216,10 @@ class Coder(Workflow):
             return Continue(outcome, self.close, work=work.told(""))
         file_cases(self._worklist, outcome.cases)
         self.logger.info("%s is red, back to its builder", work.item.id)
-        return Continue(outcome, self.fix if outcome.checked else self.build, work=work.told("").facing(outcome.problems))
+        work = work.told("").facing(outcome.problems)
+        if outcome.checked:
+            return Continue(outcome, self.fix, work=work).because("the check proved a defect")
+        return Continue(outcome, self.build, work=work).because("a play is red before the check")
 
     def _commit_leftovers(self, item: Item) -> None:
         """Commit what the proof or the reading of this item left in the tree."""

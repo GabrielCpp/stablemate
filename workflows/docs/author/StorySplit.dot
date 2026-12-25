@@ -27,8 +27,8 @@ digraph StorySplit {
       f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__write__2 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
       f0__write__3 [label="design_pages\nList the system design pages the\nmilestone links.", shape=box, fillcolor=white];
-      f0__write__4 [label="rework-stories.md\nrepair the stories for the defects", shape=note, fillcolor=lightyellow];
-      f0__write__5 [label="write-stories.md\nwrite every story of one epic", shape=note, fillcolor=lightyellow];
+      f0__write__4 [label="AGENT rework-stories.md\nrepair the stories for the defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__write__5 [label="AGENT write-stories.md\nwrite every story of one epic\nNEW session each time", shape=note, fillcolor="lightyellow"];
       f0__write__0 -> f0__write__1 [style=invis];
       f0__write__1 -> f0__write__2 [style=invis];
       f0__write__2 -> f0__write__3 [style=invis];
@@ -57,9 +57,14 @@ digraph StorySplit {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
       legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
-      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
-      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
-      legend_call -> legend_agent -> legend_handoff [style=invis];
+      legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
+      legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
+      legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
+      legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
+      legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
+      legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
+      legend_handoff -> legend_name [style=invis];
     }
   }
 }

@@ -15,11 +15,11 @@ digraph Review {
       label="read"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__read__0 [label="review-read.md\nread the change and report its\ncandidate defects", shape=note, fillcolor=lightyellow];
-      f0__read__1 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
-      f0__read__2 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
-      f0__read__3 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
-      f0__read__4 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory.", shape=box, fillcolor=white];
+      f0__read__0 [label="AGENT review-read.md\nread the change and report its\ncandidate defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__read__1 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__read__2 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory.", shape=box, fillcolor=white];
+      f0__read__3 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
+      f0__read__4 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
       f0__read__0 -> f0__read__1 [style=invis];
       f0__read__1 -> f0__read__2 [style=invis];
       f0__read__2 -> f0__read__3 [style=invis];
@@ -41,11 +41,11 @@ digraph Review {
       label="verify"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__verify__0 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
-      f0__verify__1 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
-      f0__verify__2 [label="review-verify.md\nverify each candidate defect against\nthe code", shape=note, fillcolor=lightyellow];
-      f0__verify__3 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
-      f0__verify__4 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory.", shape=box, fillcolor=white];
+      f0__verify__0 [label="AGENT review-verify.md\nverify each candidate defect against\nthe code\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__verify__1 [label="prepare_story\nResolve a story handle (id or slug)\nand epic to the canonical absolute\npaths every flow uses.", shape=box, fillcolor=white];
+      f0__verify__2 [label="written_decisions\nThe decision files of the service\nbooks whose `story:` line names this\nstory.", shape=box, fillcolor=white];
+      f0__verify__3 [label="checkout_state\nA digest of each repository's head,\nbranch and working tree, read and\nnever changed.", shape=box, fillcolor=white];
+      f0__verify__4 [label="write_review_report\nWrite `review.md` and `review.json`\nunder the run directory.", shape=box, fillcolor=white];
       f0__verify__0 -> f0__verify__1 [style=invis];
       f0__verify__1 -> f0__verify__2 [style=invis];
       f0__verify__2 -> f0__verify__3 [style=invis];
@@ -54,12 +54,12 @@ digraph Review {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__read__4 -> f0__verify__0 [label="candidates raised: verify them", tooltip="ranges, candidates", ltail=cluster_f0__read, lhead=cluster_f0__verify];
     f0__read__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__read];
-    f0__start__3 -> f0__read__0 [label="target fixed: first reading", tooltip="ranges", ltail=cluster_f0__start, lhead=cluster_f0__read];
+    f0__read__4 -> f0__verify__0 [label="candidates raised: verify them", tooltip="ranges, candidates", ltail=cluster_f0__read, lhead=cluster_f0__verify];
     f0__start__3 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__start];
-    f0__verify__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__verify];
+    f0__start__3 -> f0__read__0 [label="target fixed: first reading", tooltip="ranges", ltail=cluster_f0__start, lhead=cluster_f0__read];
     f0__verify__4 -> f0__verify__0 [label="verification failed once: try again", tooltip="ranges, candidates, attempt"];
+    f0__verify__4 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__verify];
   }
 
   subgraph cluster_legend {
@@ -77,9 +77,14 @@ digraph Review {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
       legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
-      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
-      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
-      legend_call -> legend_agent -> legend_handoff [style=invis];
+      legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
+      legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
+      legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
+      legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
+      legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
+      legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
+      legend_handoff -> legend_name [style=invis];
     }
   }
 }

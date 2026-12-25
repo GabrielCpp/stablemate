@@ -16,7 +16,7 @@ digraph Resolve {
       label="decide"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__decide__0 [label="resolve-operator.md\nResolve an operator block (coder)", shape=note, fillcolor=lightyellow];
+      f0__decide__0 [label="AGENT resolve-operator.md\nResolve an operator block (coder)\nNEW session each time", shape=note, fillcolor="lightyellow"];
     }
     subgraph cluster_f0__park {
       label="park"; fontsize=12;
@@ -29,11 +29,11 @@ digraph Resolve {
 
     f0____start -> f0__start;
     f0__answer -> f0____end [color=darkgoldenrod];
-    f0__decide__0 -> f0__park__0 [tooltip="resolution, cut", ltail=cluster_f0__decide, lhead=cluster_f0__park];
+    f0__decide__0 -> f0__park__0 [tooltip="cut, resolution", ltail=cluster_f0__decide, lhead=cluster_f0__park];
     f0__decide__0 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__decide];
     f0__park__0 -> f0__answer [style=dashed, color=darkorange, ltail=cluster_f0__park];
-    f0__start -> f0__decide__0 [lhead=cluster_f0__decide];
     f0__start -> f0__park__0 [lhead=cluster_f0__park];
+    f0__start -> f0__decide__0 [lhead=cluster_f0__decide];
   }
 
   subgraph cluster_legend {
@@ -51,9 +51,14 @@ digraph Resolve {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled"];
       legend_call [label="a node call\nits docstring", shape=box, fillcolor=white];
-      legend_agent [label="an agent turn: prompt.md\nits title", shape=note, fillcolor=lightyellow];
-      legend_handoff [label="handoff → a sub-flow\nrun to its END, then back here", shape=box, fillcolor=plum];
-      legend_call -> legend_agent -> legend_handoff [style=invis];
+      legend_agent_new [label="AGENT prompt.md\na fresh session for this turn alone", shape=note, fillcolor="lightyellow"];
+      legend_agent_opens [label="AGENT prompt.md\ncreates the session NAME and keeps it", shape=note, fillcolor="palegreen"];
+      legend_agent_continues [label="AGENT prompt.md\nreuses the session NAME, with all it read", shape=note, fillcolor="orange"];
+      legend_agent_either [label="AGENT prompt.md\ncreates NAME, then reuses it when the turn comes back", shape=note, fillcolor="palegreen:orange"];
+      legend_handoff [label="SUB-WORKFLOW with its own diagram\nrun to its END, then back here;\nlists the agent turns inside it", shape=box, fillcolor=plum];
+      legend_call -> legend_agent_new -> legend_agent_opens -> legend_agent_continues -> legend_agent_either -> legend_handoff [style=invis];
+      legend_name [label="One session name is one conversation,\nin every state and every diagram that shows it.", shape=plaintext, style=""];
+      legend_handoff -> legend_name [style=invis];
     }
   }
 }
