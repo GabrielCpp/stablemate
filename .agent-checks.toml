@@ -291,6 +291,20 @@ reasons = [
   "test_dev_review.py walks the dev and review hand-offs of a story, so its tests take the same pytest fixtures as every test of the package",
 ]
 
+[[check-clones.coincidence]]
+files = ["ostler/tests/layered_books/crud/core/read_note.py", "ostler/tests/layered_books/notes/core/read_note.py"]
+reasons = [
+  "crud is the sample book whose notes belong to nobody, and a book holds every item it states",
+  "notes is the sample book whose notes belong to the signed-in person, and a book holds every item it states",
+]
+
+[[check-clones.coincidence]]
+files = ["ostler/tests/layered_books/crud/entries/anything_else.py", "ostler/tests/layered_books/notes/entries/anything_else.py"]
+reasons = [
+  "crud states what its own app answers at an unknown address, and imports from no other book",
+  "notes states what its own app answers at an unknown address, and imports from no other book",
+]
+
 [design-guard]
 "workhorse/workhorse" = "workhorse"
 "workhorse/workhorse/pyflow" = "workhorse"
