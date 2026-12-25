@@ -6,6 +6,7 @@ from typing import Any
 
 from ostler import words
 from ostler.layered.play.calling import Came
+from ostler.layered.play.draws import Unsaid
 from ostler.layered.play.outside import Outside
 from ostler.servicebook import wire
 from ostler.servicebook.parts import Part
@@ -25,7 +26,10 @@ class Placed:
 
     def command(self, words: list[str]) -> Came:
         part = self._part(program=True)
-        ran = self.stack.run(part.name, words, self.stack.settings(part.name))
+        try:
+            ran = self.stack.run(part.name, words, self.stack.settings(part.name))
+        except StackError as late:
+            raise Unsaid(f"a command that keeps running: {late}") from late
         return Came(ran.code, ran.out, ran.err)
 
     def outside(self) -> Outside | None:

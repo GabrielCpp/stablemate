@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shlex
 import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
@@ -28,6 +29,7 @@ from ostler.stack_detect import V1_SERVICE_KEYS
 IMAGE = "python:3.12-slim"
 OUTPUTS = "/stablemate/outputs.env"
 WAIT_SECONDS = 120
+PROGRAM_SECONDS = 120
 
 
 @dataclass
@@ -207,12 +209,18 @@ class Stack:
             command += ["--volume", volume]
         for key, value in settings.items():
             command += ["--env", f"{key}={value}"]
-        return [*command, self.image(name), *words]
+        opens = told.get("entrypoint") or ()
+        first, *rest = shlex.split(opens) if isinstance(opens, str) else [*opens] or [""]
+        return [*command, *(("--entrypoint", first) if first else ()), self.image(name), *rest, *words]
 
     def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
-        return run([*command[:2], "--rm", *command[2:]], timeout=120)
+        try:
+            return run([*command[:2], "--rm", *command[2:]], timeout=PROGRAM_SECONDS)
+        except subprocess.TimeoutExpired as late:
+            run(["docker", "rm", "-f", "-v", f"{self.project}-{name}-run-{label}"])
+            raise StackError(f"{shlex.join(words)} had not ended after {PROGRAM_SECONDS} seconds") from late
 
     def prepare(self, job: str, settings: Mapping[str, str]) -> Ran:
         """Runs a seed job with its own command and the settings a journey gives it. A job that fails stops the journey."""
