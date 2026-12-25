@@ -16,6 +16,9 @@ run = "make -s check-no-env"
 [[commit-checks]]
 run = "make -s check-portability"
 
+[[commit-checks]]
+run = "farrier lint --rules stablemate-workhorse-workflows=.agents/skills/stablemate-workhorse-workflows/rules/lint.yml \"$@\""
+
 [check-skills]
 skills = "base-library/library/skills"
 

@@ -15,12 +15,7 @@ REPO = Path(__file__).resolve().parents[1]
 BASE = REPO / "base-library"
 
 BASE_SKILL_FAMILIES = {
-    "farrier",
-    "ostler",
-    "groom",
-    "workhorse",
-    "saddlebag",
-    "paddock",
+    "stablemate",
     "architecture",
     "testing",
     "ui",

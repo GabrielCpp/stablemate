@@ -39,6 +39,10 @@ A use case from a manual says on its `status:` line whether the app keeps it. "n
 found" means no page says it, so the behaviour is undecided. "could not search" means
 the search broke, and says nothing about the product.
 
+The book says what the app does today. A manual or a design page says where the product
+is going. Search marks a part that is not built yet as planned and names the story that
+delivers it. Until that story ships, the book holds for that part.
+
 A grep over source that starts before a search over the book gets it wrong wherever
 the code has a legacy twin. Read the code to learn *how it is implemented*. A story
 writer and an implementer both read the decisions a story touches before they write.
@@ -46,7 +50,9 @@ writer and an implementer both read the decisions a story touches before they wr
 Four books hold the rules: service, product, team and company. Agents write service
 and product pages. People write team and company pages. When two disagree the order
 of authority is company, team, product, service decision, story. Report a conflict
-and settle neither side.
+and settle neither side. A story never overrides a page: the page changes first, with its
+owner's approval. A page ahead of the book is planned work when a story delivers that
+part, and no conflict.
 
 ## A story is done when the book plays it
 
@@ -60,7 +66,7 @@ all of:
 - `ostler book run <module>` is green on the story's code.
 
 A service with no book gets a book first, from the okf-book workflow
-(`workhorse-okf-book run`) or by hand. The `ostler-book` skill carries
+(`workhorse-okf-book run`) or by hand. The `ostler` skill carries
 where the book lives, how its branch lands, the format and the bar.
 
 ---
