@@ -18,7 +18,7 @@ __all__ = ["lane", "stack"]
 class _Reporting(_Book):
     """A book whose play leaves a report in the repository."""
 
-    def __call__(self, argv: list[str], cwd: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def __call__(self, argv: list[str], cwd: Any = None, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if "run" in argv:
             Path("report.md").write_text("# Report\n", encoding="utf-8")
         return super().__call__(argv, cwd, **kwargs)
