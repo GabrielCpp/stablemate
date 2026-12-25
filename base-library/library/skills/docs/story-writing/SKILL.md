@@ -33,6 +33,12 @@ tool writes and reads, such as dependencies, do not count.
 
 The story stays under 350 words above its notes.
 
+The front matter names under `delivers:` each use case step and each design section the
+story makes true, as `<page>#<anchor>`. An open story owns a use case step alone. A part
+that stays planned after the story ships is left out of its list. When the story needs
+something a page contradicts, the page changes first, with its owner's approval.
+`ostler system-design gaps <milestone>` prints the places no story delivers.
+
 ## The title
 
 Name the subject and what happens to it, in a sentence a stranger can parse. A label

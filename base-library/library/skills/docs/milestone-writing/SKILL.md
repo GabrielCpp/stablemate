@@ -209,7 +209,9 @@ delivered, close its records with `ostler backlog prune`.
 | Plans, reviews and evidence of one story | the story's `spec/` folder |
 
 A page links what it rests on with a relative path. The epic and story splits read every
-design page the folder links, from the milestone, an area or a journey.
+design page the folder links, from the milestone, an area or a journey. Each use case step
+and design section on those pages gets a story that delivers it, or is reported as a gap by
+`ostler system-design gaps <milestone>`. Link a page only when this release builds from it.
 
 ## The status
 

@@ -103,7 +103,7 @@ Then open a page when the app needs it:
 
 Settle this before judging any finding.
 
-- **Building a story: the written intent is true.** Intent is the story, its review answers, the decisions and the product pages. Fix the side that contradicts it. A seat that may not edit the app keeps the intent in the book, leaves the play red and reports the finding.
+- **Building a story: the written intent is true.** Intent is the story, its review answers, the decisions, and each page at the places the story's `delivers:` list names. Everywhere else the book is true, and a page that says more is planned work of another story. Fix the side that contradicts the intent. A story that contradicts a page waits until the page changes. A seat that may not edit the app keeps the intent in the book, leaves the play red and reports the finding.
 - **Any other pass: the code is true.** A book written, moved or caught up says what the app does, bugs included. File a bug you meet as a decision with `status: defect`.
 
 ## Where a book lives

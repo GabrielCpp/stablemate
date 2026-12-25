@@ -164,7 +164,8 @@ with [[ostler-book]] and read with `ostler search`, `ostler book explain` and `o
 company, team and product pages, the artifacts `docs/` folder and the planning records. Each use case
 of a manual is a hit of its own, of kind `use-case`. A term may be a label in any of the book's
 languages, a source file or a part of its path, or several words in any order. A hit holding every
-word ranks above one holding a few.
+word ranks above one holding a few. A hit on a manual or system page says whether the app does it
+today or which story will deliver it. `ostler system-design gaps <milestone>` lists every such place.
 
 Say what you are looking for in three to six words, quoted, and name the kind when you know it:
 `ostler search 'edit project name' --kind endpoint`. One bare word matches too many entries, and the

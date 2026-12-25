@@ -20,6 +20,8 @@ seen the routes, and let it travel the same use cases. Where it gets lost, a rul
 missing, and often the design behind it.
 
 A behaviour the manual does not predict is a **surprise**, and a surprise is a defect.
+A step an open story delivers is planned, and its absence is no surprise until that story
+ships.
 
 ## When it applies
 
@@ -244,10 +246,10 @@ The manual file holds the purpose and the use cases with their routes, in the
 
 - Behaviour the code has and no rule states is a defect. Add its rule and run steps 4 and 5
   on it, or remove the behaviour.
-- After building, travel every route on the built product. A step that does not show what
+- After building, travel every route whose steps are all delivered on the built product. A step that does not show what
   the route says is a surprise. Fix the code or fix the rule, then travel it again.
 
-Done when: every route travels on the built product as written, and the rules its routes link
+Done when: every delivered route travels on the built product as written, and the rules its routes link
 state what the built product does.
 
 ## Smells

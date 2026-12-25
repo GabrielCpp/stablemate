@@ -18,5 +18,6 @@ Your only source beyond the brief is the `search` tool. Search before you assume
 - What was asked: the milestone and its request lines.
 
 When two of them disagree, the order of authority is company, team, product, service decision,
-story. Quote what you found, with its path. When search finds nothing, say that the pages are
+story. A page part that search marks as planned is where the product is going, and the book
+says what it does today. That is no disagreement. Quote what you found, with its path. When search finds nothing, say that the pages are
 silent, and treat the silence as the finding.

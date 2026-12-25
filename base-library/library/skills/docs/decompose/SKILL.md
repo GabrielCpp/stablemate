@@ -381,6 +381,10 @@ code: it states what the code does or what the code is to become, and the guard 
 each contract item the code does not match yet. A design you do not mean to build stays
 out of the book.
 
+A page says where the product is going, and the service book says what the app does today.
+The story that will build a part names it under `delivers:`. `ostler system-design gaps
+<milestone>` prints each part with the story that delivers it, or with none.
+
 A new system is read by no check until a folder maps to it. Write its line
 under `[design-guard]` in the repository's `.agent-checks.toml` with the pages, the
 system's code folder to the system's name, and present it with them. It is the one edit
