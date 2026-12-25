@@ -11,6 +11,7 @@ from ostler.book.sources import story_commits
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.dev.value import ChangedFiles
+from workhorse_workflows.coder.run_branch.commit import after_setup
 from workhorse_workflows.kit import open_repo, trunk_base
 
 
@@ -64,8 +65,8 @@ def rebased_story_base(root: Path, branch: str, story: str) -> str:
 
 
 def story_base(root: Path, refs: tuple[str, ...]) -> str:
-    """The commit a story's own work is measured from in `root`."""
-    return trunk_story_base(root, trunk_base(root), refs)
+    """The commit a story's own work is measured from in `root`, past the run's commit of the agent files."""
+    return after_setup(root, trunk_story_base(root, trunk_base(root), refs))
 
 
 def without_other_stories(root: Path, base: str, refs: tuple[str, ...]) -> tuple[list[str], int]:

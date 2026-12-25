@@ -6,6 +6,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from workhorse_workflows.coder.run_branch.commit import SETUP_SUBJECT
 from workhorse_workflows.coder.run_branch.story_base import changed_files, story_change
 
 Git = Callable[..., subprocess.CompletedProcess]
@@ -50,6 +51,18 @@ def test_on_a_story_branch_the_change_is_the_range(
     assert list(change.files) == [*tracked, "dirty.go"]
     assert "x.go" not in change.files
     assert change.reading == f"story acme-1: 3 commit(s), the whole range since {base}"
+
+
+def test_the_runs_commit_of_the_agent_files_is_no_change_of_the_story(repo: Path, git: Git) -> None:
+    git(repo, "checkout", "-q", "-b", "story")
+    (repo / "AGENTS.md").write_text("installed\n", encoding="utf-8")
+    git(repo, "add", "AGENTS.md")
+    git(repo, "commit", "-qm", SETUP_SUBJECT)
+
+    change = story_change(repo, ("acme-1",))
+
+    assert change.files == ()
+    assert change.base == git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
 def test_before_the_first_story_commit_the_change_is_the_uncommitted_work(
