@@ -11,7 +11,7 @@ Every command takes a book's module, such as `services.acme.notes`. `--app` name
 | `ostler book stale <module> --app ROOT [--since COMMIT] [--story ID]` | Each file of the book whose code moved since it was read, and each new source file. `--since` and `--story` keep to what that work changed. | 0 when current |
 | `ostler book stamp <module> [FILE or NAME]... --app ROOT [--audited]` | Marks the lines named, or every line with `--audited`, at the committed code of today. | 0 |
 | `ostler book affected [module] --app ROOT --since COMMIT [--out DIR]` | The entries a change asks to play, and each changed symbol no line reaches. Writes `<name>-affected.json`. | 0 |
-| `ostler book explain <module> <Name>` | One item: its file, what it uses, what uses it, its decisions. | 0 |
+| `ostler book explain <module> <Name>` | One item: its file, what it uses, what uses it, its code, its decisions. For a page, what each control leads to and what is met after a save. For an entry, the calls that hand it a value or take one from it. | 0 |
 | `ostler book decisions <module> [--story ID]` | Each decision with its story. | 0 |
 | `ostler book search <term> [--service <module>] [--kind KIND]` | Items, decisions and pages that hold the term, over every book. | 0 |
 | `ostler book pages [--level company\|team\|product] [--check]` | The pages above the services. | 0 |

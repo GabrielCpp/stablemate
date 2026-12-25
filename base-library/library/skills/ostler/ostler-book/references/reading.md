@@ -345,7 +345,7 @@ A condition is written with `>`, `<`, `.is_(...)`, `&`, `|` and `~`. A field tha
 
 ## What the check refuses
 
-Each line the check prints names the part of the book and what it leaves unsaid. A clean book prints nothing. Five words tell which look found it:
+Each line the check prints names the part of the book and what it leaves unsaid. A book with nothing left to say prints `clean`. Five words tell which look found it:
 
 - `try`: a word, a value or an argument the format does not have.
 - `effects`: a page, a control or a move that leaves something unsaid.

@@ -301,9 +301,9 @@ class Note(Record):
 
 A caller never meets a chain that these steps do not allow. An `id` of another record is another field, and the check refuses to hand it over. When an entry takes a field that nothing gives, the check says so.
 
-## What the check prints for this book
+## The chains of this book
 
-A line reads: do the first call, hand its value to the second, and expect this end.
+`ostler book explain MODULE NAME` prints the chains an entry stands in. A line reads: do the first call, hand its value to the second, and expect this end.
 
 ```text
 POST /notes  ->  GET /notes/{id}

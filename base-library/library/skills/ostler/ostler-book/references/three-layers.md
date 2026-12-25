@@ -230,7 +230,7 @@ class ReadTicket(Move):
 
 ## What each control leads to
 
-A reader asks what a button does all the way to the disk. Nobody writes that down, because it follows from the three layers. The check prints it:
+A reader asks what a button does all the way to the disk. Nobody writes that down, because it follows from the three layers. `ostler book explain MODULE TicketPage` prints it, and then what a person meets after each kind of save:
 
 ```text
 TicketPage

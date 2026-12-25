@@ -155,7 +155,7 @@ class DeleteNote(Entry):
 
 Taking the flag away later is a change to the book: the move goes, one of the two ways goes, and one end goes.
 
-The check prints both ways, because a caller meets both:
+`ostler book explain MODULE PostNote` prints both ways, because a caller meets both:
 
 ```text
 POST /notes  ->  GET /notes/{id}
@@ -232,32 +232,29 @@ class ComesBack(Entry):
 
 ## What a change plays again
 
-The check compares two versions of the book, and follows what each entry rests on. A change that every entry meets in the same way needs one entry to prove it, because the shared part is one part. That holds because an entry says all that is its own: an entry that overrides the shared answer rests on its own line.
+`ostler book affected MODULE --app ROOT --story ID` compares the book before and after a story, and follows what each entry rests on. A change that every entry meets in the same way needs one entry to prove it, because the shared part is one part. That holds because an entry says all that is its own: an entry that overrides the shared answer rests on its own line.
 
 A flag that counts as on when its service is silent plays the one call that reads it:
 
 ```text
-changed: ArchiveFlag
-  play DeleteNote: ArchiveFlag changed, used by RemoveNote
-  1 of 6 entries
+services.acme.notes: partial
+- DeleteNote: the book: ArchiveFlag changed, used by RemoveNote
 ```
 
 A new status for `SignInDown` changes every call in the same way, so one stands for all:
 
 ```text
-changed: EveryCall
-  play GetNote: EveryCall changed
-  1 of 6 entries
+services.acme.notes: partial
+- GetNote: the book: EveryCall changed
 ```
 
 A changed sentence of explanation plays nothing:
 
 ```text
-changed: nothing but words of explanation
-  0 of 6 entries
+services.acme.notes: none
 ```
 
-What one entry cannot prove is that the new app shares the part at all. The first play of a new app is therefore the whole book. Later changes play what the check names. A green result then states how many entries were played, and names those carried from an earlier play.
+What one entry cannot prove is that the new app shares the part at all. The first play of a new app is therefore the whole book. Later changes play what `affected` names.
 
 ## When the code changes and the book does not
 
