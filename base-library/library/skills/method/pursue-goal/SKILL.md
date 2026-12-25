@@ -79,7 +79,7 @@ the clock hook reads `GOAL.md`. Keep these headings exact:
   operator's answer under step 1 and empty this section.
 - `## Ready for review` in `GOAL.md`: omit or leave blank until every use case reads
   `works` with automated evidence on the built artifact, tests pass, and commits sit clean
-  on the feature branch. A non-empty body with no unchecked `- [ ]` items lets the turn end.
+  on the feature branch. It never ends the turn while a rung fails. A non-empty body with no unchecked `- [ ]` items lets the turn end.
 - `## Met` in `GOAL.md`: the operator's words saying the goal is met. Only the operator's
   words go here.
 
@@ -124,6 +124,43 @@ Set `Mode: delivery` or `Mode: improve` in `GOAL.md`, and log the reason under
 
 Done when `GOAL.md` holds the verbatim problem, numbered use cases, the means, `Mode:`,
 `## Operator's words`, and any drafted items under `## Decisions`.
+
+## The rungs come before everything below
+
+Ask what has to work before the goal is even possible, and keep asking until the answer is
+something the product visibly does or fails to do in under two minutes. An AI that cannot
+grow alone cannot win a match. A page that does not load cannot convert. Those are the rungs,
+lowest first.
+
+Look for the lowest one that fails now, by running the product and watching one case. Do this
+before any profile, bet, track or baseline. While a rung fails, the work is that rung:
+
+1. Take one failing case and follow a single thing in it to the first wrong moment.
+2. Suspect the simulator, harness or check as much as the code. An absurd reading, such as an
+   army of zero, is a fault to trace and never a weak result to tune.
+3. Fix that one cause and look again.
+
+A bet, a diagnosis bet, a benchmark or a new measurement waits until every rung holds. A run
+that sits above a failing rung returns an answer already known, so it is not run.
+
+`rungs.toml` at the repo root holds the rungs. The `rungs` hook refuses the runs it names, and
+`goal-steer` holds the turn on the lowest failing rung. When a repo has none, write one with
+the lowest rung, take its bar from the operator's words or a human record, and have the check
+print one failing case. Name it in the final message. Once it exists it belongs to the
+operator, and only they change it:
+
+```toml
+owned = ["tools/check_solo.py"]
+
+[[rung]]
+holds = "The AI grows a kingdom alone"
+check = "python3 tools/check_solo.py"
+before = ["arena.ladder", "arena.series"]
+code = ["libs", "tools"]
+seconds = 120
+```
+
+Done when every rung holds on the code as it stands.
 
 ## 2. The dimensions
 

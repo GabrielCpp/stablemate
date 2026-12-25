@@ -21,6 +21,9 @@ a ground is spent or fails `express`, no bet or track may repair stage bugs on t
 Diagnosis serves only to confirm which ability replacement candidates in
 [mechanism-search.md](mechanism-search.md) must supply.
 
+Diagnose a design only when every rung in [../SKILL.md](../SKILL.md) holds. A failing rung is traced
+on one case and fixed, with no bet.
+
 While that line reads `suspected`, the **diagnosis** is the bet. Write it under `## Bet` with
 the fault as its sentence, today's figure and the figure each loan must reach, an end of one
 verdict per ability, and its count. Its tracks are the runs that would settle the line, the
