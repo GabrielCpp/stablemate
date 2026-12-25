@@ -1,93 +1,103 @@
 # Designing the failure modes
 
-A **failure mode** is one way a step of a route ends other than as the route says. Design each
-one as a feature. It has a trigger, a detection, a state the person meets, what survives, a way
-out and a proof. The happy route is one path through the design. The failure modes are most of
-the others, and the person meets them at their worst moment.
+A **failure mode** is one way a step of a route ends other than as the route says. A **failure
+mechanism** is how the product detects such an end, shows it, keeps what the person had and
+offers a way out: the problem details an API answers, the error component of a screen, the exit
+code of a command. Many modes share one mechanism, and only the message differs.
 
-This table covers the steps the request adds or changes. A step the request leaves alone keeps
+So design mechanisms, not modes. A mode an existing mechanism carries is one line: its trigger
+and its message. It adds no use case, no route and no table row.
+
+This page covers the steps the request adds or changes. A step the request leaves alone keeps
 today's failure handling, even when that handling is poor. Its modes belong to another request.
 
-## 1. Mark the steps that can fail
+## 1. Name the mechanisms that exist
 
-Walk the route of every use case. Take each step the request adds or changes. Mark it when it
-calls a remote side, writes, waits, reads the person's input, or reads state that someone else
-can change. A step that does none of these cannot fail in a way the design owns.
+List how each surface the request touches reports a failure today, one line each. A surface
+with none gets one before any mode is looked at. Prefer the standard one:
 
-Done when: every changed step is marked or has one clause saying why it cannot fail.
+- **HTTP.** Problem details (RFC 9457) with the right status code.
+- **Screen.** One error component, with a way to try again. The person's input stays.
+- **Command.** The error on standard error and a non-zero exit code.
+- **Job.** It fails, and logs its cause once.
 
-## 2. Draw the modes from every source
+Done when: every surface the request touches names its mechanism.
 
-Ask each source of each marked step. A source that cannot touch the step gets one clause why.
+## 2. Look for the modes
+
+Take each step the request adds or changes that calls a remote side, writes, waits, reads the
+person's input, or reads state that someone else can change. Use this table to jog your memory.
+It is not a form to fill, and a source that adds nothing needs no reason.
 
 | Source | Modes |
 | --- | --- |
-| **Remote** | slow; refused with a reason (invalid, forbidden, not found, conflict); throttled; gone (no connection, server error); partial (page 3 of 5 fails, a batch half applied); **unsure** (a write timed out after it was sent); an answer the design did not expect (empty, a missing field, a new enum value) |
-| **Input** | empty, too long, no match, ambiguous, pasted, a value valid yesterday |
+| **Remote** | slow; refused with a reason; throttled; gone; partial (page 3 of 5 fails, a batch half applied); **unsure** (a write timed out after it was sent); an answer the design did not expect |
+| **Input** | empty, too long, no match, ambiguous, a value valid yesterday |
 | **Shared state** | changed by someone else, deleted, permission revoked, the session expired |
-| **Local** | the person's second action overtakes the first, the product quits mid-action, offline, storage full |
-| **Person** | cancels, closes, navigates away, double-submits, comes back an hour later |
+| **Local** | the second action overtakes the first, the product quits mid-action, offline, storage full |
+| **Person** | cancels, navigates away, double-submits, comes back an hour later |
 
-Done when: every marked step has its modes from all five sources, or a reason per source.
+## 3. Give each mode to a mechanism
 
-## 3. Rank by what the person loses
+A mechanism **carries** a mode when, at that step, none of these happens:
 
-Order the modes by the worst thing the person can lose:
-
-1. **Lost work.** Their input or their change is gone with no trace.
+1. **Lost work.** The person's input or change is gone with no trace.
 2. **False truth.** The screen states something wrong as fact: a count over a partial set, a
    stale value with no age, a default shown as their choice.
-3. **Unsure outcome.** They cannot tell whether their action happened.
-4. **Blocked.** They cannot go on.
-5. **Slowed.** They go on, later.
+3. **Unsafe repeat.** The way out repeats a write that may have landed.
+4. **Exposure.** The person reads something private to someone else.
 
-Design from the top. A mode in the first three ranks never ships with a generic message.
+Then give the mode one answer:
 
-A mode whose state the product already shows today, which the request does not make worse, is
-**accepted**. Write one line: the mode, what the person meets today, and the sign that would
-reopen it. It takes no row below. Ranks 4 and 5 are accepted by default when today's product
-already names what failed.
+- **Carried.** Write its line in the failure modes of the contract item that can fail: the
+  trigger, and the message in the person's words. The message says what failed and what they can
+  do. It never reads "Something went wrong". Modes with the same message share one line.
+- **Accepted.** Few people would meet it and it costs them nothing they cannot get back. Write
+  one line: the mode, what the person meets, and the sign that would reopen it.
+- **New mechanism.** No mechanism carries it, and accepting it would do one of the four harms.
+  Go to step 4.
 
-## 4. Design each mode
+Most modes are carried. A design where most need a new mechanism has a mechanism too weak, so
+strengthen that one instead of adding others.
 
-Write one row per mode with six fields:
+Done when: every mode found is carried, accepted or sent to step 4.
+
+## 4. Design each new mechanism
+
+Group the modes sent here by **way out** first. The person meets a failure by what they can do
+about it, not by its cause. One group is one mechanism, with six fields:
 
 - **Trigger.** What causes it, in the source's terms.
 - **Detection.** How the product knows: a status, a timeout, a missing field, a check it runs.
-  A mode the product cannot detect is a finding. Add the detection, or name the moment the
-  person detects it and what they then do.
-- **State.** What the person sees and where, in their words, and how it is announced. It names
-  what failed and what is kept.
+- **State.** What the person sees and where, and how it is announced.
 - **Survives.** What stays on screen and in the input. The person's input always survives.
 - **Way out.** What the person can do next, or who else can act. A retry repeats only what is
   safe to repeat. An automatic retry is visible, bounded and stoppable.
 - **Proof.** A fake or fixture that forces the trigger, and the check of what the person sees.
 
-Then **group the rows by way out**. The person meets a failure by what they can do about it,
-not by its cause. Modes that share a way out share one state, and the state names the cause
-only when the cause changes what the person does. One message per status code is the smell of
-an ungrouped table.
+Ask once what happens when the way out fails too. The answer is an existing mechanism or an
+accepted line.
+
+A mechanism gets one use case, one state in the mockup and one proof, where it is defined. The
+next feature that meets the same failure reuses it with one line. A carried line needs only the
+cheapest test that its trigger gives its message.
 
 A fallback that changes what the screen means, such as a cached, partial or default value, says
 so on screen. A fallback nobody can see is a false truth.
 
-Done when: every mode is designed with the six fields or accepted in one line, every group has
-one state, and no state in the first three ranks reads like "Something went wrong".
-
-## 5. Fail the way out
-
-For each way out, ask three questions. What if it fails too? What if the person takes it twice?
-What if they leave while it runs? Stop when an answer lands on a mode the table already holds, or
-on an accepted line. An answer that lands nowhere is a new row.
-
-Done when: every way out has its three answers, each landing on a row.
+Done when: every new mechanism has its six fields, its use case and its proof, and names the
+harm that no existing mechanism avoids.
 
 ## Example
 
-An assignee filter whose options come from a search on the server:
+A person accepts an order. The screen's error component exists. The use case stays one.
 
-| Mode | Rank | Detection | State | Survives | Way out | Proof |
-| --- | --- | --- | --- | --- | --- | --- |
-| Search slow | slowed | no answer after 300 ms | "Searching…" under the field, announced once | typed text, earlier options dimmed | keep typing; the last answer wins | fake answers after 2 s |
-| Search gone or refused | blocked | network error or 5xx | "Couldn't load people. Try again" in the list | typed text, ticked people | Try again resends the text as it is now | fake drops the call |
-| Ticked person deactivated | false truth | the list's answer omits a ticked id | the chip stays, struck through, "No longer assignable" | the filter keeps the id | remove the chip | fake removes a ticked user |
+| Mode | Answer | What is written |
+| --- | --- | --- |
+| The plan's limit is reached | carried | "Your plan's order limit is reached. Change your limit." |
+| The order was withdrawn | carried | "This order was withdrawn. Go back to your orders." |
+| The server is gone before the call | carried | "Couldn't reach the server. Nothing was sent. Try again." |
+| The order is renamed while they read it | accepted | They see the old name until the next load. Reopen when someone reports it. |
+| The answer to Accept never arrives | new mechanism | Trying again could accept twice. The screen reads "We don't know yet if your acceptance arrived. Checking…" and reads the order back before it offers Accept again. |
+
+Declining an order meets the same five modes later. It writes its messages and designs nothing.

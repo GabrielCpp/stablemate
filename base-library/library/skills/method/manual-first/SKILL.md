@@ -89,28 +89,36 @@ A use case is one person with one goal, numbered U1, U2 and on:
 - **Goal.** What they want, in their words.
 - **Start.** Where they are when they begin: what they have, what they already did.
 
-Find every one. Take each person in the frame and each moment they reach for the product.
-Take each input the person gives and each choice they make. Then add the use cases that go wrong: the
-person gives a bad input, a result surprises them and they want to know why, they want to
-change or undo what they did.
+Find every goal. Take each person in the frame and each moment they reach for the product. An
+input or a choice is a step of the use case it serves, never a use case of its own. Wanting to
+know why a result came out, or to undo what they did, is a goal of its own only when the product
+offers its own way to reach it.
+
+Something that goes wrong is not a goal. When the product already has a way to report it, write
+one line in the failure modes of the contract item that can fail: the trigger, and the message
+that says what failed and what the person can do. The way the product reports failures has one
+use case, where it is defined. A feature that reuses it adds none.
 
 Under each use case write its **route**: numbered steps, each one thing the person does and
 what they see, each linking the contract item whose rule tells them, by the item's name, such as
-`([run](../running/run.md#run))`. The route ends on what the person observes when
-the goal is met, and how they know it is met. The service book plays each step on the running app,
+`([run](../running/run.md#run))`. An exception stays in the contract item,
+never in the step. The route ends on what the person observes when the goal is met, and how they
+know it is met. The service book plays each step on the running app,
 so write what they see with the order, the number and the time limit a play can check. A step no rule supports is a rule missing from
 the system. Add it, and step 4 prices it.
 
-Done when: every person, input and choice starts at least one use case, and
-every link of a route lands on a contract item a page states. `design_tree.py check` refuses
-one that does not in the repository's `systems/`. Follow each link yourself in the product's
+Done when: every goal of every person has one use case, every input and choice is in a route,
+no use case exists only for a failure the product already reports, and every link of a route
+lands on a contract item a page states. `design_tree.py check` refuses one that does not in the repository's `systems/`. Follow each link yourself in the product's
 pages.
 
 ## 4. Pay for every rule
 
 Each rule costs the person one more thing to learn and one more way to be surprised. It earns
 its line by the routes that cite it and the person who travels them. A rule no route cites
-serves nobody in the list, so cut it first, or name the use case that was missing.
+serves nobody in the list, so cut it first, or name the use case that was missing. A failure
+line that reuses the way the product reports failures needs no route and joins no count: the use
+case of that way already pays for it.
 
 Give each rule one verdict: **keep**, **merge** into a broader rule, or **cut**. Hunt these
 next, because nuance hides in them:
@@ -134,7 +142,7 @@ A predictable rule a little worse on a metric beats a tuned blend nobody can exp
 cut moves a measurement the person asked for, state the move and recommend a side. A route
 longer than its goal deserves is a design finding too: shorten the design, not the route.
 
-Done when: every rule left is cited by a route, and the count is at or below the count before
+Done when: every rule left, failure lines aside, is cited by a route, and the count is at or below the count before
 the change, or each rule above it names the use case it serves.
 
 ## 5. Let a small model travel it
@@ -247,9 +255,11 @@ state what the built product does.
 - The design is described by its mechanism, and nothing says what the person sees.
 - A rule's sentence carries "unless", "except" or "in some cases".
 - Two rules move the same outcome.
-- A rule no route links, or a route step no rule supports.
+- A rule no route links, failure lines aside, or a route step no rule supports.
 - A rule written in the manual and not on the concept that does it.
-- No use case where the person gives a bad input or wants to know why.
+- A contract item takes an input and states no message for a bad one.
+- A use case whose only new thing is an error message.
+- A route step that lists exceptions.
 - The small model's brief carried the routes, the design or the reasoning.
 - A small-model failure was waved off as the small model's mistake.
 - A rule was written from memory, or copies another tool's settings instead of naming its

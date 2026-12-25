@@ -49,9 +49,9 @@ What one action costs the remote side.
 
 What breaks, what survives, and the way out.
 
-- Design the failure modes of every step of the use case's route with
-  [failure-modes.md](failure-modes.md). The grid cell names the groups by way out and links
-  their rows.
+- Which mechanism of the product carries each failure of the changed steps, and what message does
+  the person read? Run [failure-modes.md](failure-modes.md). The grid cell names the mechanism.
+- Which failure does no mechanism carry? Only that one is designed.
 - A silent fallback is a rule nobody sees. Fail where the person can see it.
 
 ## Person
@@ -62,8 +62,8 @@ Whether the person can use what the design draws.
 - Every control has a visible label, an accessible name and a keyboard path. Run
   [[ui-accessibility]].
 - Every control in the mockup traces to a rule of the manual, and every value to a stored
-  field. Step 5 proves it with [screen-trace.md](screen-trace.md). Every state in the grid has
-  a state in the mockup.
+  field. Step 5 proves it with [screen-trace.md](screen-trace.md). Every designed
+  state in the grid has a state in the mockup. A carried failure needs none.
 
 ## Interface
 
