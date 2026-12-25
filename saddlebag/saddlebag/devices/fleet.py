@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -9,7 +10,8 @@ from dataclasses import dataclass, replace
 
 from saddlebag.devices import github, host, install, network, wheel
 from saddlebag.devices.link import Link, LocalLink, Logins, Unreachable
-from saddlebag.devices.network import Device
+from saddlebag.devices.host import NO_SERVER
+from saddlebag.devices.network import Device, SharedKey
 from saddlebag.devices.places import GITHUB, DeviceError
 
 
@@ -19,13 +21,14 @@ def say(text: str) -> None:
 
 @dataclass
 class Member:
-    """A device this run can reach. ``trouble`` is why it is not finished, and ``listed`` the machines it knows, once read."""
+    """A device this run can reach. ``trouble`` is why it is not finished, and ``listed`` and ``key`` what it knows, once read."""
 
     device: Device
     link: Link
     way_back: str = ""
     trouble: str = ""
     listed: list[Device] | None = None
+    key: SharedKey | None = None
 
     @property
     def name(self) -> str:
@@ -59,7 +62,7 @@ class Fleet:
         self._wheel = wheel.build()
         here = LocalLink()
         known = network.read()
-        self.here = Member(Device(known.me or host.name(), host.account(), identity=host.identity()), here, listed=list(known.others))
+        self.here = Member(Device(known.me or host.name(), host.account(), identity=host.identity()), here, listed=list(known.others), key=known.key)
         self.said = [self.here.device]
         self.reached = [self.here]
         self._silent: list[Device] = []
@@ -85,10 +88,58 @@ class Fleet:
     @property
     def away(self) -> list[Device]:
         """The devices that accept a login and did not answer."""
-        return [device for device in self._missing() if device.address]
+        return [device for device in self.missing if device.address]
 
-    def _missing(self) -> list[Device]:
+    @property
+    def missing(self) -> list[Device]:
+        """The devices this run did not reach."""
         return [device for device in self.others if not any(device.is_same_machine(member.device) for member in self.reached)]
+
+    @property
+    def key(self) -> SharedKey | None:
+        """The key agents use, as the devices this run reached know it."""
+        return network.newest_key(member.key for member in self.reached if member.key)
+
+    @property
+    def retired(self) -> list[str]:
+        """The public lines of the keys that nothing may accept any more."""
+        return list(self.key.retired) if self.key else []
+
+    def renew(self, public: str) -> None:
+        """Note a new key. The one before it is retired."""
+        before = self.key
+        self.here.key = SharedKey(public, max(time.time(), before.made + 1 if before else 0), (before.public, *before.retired) if before else ())
+
+    def accepted_at_github(self) -> None:
+        if key := self.key:
+            self.here.key = replace(key, github=True)
+
+    def accepting(self, member: Member) -> Link | None:
+        """Where to change the keys ``member`` accepts. Windows closes that list to a program with no SSH login."""
+        if member is not self.here or sys.platform != "win32":
+            return member.link
+        try:
+            return self.logins.to(Device("localhost", self.here.device.user, "localhost"))
+        except Unreachable as exc:
+            if str(exc).endswith(NO_SERVER):
+                return None
+            raise
+
+    def leave(self, member: Member) -> None:
+        """Take saddlebag out of use on ``member``, which then accepts the agents' key no more.
+
+        Refusing it comes last on another device, because it can end the login. The present one forgets the key last."""
+
+        def refuse() -> None:
+            if self.key and (there := self.accepting(member)):
+                there.step("refuse", publics=[self.key.public, *self.key.retired])
+
+        if member is self.here:
+            refuse()
+            member.link.step("leave")
+        else:
+            member.link.step("leave")
+            refuse()
 
     def take_out(self, device: Device) -> None:
         self.said.insert(0, replace(device, gone=True))
@@ -106,18 +157,19 @@ class Fleet:
             tried = {(device.name, device.address) for device in self._silent}
             self._reach([device for device in self.away if (device.name, device.address) not in tried])
             fresh = self.reached[before:]
-        for device in self._missing():
+        for device in self.missing:
             if not device.address:
-                say(f"{device.name}: accepts no SSH login, so it is left as it is. To bring it up to date, run saddlebag device add --here on it")
+                say(f"{device.name}: accepts no SSH login, so it is left as it is. To bring it up to date, let it accept your SSH login, then run saddlebag device add {device.name}")
         members = self.members
         out = [member for member in self.reached if member not in members and member is not self.here]
-        each(out, "was taken out, so it is left out", lambda member: member.link.step("leave"), troubled=True)
+        each(out, "was taken out, so it is left out", self.leave, troubled=True)
 
     def _read(self, member: Member) -> None:
         try:
-            member.listed = [Device.of(record) for record in member.link.step("read")["others"]]
+            known = network.Network.of(member.link.step("read"))
         except DeviceError as exc:
             raise DeviceError(f"its list of devices is not read, so it is left as it is: {exc}") from exc
+        member.listed, member.key = list(known.others), known.key
 
     def _reach(self, devices: Iterable[Device]) -> None:
         """Log in to each device. One that does not answer is named and left as it is."""
@@ -150,11 +202,8 @@ class Fleet:
         """Put this saddlebag on each member and start its ``serve``."""
         each(members, "saddlebag is installed, and serve runs now and at each sign-in", self._put)
 
-    def keep(self, key: str) -> None:
-        each(self.members, "keeps the key", lambda member: member.link.step("keep", value=key))
-
     def write(self, members: Iterable[Member]) -> None:
-        """Tell each of ``members`` of all the other machines. The present one has an address where it accepts a login.
+        """Tell each of ``members`` of the key and of all the other machines. The present one has an address where it accepts a login.
 
         A member whose own list was not read keeps it."""
         keys = github.server_keys()
@@ -170,7 +219,7 @@ class Fleet:
             if member is not self.here and self.here in self.members:
                 member.way_back = member.link.step("way_back", identity=here.identity)
                 others = [replace(device, address=member.way_back) if device.is_same_machine(here) else device for device in others]
-            member.link.step("write", record={"me": member.name, "others": [device.record() for device in others]}, github=keys)
+            member.link.step("write", record=network.Network(member.name, tuple(others), self.key).record(), github=keys)
 
         each([member for member in members if member.listed is not None], "knows the other devices", one, troubled=True)
 
@@ -195,7 +244,13 @@ class Fleet:
             names = ", ".join(device.name for device in away)
             raise DeviceError(f"not finished: {names}. {meanwhile}. Run the command again when they answer")
 
+    def need_here(self) -> None:
+        self._need([self.here])
+
     def need_all(self) -> None:
-        unfinished = [member.name for member in self.reached if member.trouble]
+        self._need(self.reached)
+
+    def _need(self, members: Iterable[Member]) -> None:
+        unfinished = [member.name for member in members if member.trouble]
         if unfinished:
             raise DeviceError(f"not finished: {', '.join(unfinished)}. Run the command again once that is repaired")

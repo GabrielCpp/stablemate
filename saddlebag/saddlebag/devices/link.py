@@ -1,4 +1,4 @@
-"""Run something on a device: on this machine, or through an SSH login that the operator approves in 1Password."""
+"""Run something on a device: on this machine, or through an SSH login."""
 
 from __future__ import annotations
 
@@ -17,12 +17,14 @@ from typing import Any, Literal
 from saddlebag.devices.host import ssh_program
 from saddlebag.devices.network import Device, hop_at, literal, operators_config
 from saddlebag.devices.places import PYTHON, DeviceError
+from saddlebag.ssh.address import address
 
 type System = Literal["unix", "windows"]
 
 SHORT_S = 180.0
 LONG_S = 900.0
 SSH_FAILED = 255
+NOT_LET_IN = "Permission denied"
 RESET = b"kex_exchange_identification"
 RESET_WAITS_S = (2, 5, 10)
 WINDOWS_NAMES = ("MINGW", "MSYS", "CYGWIN")
@@ -156,7 +158,9 @@ class SshLink(Link):
 
 
 class Logins:
-    """The SSH logins of one command, made with the operator's own config and 1Password."""
+    """The SSH logins of one command, made with the operator's own config.
+
+    A device that has the agents' key takes it. A new one takes the operator's key, which 1Password uses for them."""
 
     def __init__(self) -> None:
         self._folder = tempfile.TemporaryDirectory(prefix="saddlebag-", ignore_cleanup_errors=True)
@@ -205,13 +209,19 @@ class Logins:
         options += ["-o", "UserKnownHostsFile=~/.ssh/known_hosts ~/.saddlebag/ssh/known-servers"]
         if device.jump and self._said(device.name).get("proxyjump", "none") == "none":
             options += ["-o", f"ProxyJump={device.jump}"]
+        try:
+            return self._link(device.name, [*options, "-o", f'IdentityAgent="{address()}"'])
+        except Unreachable as exc:
+            if NOT_LET_IN not in str(exc):
+                raise
         agent = Path.home() / ONE_PASSWORD.get(sys.platform, "")
-        if agent.is_socket():
-            options += ["-o", f'IdentityAgent="{agent}"']
+        return self._link(device.name, [*options, "-o", f'IdentityAgent="{agent}"'] if agent.is_socket() else options)
+
+    def _link(self, name: str, options: list[str]) -> SshLink:
         if sys.platform != "win32":
             shared = Path.home() / ".saddlebag" / f"link-{secrets.token_hex(6)}"
             shared.parent.mkdir(mode=0o700, exist_ok=True)
-            options += ["-o", "ControlMaster=auto", "-o", "ControlPersist=120", "-o", f"ControlPath={shared}"]
-        link = SshLink(device.name, options)
+            options = [*options, "-o", "ControlMaster=auto", "-o", "ControlPersist=120", "-o", f"ControlPath={shared}"]
+        link = SshLink(name, options)
         self._open.append(link)
         return link

@@ -111,7 +111,13 @@ def cmd_edit(args: argparse.Namespace) -> int:
 
 
 def cmd_set(args: argparse.Namespace) -> int:
-    value = sys.stdin.read().rstrip("\r\n")
+    if args.new_key:
+        from saddlebag.models import SSH_KEY
+        from saddlebag.ssh.key import KeptKey
+
+        args.field, value = SSH_KEY, KeptKey.make().text()
+    else:
+        value = sys.stdin.read().rstrip("\r\n")
     if not value.strip():
         return error("stdin gave an empty value", 2)
     reply = ask("set", {"name": args.name, "field": args.field, "value": value, "replace": args.replace})
@@ -468,16 +474,8 @@ def _tag_option(parser: argparse.ArgumentParser) -> None:
 
 def cmd_device(args: argparse.Namespace) -> int:
     from saddlebag.devices import commands
-    from saddlebag.devices.places import DeviceError
 
-    try:
-        if args.device_command == "add":
-            commands.add(args.host, args.source)
-        else:
-            commands.remove(args.host, lost=args.lost)
-    except DeviceError as exc:
-        return error(str(exc), 1)
-    return 0
+    return commands.run(args)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -534,7 +532,9 @@ def build_parser() -> argparse.ArgumentParser:
     ed.set_defaults(func=cmd_edit)
     st = ssub.add_parser("set", help="store a value read from stdin")
     st.add_argument("name")
-    st.add_argument("--field", choices=STORED_FIELDS, default="password")
+    kind = st.add_mutually_exclusive_group()
+    kind.add_argument("--field", choices=STORED_FIELDS, default="password")
+    kind.add_argument("--new-key", action="store_true", help="make an SSH key and keep it, with nothing read from stdin")
     st.add_argument("--replace", action="store_true", help="put this SSH key in the place of the kept one")
     st.set_defaults(func=cmd_set)
     us = ssub.add_parser("unset", help="forget a stored value")
@@ -625,11 +625,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     dv = sub.add_parser("device", help="set up your machines so agents on them log in to GitHub and to each other")
     dsub = dv.add_subparsers(dest="device_command", required=True)
-    da = dsub.add_parser("add", help="set up a machine over SSH, or repair it: saddlebag, serve, the key from 1Password")
+    da = dsub.add_parser("add", help="set up a machine over SSH, or repair it: saddlebag, serve, the key of your agents")
     which = da.add_mutually_exclusive_group(required=True)
     which.add_argument("host", nargs="?", metavar="HOST", help="a name from your SSH config, or user@address")
     which.add_argument("--here", action="store_true", help="set up this machine")
-    da.add_argument("--from", dest="source", metavar="OP", help="op:// reference of the SSH key to use when 1Password holds several")
     dr = dsub.add_parser("remove", help="take the key off a machine and forget it")
     dr.add_argument("host", metavar="HOST")
     dr.add_argument("--lost", action="store_true", help="HOST is gone: put a new key everywhere else")

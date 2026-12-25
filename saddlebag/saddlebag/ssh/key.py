@@ -39,6 +39,11 @@ class KeptKey:
             return _checked(_compact(kind, rest))
         return _checked(_file(stripped))
 
+    @classmethod
+    def make(cls) -> KeptKey:
+        """A new Ed25519 key, in memory alone."""
+        return cls(ed25519.Ed25519PrivateKey.generate())
+
     def text(self) -> str:
         """The short text a store keeps: an Ed25519 seed, or the two primes of an RSA key."""
         if isinstance(self.private, ed25519.Ed25519PrivateKey):

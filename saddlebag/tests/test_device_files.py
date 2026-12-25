@@ -1,4 +1,4 @@
-"""What ``saddlebag device`` writes on one machine, and what it asks of op, gh and serve there."""
+"""What ``saddlebag device`` writes on one machine, and what it asks of gh and serve there."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 from saddlebag.catalogue import Catalogue
-from saddlebag.devices import autostart, github, host, network, onepassword, steps
-from saddlebag.devices.network import Device, Network
+from saddlebag.devices import autostart, github, host, network, steps
+from saddlebag.devices.network import Device, Network, SharedKey
 from saddlebag.devices.link import LocalLink, Logins
 from saddlebag.devices.places import DeviceError
 from saddlebag.keyring_store import KeyringStore
@@ -124,26 +124,40 @@ def accepted(home: Path) -> Path:
     return path
 
 
-def test_the_new_key_gets_the_limits_of_the_old_one(accepted: Path) -> None:
-    assert host.accept(OLD, NEW)
-    assert host.accept(OLD, NEW)
+def test_a_key_is_accepted_once_beside_the_others(accepted: Path) -> None:
+    before = accepted.read_text(encoding="utf-8")
 
-    lines = accepted.read_text(encoding="utf-8").splitlines()
-    assert lines == [f'from="192.0.2.0/24" {OLD} me', f'from="192.0.2.0/24" {NEW} me', f"{NEW}er other"]
+    host.accept(NEW)
+    host.accept(f"{NEW} another comment")
 
-
-def test_refusing_the_old_key_leaves_every_other_key(accepted: Path) -> None:
-    host.accept(OLD, NEW)
-    host.refuse(OLD)
-
-    assert accepted.read_text(encoding="utf-8").splitlines() == [f'from="192.0.2.0/24" {NEW} me', f"{NEW}er other"]
+    assert accepted.read_text(encoding="utf-8") == f"{before}{NEW}\n"
 
 
-def test_a_machine_that_accepts_no_key_is_left_alone(home: Path) -> None:
-    assert not host.accept(OLD, NEW)
-    host.refuse(OLD)
+def test_refusing_keys_leaves_every_other_key(accepted: Path) -> None:
+    host.accept(NEW)
+    host.refuse([OLD, NEW])
 
+    assert accepted.read_text(encoding="utf-8") == f"{NEW}er other\n"
+
+
+def test_a_machine_that_accepts_no_key_accepts_its_first(home: Path) -> None:
+    host.refuse([OLD])
     assert not (home / ".ssh").exists()
+
+    host.accept(NEW)
+
+    path = home / ".ssh" / "authorized_keys"
+    assert path.read_text(encoding="utf-8") == f"{NEW}\n"
+    if sys.platform != "win32":
+        assert [stat.S_IMODE(each.stat().st_mode) for each in (path.parent, path)] == [0o700, 0o600]
+
+
+def test_what_a_device_knows_of_the_key_reads_back_equal(home: Path) -> None:
+    known = Network("here", (LAPTOP,), SharedKey(NEW, 5.0, (OLD,), github=True))
+
+    network.write(known, [])
+
+    assert network.read() == known
 
 
 def ask(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], step: str, **args: object) -> dict[str, Any]:
@@ -275,35 +289,6 @@ def test_linux_with_no_session_says_that_somebody_must_sign_in(home: Path, monke
         autostart.start(renewed=True)
 
 
-@pytest.mark.parametrize(
-    ("given", "asked"),
-    [
-        ("op://v/i", "op://v/i/private key?ssh-format=openssh"),
-        ("op://v/i/private key", "op://v/i/private key?ssh-format=openssh"),
-        ("op://v/i/private key?ssh-format=openssh", "op://v/i/private key?ssh-format=openssh"),
-    ],
-)
-def test_1password_is_asked_for_the_form_ssh_takes(home: Path, monkeypatch: pytest.MonkeyPatch, given: str, asked: str) -> None:
-    calls = program(home, monkeypatch, "op", "echo KEY")
-
-    assert onepassword.read(given) == "KEY\n"
-    assert calls.read_text(encoding="utf-8") == f"read {asked}\n"
-
-
-def test_a_refusal_by_1password_is_told(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    program(home, monkeypatch, "op", 'echo "authorization denied" >&2; exit 1')
-
-    with pytest.raises(DeviceError, match="1Password refused: authorization denied"):
-        onepassword.items()
-
-
-def test_a_machine_without_op_is_told_what_to_install(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PATH", str(home))
-
-    with pytest.raises(DeviceError, match="has no op"):
-        onepassword.items()
-
-
 ACCOUNT = f"""case "$*" in
   "api --include user") printf 'HTTP/2.0 200 OK\\nX-Oauth-Scopes: repo%s\\n' "$SCOPE" ;;
   "auth refresh"*) echo "! One-time code (WXYZ-CD34) copied to clipboard" >&2 ;;
@@ -315,7 +300,7 @@ esac"""
 def test_a_missing_permission_gives_the_address_and_the_code(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     program(home, monkeypatch, "gh", ACCOUNT)
 
-    with pytest.raises(DeviceError, match=r"nothing is changed yet.*https://github.com/login/device, type WXYZ-CD34"):
+    with pytest.raises(DeviceError, match=r"no key is changed yet.*https://github.com/login/device, type WXYZ-CD34"):
         github.need_permission()
 
 

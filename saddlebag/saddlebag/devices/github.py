@@ -66,7 +66,7 @@ def need_permission() -> None:
     scopes = next((line for line in head.splitlines() if line.startswith("x-oauth-scopes:")), "")
     if PERMISSION not in scopes:
         code = _ask_permission()
-        raise DeviceError(f"nothing is changed yet. GitHub needs your permission: open {ADDRESS}, type {code}, then run the command again")
+        raise DeviceError(f"no key is changed yet. GitHub needs your permission: open {ADDRESS}, type {code}, then run the command again")
 
 
 def _body(public: str) -> str:

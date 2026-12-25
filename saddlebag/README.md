@@ -136,20 +136,25 @@ Saddlebag keeps an SSH key in the store and signs with it, so the push goes thro
 private key file is written.
 
 ```bash
-saddlebag device add HOST            # a machine that accepts your 1Password key over SSH
+saddlebag device add HOST            # a machine that accepts your own SSH login
 saddlebag device add --here          # this machine
 saddlebag device remove HOST         # you still have it
 saddlebag device remove HOST --lost  # it is gone: a new key replaces the old one everywhere else
 ```
 
-`device add` runs on a machine where 1Password is open and its command line is turned on.
-You approve the prompt. The command copies the key into the machine's OS keyring, installs
-saddlebag for that account, starts `serve` at each sign-in, and points SSH at it for
-`github.com` and for your other machines. It works on Linux, macOS and Windows, and Git
-inside WSL uses the key kept in Windows. It ends with real logins and fails when one of
-them does. Run it again after it stops, after an upgrade of saddlebag, or when a machine
-has a new address. `--from op://VAULT/ITEM` names the key when 1Password holds
-several.
+Your agents have one SSH key of their own, shared by your machines. The first `device add`
+makes it, and only the OS keyring of each machine keeps it. Your own SSH key logs in to a
+new machine once, to set it up. saddlebag never reads that key. When 1Password is your SSH
+agent, you approve that login there.
+
+`device add` installs saddlebag for the account, puts the agents' key in the machine's OS
+keyring, and lets that key log in to the machine. It starts `serve` at each sign-in, and
+points SSH at it for `github.com` and for your other machines. GitHub learns the public key
+once, and asks your permission in the browser. The command works on Linux, macOS and
+Windows, and Git inside WSL uses the key kept in Windows. It ends with real logins and fails
+when one of them does. Run it again after it stops, after an upgrade of saddlebag, or when a
+machine has a new address. Run it from a machine that already keeps the key. From another
+one, the command names the machines that do.
 
 `serve` answers SSH only when `--store` names the store it reads:
 
@@ -180,11 +185,12 @@ op read TOKEN | docker run --rm -i --name saddlebag -e VAULT_ADDR=ADDRESS \
   -v saddlebag-ssh:/root/.saddlebag/ssh saddlebag saddlebag serve --store vault
 ```
 
-Keep the key once, from another shell. `KEY` is the 1Password reference of the private key.
+Make their key once, from another shell. The command prints the public line, which you add
+to GitHub with `gh ssh-key add`.
 
 ```bash
 docker exec saddlebag saddlebag secret create agents --description "SSH for agents"
-op read "KEY?ssh-format=openssh" | docker exec -i saddlebag saddlebag secret set agents --field ssh-key
+docker exec saddlebag saddlebag secret set agents --new-key
 ```
 
 Then mount the socket and the known servers in each agent's container:
@@ -252,9 +258,9 @@ carries `environment=<slug>`, the tag the stack root's `secrets: saddlebag:` nam
 saddlebag fill NAME --field username|password|totp --selector S [--url-contains X]
 saddlebag type NAME [--field username|password|totp|meta.KEY] [--device SERIAL]
 saddlebag exec [--tag k=v]... [--env VAR=NAME[.field|.meta.KEY]]... -- cmd args...
-saddlebag secret set NAME [--field password|totp|ssh-key] [--replace]
+saddlebag secret set NAME [--field password|totp|ssh-key | --new-key] [--replace]
 saddlebag serve [--store keyring|vault]
-saddlebag device add HOST|--here [--from op://VAULT/ITEM]
+saddlebag device add HOST|--here
 saddlebag device remove HOST [--lost]
 saddlebag env show|keys|classify FILE [--json]
 saddlebag env import FILE --keys KEY[,KEY...] [--tag k=v]... [--prefix TEXT] [--json]
@@ -498,7 +504,7 @@ saddlebag/
 ├── lookup.py     # `secret_value`: a secret's value for Python code, and SecretUnavailable
 ├── store.py      # the SecretStore contract every verb talks to, and StoreUnavailable
 ├── ssh/          # kept SSH keys: the key, the agent protocol, and the socket that signs
-├── devices/      # `device add` and `device remove`: 1Password, SSH, GitHub and the start at sign-in
+├── devices/      # `device add` and `device remove`: the agents' key, SSH, GitHub and the start at sign-in
 ├── serving.py    # `serve`: which store, the Vault daemon and the SSH socket
 ├── diagnosis.py  # `doctor`
 ├── console.py    # what every command shares: print a result or an error, ask the store

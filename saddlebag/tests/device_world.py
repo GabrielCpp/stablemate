@@ -4,32 +4,45 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 
-from saddlebag.devices import commands, fleet
+from saddlebag.devices import fleet, sharing
 from saddlebag.devices.link import Link, Logins, Unreachable
 from saddlebag.devices.network import Device, Network
-from saddlebag.devices.onepassword import FOUND, LOST, REPLACED, Item
 from saddlebag.devices.places import GITHUB, DeviceError
 from saddlebag.devices.wheel import Wheel
 
 SIGN_IN = "nobody is signed in"
+YOURS = "ssh-ed25519 yours"
 
 
 def public_of(private: str) -> str:
     return f"ssh-ed25519 {private.removeprefix('private-')}"
 
 
+@dataclass(frozen=True)
+class MadeKey:
+    """A key saddlebag makes, readable in a failed test."""
+
+    private: str
+
+    def text(self) -> str:
+        return self.private
+
+    def public_line(self, comment: str) -> str:
+        return public_of(self.private)
+
+
 @dataclass
 class World:
-    """Every machine, the 1Password vault and the GitHub account of one operator."""
+    """Every machine and the GitHub account of one operator, whose own key each machine and GitHub accept."""
 
     machines: dict[str, Machine] = field(default_factory=dict)
-    items: list[Item] = field(default_factory=list)
-    github: set[str] = field(default_factory=set)
+    github: set[str] = field(default_factory=lambda: {YOURS})
+    made: int = 0
     may_change_github: bool = True
     done: list[str] = field(default_factory=list)
     present: str = "here"
@@ -50,7 +63,7 @@ class World:
 class Machine:
     name: str
     world: World
-    accepts: set[str]
+    accepts: set[str] = field(default_factory=lambda: {YOURS})
     on: bool = True
     signed_in: bool = True
     accepts_logins: bool = True
@@ -84,7 +97,10 @@ class MemoryLink(Link):
         return self.machine.device.identity
 
     def step(self, step: str, **args: object) -> Any:
-        self.machine.world.done.append(f"{self.machine.name} {step}")
+        world = self.machine.world
+        if self.machine is not world.here and YOURS not in self.machine.accepts and not world.lets_in(world.here.key, self.machine.name):
+            raise Unreachable("Permission denied (publickey)")
+        world.done.append(f"{self.machine.name} {step}")
         return getattr(self, f"_{step}")(**args)
 
     def _about(self) -> dict[str, Any]:
@@ -99,10 +115,10 @@ class MemoryLink(Link):
         return public_of(value)
 
     def _kept(self) -> str | None:
-        return public_of(self.machine.key) if self.machine.key else None
+        return f"{public_of(self.machine.key)} agents@keyring" if self.machine.key else None
 
     def _read(self) -> dict[str, Any]:
-        return self.machine.record or {"me": "", "others": []}
+        return self.machine.record or {"me": "", "others": [], "key": None}
 
     def _way_back(self, identity: tuple[str, ...]) -> str:
         here = self.machine.world.here
@@ -117,24 +133,21 @@ class MemoryLink(Link):
     def _login_to_itself(self) -> str | None:
         return self._logins([self.machine.name])[self.machine.name]
 
-    def _accept(self, old: str, new: str) -> bool:
-        if old not in self.machine.accepts:
-            return False
-        self.machine.accepts.add(new)
-        return True
+    def _accept(self, public: str) -> None:
+        self.machine.accepts = self.machine.accepts | {public}
 
-    def _refuse(self, old: str) -> None:
-        self.machine.accepts = self.machine.accepts - {old}
+    def _refuse(self, publics: list[str]) -> None:
+        self.machine.accepts = self.machine.accepts - set(publics)
 
     def _leave(self) -> None:
         self.machine.key = self.machine.record = None
 
 
 def three_machines(monkeypatch: pytest.MonkeyPatch) -> World:
-    """A present machine, a laptop and a desktop that accept the one key of 1Password, in place of the real ones."""
-    world = World(items=[Item("i1", "My key", "v1")], github={"ssh-ed25519 i1"})
+    """A present machine, a laptop and a desktop with no key of saddlebag yet, in place of the real ones."""
+    world = World()
     for name in ("here", "laptop", "desktop"):
-        world.machines[name] = Machine(name, world, {"ssh-ed25519 i1"})
+        world.machines[name] = Machine(name, world)
 
     def to(_: Logins, device: Device) -> Link:
         machine = world.machines[device.name]
@@ -149,25 +162,11 @@ def three_machines(monkeypatch: pytest.MonkeyPatch) -> World:
         link.machine.installed = True
 
     def read() -> Network:
-        record = world.here.record or {"me": "", "others": []}
-        return Network(record["me"], tuple(map(Device.of, record["others"])))
+        return Network.of(world.here.record) if world.here.record else Network()
 
-    def create_after(old: Item, lost: str) -> Item:
-        made = Item(f"i{len(world.items) + 1}", old.title.removesuffix(REPLACED), old.vault, (LOST + lost,))
-        world.items.append(made)
-        return made
-
-    def mark(item: Item) -> None:
-        world.items[world.items.index(item)] = replace(item, title=item.title + REPLACED)
-
-    def found(item: Item) -> None:
-        world.items[world.items.index(item)] = replace(item, tags=(LOST + FOUND,))
-
-    def finish(item: Item) -> None:
-        world.items[world.items.index(item)] = replace(item, tags=())
-
-    def archive(item: Item) -> None:
-        world.items = [other for other in world.items if other.id != item.id]
+    def make() -> MadeKey:
+        world.made += 1
+        return MadeKey(f"private-k{world.made}")
 
     def need_permission() -> None:
         if not world.may_change_github:
@@ -186,17 +185,8 @@ def three_machines(monkeypatch: pytest.MonkeyPatch) -> World:
             "add": lambda public, title: world.github.add(public),
             "delete": lambda public: world.github.discard(public),
         },
-        commands.onepassword: {
-            "items": lambda: list(world.items),
-            "private": lambda item: f"private-{item.id}",
-            "public": lambda item: f"ssh-ed25519 {item.id}",
-            "read": lambda reference: f"private-{reference.rpartition('/')[2]}",
-            "create_after": create_after,
-            "mark_replaced": mark,
-            "found": found,
-            "finish": finish,
-            "archive": archive,
-        },
+        sharing: {"_held": lambda: MadeKey(world.here.key) if world.here.key else None},
+        sharing.KeptKey: {"make": make},
     }
     for owner, names in replaced.items():
         for name, stand_in in names.items():

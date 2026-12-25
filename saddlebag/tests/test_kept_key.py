@@ -49,6 +49,24 @@ def test_a_kept_key_is_listed_by_name_and_prints_its_public_line(run: Run, keyri
     assert KeptKey.parse(text).text() not in shown
 
 
+def test_a_key_that_saddlebag_makes_is_kept_and_only_its_public_line_is_shown(run: Run, running: Running, capsys: pytest.CaptureFixture[str]) -> None:
+    run("secret", "create", "agents")
+
+    assert run("secret", "set", "agents", "--new-key") == 0
+
+    kept = running.vault.data["agents"][SSH_KEY]
+    assert capsys.readouterr().out == f"kept in the vault: {line_of(kept, 'agents@vault')}\n"
+
+
+def test_a_made_key_takes_the_place_of_another_only_when_told(run: Run, agents: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run("secret", "set", "agents", "--new-key") == 1
+    assert "--replace" in capsys.readouterr().err
+
+    assert run("secret", "set", "agents", "--new-key", "--replace") == 0
+
+    assert line_of(agents, "agents@keyring") not in capsys.readouterr().out
+
+
 def test_the_daemon_keeps_a_key_in_vault(run: Run, running: Running, capsys: pytest.CaptureFixture[str]) -> None:
     text = an_ed25519()
     run("secret", "create", "agents")

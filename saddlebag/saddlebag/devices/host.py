@@ -105,25 +105,23 @@ def _body(public: str) -> bytes:
     return public.split()[1].encode()
 
 
-def accept(old: str, new: str) -> bool:
-    """Accept ``new`` wherever ``old`` is accepted, with the same limits. False when this machine accepts neither."""
+def accept(public: str) -> None:
+    """Let ``public`` log in to this account."""
     lines = _lines()
-    if any(_body(new) in line.split() for line in lines):
-        return True
-    kept: list[bytes] = []
-    for line in lines:
-        kept.append(line)
-        if _body(old) in line.split():
-            kept.append(line.replace(_bare(old).encode(), _bare(new).encode()))
-    if len(kept) == len(lines):
-        return False
-    _accepted().write_bytes(b"\n".join(kept) + b"\n")
-    return True
+    if any(_body(public) in line.split() for line in lines):
+        return
+    path = _accepted()
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    fresh = not path.exists()
+    path.write_bytes(b"\n".join([*lines, public.encode()]) + b"\n")
+    if fresh:
+        path.chmod(0o600)
 
 
-def refuse(old: str) -> None:
-    """Stop accepting ``old``."""
+def refuse(publics: list[str]) -> None:
+    """Stop accepting each of ``publics``."""
     lines = _lines()
-    kept = [line for line in lines if _body(old) not in line.split()]
+    bodies = {_body(public) for public in publics}
+    kept = [line for line in lines if not bodies & set(line.split())]
     if len(kept) < len(lines):
-        _accepted().write_bytes(b"\n".join(kept) + b"\n")
+        _accepted().write_bytes(b"".join(line + b"\n" for line in kept))

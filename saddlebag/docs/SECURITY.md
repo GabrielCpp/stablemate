@@ -78,12 +78,14 @@ signs with it over a socket that speaks the protocol of OpenSSH's agent.
   `~/.saddlebag` to other accounts. The Windows pipe takes no request from them.
 - **A Docker volume opens it to every container that mounts it**, whatever user runs inside.
   Mount it read-only, so a container cannot delete the socket the others use.
-- **No key file is written on a device.** `device add` reads the key from 1Password after you
-  approve it, sends it over the SSH login on stdin, and the machine's own keyring keeps it.
-  The key never reaches a command line or a log.
+- **No key file is written on a device.** `device add` makes the agents' key in memory, sends
+  it over the SSH login on stdin, and the machine's own keyring keeps it. The key never
+  reaches a command line or a log, and no machine gives it back.
+- **Your own SSH key stays yours.** It logs in to a new machine through your SSH agent.
+  saddlebag never reads it, and every machine goes on accepting it.
 - **`serve` keeps no copy.** It reads the store for each signature, so a removed key stops
   signing at once. When the store is locked, or would ask a person first, it refuses.
-- **One key serves all your machines.** A machine you lose can sign until its key is
+- **One key serves the agents on all your machines.** A machine you lose can sign until its key is
   replaced. `device remove HOST --lost` puts a new key on GitHub and on the machines you
   kept, and deletes the old one there. It names each machine and server where the old key
   still works.

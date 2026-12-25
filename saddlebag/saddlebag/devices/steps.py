@@ -8,7 +8,7 @@ from typing import Any
 
 from saddlebag.catalogue import Catalogue
 from saddlebag.devices import autostart, host, network
-from saddlebag.devices.network import Device, Network
+from saddlebag.devices.network import Network
 from saddlebag.devices.places import SECRET, DeviceError
 from saddlebag.keyring_store import holds_key
 from saddlebag.models import SSH_KEY, Secret
@@ -52,12 +52,11 @@ def _leave() -> None:
 
 
 def _write(record: dict[str, Any], github: list[str]) -> None:
-    network.write(Network(record["me"], tuple(map(Device.of, record["others"]))), github)
+    network.write(Network.of(record), github)
 
 
 def _read() -> dict[str, Any]:
-    known = network.read()
-    return {"me": known.me, "others": [device.record() for device in known.others]}
+    return network.read().record()
 
 
 STEPS = {

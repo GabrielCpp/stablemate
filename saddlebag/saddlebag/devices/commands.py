@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import replace
 
-from saddlebag.devices import onepassword, replacing
-from saddlebag.devices.fleet import Fleet, Member, say
+from saddlebag.console import error
+from saddlebag.devices import sharing
+from saddlebag.devices.fleet import Fleet, Member, each, say
 from saddlebag.devices.link import Logins, Unreachable
 from saddlebag.devices.places import DeviceError
 
 
-def add(where: str | None, source: str | None) -> None:
-    """Set up ``where``, and with it the present machine and every device that one of them knows.
-
-    A key made to shut out a device shuts it out no more once that device gets it, so losing it again needs another key."""
+def add(where: str | None) -> None:
+    """Set up ``where``, and with it the present machine and every device that one of them knows."""
     with Logins() as logins:
-        key = onepassword.read(source) if source else onepassword.private(onepassword.the_one())
         fleet = Fleet(logins)
         if where is not None:
             device = logins.find(where, fleet.others)
@@ -23,17 +22,11 @@ def add(where: str | None, source: str | None) -> None:
             target = Member(replace(device, identity=link.identity()), link)
             if set(target.device.identity) & set(fleet.here.device.identity):
                 raise DeviceError(f"{where} is this machine. Use --here")
-            say(f"{target.name}: logged in with 1Password")
+            say(f"{target.name}: logged in")
             fleet.reached.append(target)
             fleet.said.append(target.device)
         fleet.gather(installing=True)
-        for item in onepassword.items():
-            if item.lost in [member.name for member in fleet.members]:
-                onepassword.found(item)
-        fleet.keep(key)
-        fleet.write(fleet.members)
-        fleet.check()
-        fleet.need_all()
+        sharing.share(fleet, sharing.mine_or_nobodys(fleet))
 
 
 def _reached(fleet: Fleet, name: str) -> Member:
@@ -49,9 +42,23 @@ def _reached(fleet: Fleet, name: str) -> Member:
         raise DeviceError(f"{name} is not reached, so nothing is changed: {exc}. If it is gone, add --lost") from exc
 
 
-def _leave(member: Member) -> None:
-    member.link.step("leave")
+def _leave(fleet: Fleet, member: Member) -> None:
+    fleet.leave(member)
     say(f"{member.name}: forgot the key, the devices and serve")
+
+
+def _shut_out(fleet: Fleet, name: str) -> None:
+    """Make a new key for every device but ``name``. A run that goes on after one cut short keeps the key that one made."""
+    listed = {device.name: device for device in fleet.others}
+    if name not in listed and not any(device.name == name for device in fleet.machines if device.gone):
+        raise DeviceError(f"{name} is not one of your devices. They are: {', '.join(listed) or 'none'}")
+    if name in listed:
+        fleet.take_out(listed[name])
+    fleet.gather(installing=False)
+    each(fleet.members, None, lambda member: member.link.step("start", renewed=False))
+    sharing.share(fleet, None if name in listed else sharing.mine(fleet))
+    fleet.need_reached("They cannot push until they are")
+    say("Any other server that accepted the old key still does. saddlebag does not know those")
 
 
 def remove(where: str, *, lost: bool) -> None:
@@ -62,18 +69,29 @@ def remove(where: str, *, lost: bool) -> None:
     with Logins() as logins:
         fleet = Fleet(logins)
         if lost:
-            replacing.replace_key(fleet, name)
+            _shut_out(fleet, name)
             return
         leaving = fleet.here if name == fleet.here.name else _reached(fleet, name)
         if leaving is not fleet.here:
-            _leave(leaving)
+            _leave(fleet, leaving)
         fleet.take_out(leaving.device)
         fleet.gather(installing=False)
         fleet.write([member for member in fleet.members if member is not fleet.here])
         fleet.need_all()
         if leaving is fleet.here:
             fleet.need_reached(f"They still list {name}, so it stays until they do not")
-            _leave(fleet.here)
+            _leave(fleet, fleet.here)
         else:
             fleet.write([fleet.here])
             fleet.need_all()
+
+
+def run(args: argparse.Namespace) -> int:
+    try:
+        if args.device_command == "add":
+            add(args.host)
+        else:
+            remove(args.host, lost=args.lost)
+    except DeviceError as exc:
+        return error(str(exc), 1)
+    return 0

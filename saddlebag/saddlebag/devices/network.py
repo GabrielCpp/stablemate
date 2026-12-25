@@ -16,6 +16,7 @@ from saddlebag.ssh import address
 INCLUDE = b"Include ~/.saddlebag/ssh/config"
 MINE = "# This device: "
 LISTED = "# Machine: "
+KEY = "# Key: "
 HEADER = "# Written by saddlebag device add, which replaces it on each run."
 KNOWN = "~/.saddlebag/ssh/known-servers"
 SSH_PORT = 22
@@ -49,11 +50,40 @@ class Device:
 
 
 @dataclass(frozen=True)
+class SharedKey:
+    """What a device knows of the key agents use: its public line, when it was made and the public lines it replaced.
+
+    ``github`` says that GitHub accepts it and none of ``retired``."""
+
+    public: str
+    made: float
+    retired: tuple[str, ...] = ()
+    github: bool = False
+
+    def record(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def of(cls, record: dict[str, Any]) -> SharedKey:
+        fields: dict[str, Any] = {**record, "retired": tuple(record["retired"])}
+        return cls(**fields)
+
+
+@dataclass(frozen=True)
 class Network:
-    """What one device knows: its own name, and the other devices, also the ones that accept no login or are gone."""
+    """What one device knows: its own name, the other devices, also the ones that accept no login or are gone, and the key."""
 
     me: str = ""
     others: tuple[Device, ...] = ()
+    key: SharedKey | None = None
+
+    def record(self) -> dict[str, Any]:
+        return {"me": self.me, "others": [device.record() for device in self.others], "key": self.key.record() if self.key else None}
+
+    @classmethod
+    def of(cls, record: dict[str, Any]) -> Network:
+        key = SharedKey.of(record["key"]) if record.get("key") else None
+        return cls(record["me"], tuple(map(Device.of, record["others"])), key)
 
 
 def newest(devices: Iterable[Device]) -> list[Device]:
@@ -63,6 +93,17 @@ def newest(devices: Iterable[Device]) -> list[Device]:
         if not any(device.is_same_machine(other) for other in latest):
             latest.append(device)
     return latest
+
+
+def newest_key(keys: Iterable[SharedKey]) -> SharedKey | None:
+    """The key made last. Every other one that a device knows is retired."""
+    known = sorted(keys, key=lambda key: -key.made)
+    if not known:
+        return None
+    last = known[0]
+    retired = {public for key in known for public in (key.public, *key.retired)} - {last.public}
+    github = any(key.github and key.public == last.public and set(key.retired) == retired for key in known)
+    return SharedKey(last.public, last.made, tuple(sorted(retired)), github)
 
 
 def _known_name(host: str, port: int) -> str:
@@ -116,6 +157,8 @@ def write(network: Network, github: list[str]) -> None:
     blocks = [_block(GITHUB, {"User": "git"})]
     known = [f"{GITHUB} {key}" for key in github]
     listed = [f"{LISTED}{json.dumps(device.record())}" for device in network.others]
+    if network.key:
+        listed.append(f"{KEY}{json.dumps(network.key.record())}")
     reached = [device for device in network.others if device.address and not device.gone]
     for device in reached:
         port = "" if device.port == SSH_PORT else str(device.port)
@@ -136,7 +179,8 @@ def read() -> Network:
     lines = address.config().read_text(encoding="utf-8").splitlines()
     me = next((line.removeprefix(MINE) for line in lines if line.startswith(MINE)), "")
     others = [Device.of(json.loads(line.removeprefix(LISTED))) for line in lines if line.startswith(LISTED)]
-    return Network(me, tuple(others))
+    key = next((SharedKey.of(json.loads(line.removeprefix(KEY))) for line in lines if line.startswith(KEY)), None)
+    return Network(me, tuple(others), key)
 
 
 def forget() -> None:
@@ -149,7 +193,7 @@ def forget() -> None:
 
 
 def operators_config() -> bytes:
-    """The operator's SSH config without saddlebag's part, so a login with it uses 1Password and not the kept key."""
+    """The operator's SSH config without saddlebag's part, so a new login follows the operator's own settings."""
     return _without_include()
 
 
