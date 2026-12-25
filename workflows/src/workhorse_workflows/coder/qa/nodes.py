@@ -291,7 +291,7 @@ def stamp_books_verified(
         base, story = read(sa.app)
         for module in book_modules(root, sa.package, name):
             pending = run_tool(_stale_argv(module, app), cwd=sa.cwd, env=BOOK_ENV)
-            stamped = root.joinpath(*module.split("."), "STAMPS").is_file()
+            stamped = any(root.joinpath(*module.split("."), kept).is_file() for kept in ("STAMPS", "SOURCES"))
             if pending.returncode == 0 and not stamped:
                 logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.stdout else "is current")
                 continue
@@ -320,7 +320,7 @@ def stamp_books_verified(
     return BookPlay(exit_code=0, output="")
 
 
-SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "UNDERSPECIFIED.md", "VERIFIED", "STAMPS"})
+SHARED_EXEMPT_FILES = frozenset({"index.tsv", "DISAGREEMENTS.md", "WALLS.md", "UNDERSPECIFIED.md", "VERIFIED", "STAMPS", "SOURCES"})
 
 
 def shared_book_paths(folder: str, changed: dict[str, bool], surfaces: frozenset[str] = frozenset()) -> list[str]:
@@ -739,7 +739,7 @@ def _calls_by_module(root: Path, modules: tuple[str, ...]) -> dict[str, frozense
         index = Path(cache_path(folder))
         if not index.is_file():
             raise RuntimeError(f"ostler book index {module} wrote no index at {index}")
-        held[module] = frozenset(entry.name for entry in parse_index(index.read_text(encoding="utf-8")) if entry.kind in ("endpoint", "interaction"))
+        held[module] = frozenset(entry.name for entry in parse_index(index.read_text(encoding="utf-8")) if entry.kind in ("endpoint", "interaction", "screen"))
     return held
 
 

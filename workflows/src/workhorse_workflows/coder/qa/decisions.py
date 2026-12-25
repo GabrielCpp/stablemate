@@ -11,6 +11,7 @@ from pathlib import Path
 from ostler.book.cellselect import PLAYED, UNREACHED
 from ostler.book.change import Reading, change_in
 from ostler.book.parity import SECTION
+from ostler.layered.shelf import is_layered
 from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.coder.qa.apps import book_modules, module_name, service_app
 from workhorse_workflows.coder.qa.nodes import BOOK_OUT, CELLS_OUT, play_tool, story_reading
@@ -117,7 +118,8 @@ def book_decisions(
         played, unreached, screens = parse_cells(text)
         held.played += played
         held.unreached += unreached
-        if played and not is_new_form(root.joinpath(*module.split(".")) / "service.py"):
+        folder = root.joinpath(*module.split("."))
+        if played and not is_layered(folder) and not is_new_form(folder / "service.py"):
             listing = Path(spec_dir) / BOOK_OUT / CELLS_OUT / f"{module}.cells.md"
             listing.parent.mkdir(parents=True, exist_ok=True)
             listing.write_text(text, encoding="utf-8")

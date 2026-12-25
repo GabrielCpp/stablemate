@@ -14,6 +14,7 @@ from workhorse_workflows.kit.book_files import (
     book_command,
     book_pathspecs,
     is_compiled,
+    keeps_stamps,
     left_behind,
     left_behind_refusal,
     outside_paths,
@@ -65,6 +66,18 @@ def test_a_book_that_imports_nothing_outside_its_folder_has_only_its_folder(root
     (root / "services/solo/service.py").write_text("import os\n", encoding="utf-8")
 
     assert book_pathspecs(root, "services.solo") == ("services/solo",)
+
+
+def test_a_book_in_layers_keeps_its_reading_in_sources_and_stages_its_stack(root: Path) -> None:
+    book = root / "services/acme/ticket"
+    book.mkdir(parents=True)
+    (book / "service.py").write_text("from ostler.words import *\n", encoding="utf-8")
+
+    assert not keeps_stamps(root, "services.acme.ticket")
+    (book / "SOURCES").write_text("under  app/\n", encoding="utf-8")
+
+    assert keeps_stamps(root, "services.acme.ticket")
+    assert book_pathspecs(root, "services.acme.ticket") == ("services/acme/ticket", "services/acme/stack")
 
 
 def test_a_namespaced_book_stages_its_repository_folder(root: Path) -> None:

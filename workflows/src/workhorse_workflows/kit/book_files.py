@@ -7,6 +7,8 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from ostler.layered.shelf import is_layered
+from ostler.layered.sources import is_kept
 from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.kit.git import open_repo
 from workhorse_workflows.kit.tools import run_tool
@@ -28,7 +30,7 @@ def book_command(*verb: str) -> list[str]:
 def keeps_stamps(root: Path, module: str) -> bool:
     """Does the book of *module* record, claim by claim, the code each was read at. A book of the older form holds one commit for the whole book instead."""
     folder = root.joinpath(*module.split("."))
-    return is_new_form(folder / "service.py") and (folder / "STAMPS").is_file()
+    return is_layered(folder) and is_kept(folder) or is_new_form(folder / "service.py") and (folder / "STAMPS").is_file()
 
 
 def indexed_plan(folder: Path, module: str) -> Path | None:
@@ -55,8 +57,10 @@ THIRD_PARTY = "services/third_party"
 def outside_paths(root: Path, module: str) -> tuple[str, ...]:
     """The files under the book root, outside the service's folder, that its book imports, as `ostler book files --outside` lists them. Empty, with a warning, when the verb cannot answer. A three-layer book names instead the folders it shares with its repository's other books: `shared/`, `stack/` and the vendor books."""
     folder = module.replace(".", "/")
+    home = folder.rsplit("/", 1)[0]
+    if is_layered(root / folder):
+        return (f"{home}/stack",)
     if is_new_form(root / folder / "service.py"):
-        home = folder.rsplit("/", 1)[0]
         return (f"{home}/shared", f"{home}/stack", THIRD_PARTY)
     done = run_tool(book_command("files", module, "--outside"), cwd=root, env=BOOK_ENV)
     if done.returncode != 0:
