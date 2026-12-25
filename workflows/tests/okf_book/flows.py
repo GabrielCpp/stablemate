@@ -64,12 +64,21 @@ def book_says(monkeypatch: pytest.MonkeyPatch, **said: list[tuple[int, str]]) ->
     return asked
 
 
-def findings(args: dict[str, object], *holes: dict[str, str]) -> None:
-    """The next reader of the turn's book writes `holes`."""
-    folder = Path(str(args["audits"]))
+def lists(args: dict[str, object], area: str = "shared", ids: tuple[str, ...] = ("pay",), files: tuple[str, ...] = ("app.py",)) -> None:
+    """A reader of the code lists `ids` as the behaviours of one area."""
+    folder = Path(str(args["behaviours"]))
+    folder.mkdir(parents=True, exist_ok=True)
+    told = [{"id": each, "what": f"it does {each}", "source": "app.py::pay"} for each in ids]
+    _ = (folder / f"{area}.json").write_text(json.dumps({"files": files, "behaviours": told}), encoding="utf-8")
+
+
+def findings(args: dict[str, object], *holes: dict[str, str], area: str = "shared", settled: dict[str, str] | None = None) -> None:
+    """The next reader of an area writes `holes` and what it found settled."""
+    folder = Path(str(args["audits"])) / area
     folder.mkdir(parents=True, exist_ok=True)
     number = len(list(folder.glob("*.json"))) + 1
-    _ = (folder / f"{number}.json").write_text(json.dumps({"holes": holes}), encoding="utf-8")
+    told = {"holes": holes, "settled": {"pay": "service.py"} if settled is None else settled}
+    _ = (folder / f"{number}.json").write_text(json.dumps(told), encoding="utf-8")
 
 
 def writes(repo: Path, status: str = "done", unplayable: str = "", read: bool = True) -> Reply:
@@ -78,6 +87,7 @@ def writes(repo: Path, status: str = "done", unplayable: str = "", read: bool = 
     def _turn(args: dict[str, object]) -> dict[str, object]:
         _ = write_book(repo, service=str(args["service"]))
         if read:
+            lists(args)
             findings(args)
         return {"status": status, "said": "what I did", "unplayable": unplayable}
 
