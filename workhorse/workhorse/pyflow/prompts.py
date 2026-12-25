@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, Generic, ParamSpec, TypeVar, cast
 
 from workhorse.pyflow.errors import PyflowError
@@ -166,4 +167,23 @@ def _module_value(cls: type[Workflow], expr: ast.expr) -> object:
     return target
 
 
-__all__ = ["PromptResolver", "dotted_name", "prompt_literals", "resolves_prompt"]
+def text_title(text: str) -> str:
+    """The first Markdown heading of a prompt written in the state's own source."""
+    for line in text.splitlines():
+        if line.startswith("#"):
+            title = line.lstrip("#").strip()
+            return title.split(" — ", 1)[-1] if " — " in title else title
+    return ""
+
+
+def prompt_title(prompt: str, workflow_dir: Path | None) -> str:
+    """The first Markdown heading of the prompt at `prompt`, else empty."""
+    path = Path(prompt)
+    if not path.is_absolute():
+        if workflow_dir is None:
+            return ""
+        path = workflow_dir / path
+    return text_title(path.read_text(encoding="utf-8")) if path.is_file() else ""
+
+
+__all__ = ["PromptResolver", "dotted_name", "prompt_literals", "prompt_title", "resolves_prompt", "text_title"]

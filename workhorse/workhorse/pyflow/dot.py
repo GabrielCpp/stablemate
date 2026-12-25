@@ -5,7 +5,8 @@ import re
 import textwrap
 from collections.abc import Sequence
 
-from workhorse.pyflow.graph import Edge, FlowGraph, StateNode
+from workhorse.pyflow.graph import Edge, FlowGraph, StateNode, Step
+from workhorse.pyflow.turn_session import Use
 
 _HEADER = (
     "  rankdir=TB;\n"
@@ -24,9 +25,22 @@ _LOOK = {
 
 _STEP_STYLE = {
     "call": "shape=box, fillcolor=white",
-    "agent": "shape=note, fillcolor=lightyellow",
+    "agent": "shape=note",
     "handoff": "shape=box, fillcolor=plum",
 }
+
+_SESSION_FILL: dict[Use, str] = {
+    "new": "lightyellow",
+    "opens": "palegreen",
+    "continues": "orange",
+    "either": "palegreen:orange",
+}
+_SESSION_LEGEND: list[tuple[Use, str]] = [
+    ("new", "a fresh session for this turn alone"),
+    ("opens", "creates the session NAME and keeps it"),
+    ("continues", "reuses the session NAME, with all it read"),
+    ("either", "creates NAME, then reuses it when the turn comes back"),
+]
 
 _LEGEND = [
     "  subgraph cluster_legend {",
@@ -45,10 +59,16 @@ _LEGEND = [
     '      style="rounded,filled"; fillcolor=lightblue; color=steelblue;',
     '      node [style="filled"];',
     f'      legend_call [label="a node call\\nits docstring", {_STEP_STYLE["call"]}];',
-    f'      legend_agent [label="an agent turn: prompt.md\\nits title", {_STEP_STYLE["agent"]}];',
-    f'      legend_handoff [label="handoff → a sub-flow\\nrun to its END, then back here", '
+    *(
+        f'      legend_agent_{use} [label="AGENT prompt.md\\n{meaning}", '
+        f'{_STEP_STYLE["agent"]}, fillcolor="{_SESSION_FILL[use]}"];'
+        for use, meaning in _SESSION_LEGEND
+    ),
+    f'      legend_handoff [label="SUB-WORKFLOW with its own diagram\\nrun to its END, then back here;\\nlists the agent turns inside it", '
     f'{_STEP_STYLE["handoff"]}];',
-    "      legend_call -> legend_agent -> legend_handoff [style=invis];",
+    f"      legend_call -> {' -> '.join(f'legend_agent_{use}' for use, _ in _SESSION_LEGEND)} -> legend_handoff [style=invis];",
+    '      legend_name [label="One session name is one conversation,\\nin every state and every diagram that shows it.", shape=plaintext, style=""];',
+    "      legend_handoff -> legend_name [style=invis];",
     "    }",
     "  }",
 ]
@@ -150,14 +170,27 @@ def _emit_state(
     ids = [f"{_id(prefix, node.name)}__{i}" for i in range(len(steps))]
     for step_id, step in zip(ids, steps, strict=True):
         if step.kind == "handoff":
-            parts = [f"handoff → {labels.get(step.name, step.name)}"]
+            parts = [f"SUB-WORKFLOW {labels.get(step.name, step.name)}", *(_turn_line(turn) for turn in step.turns)]
+        elif step.kind == "agent":
+            parts = [f"AGENT {step.file}", step.summary, step.session.caption if step.session else ""]
         else:
-            parts = [step.file, *([step.summary] if step.summary else [])]
-        label = _wrapped(parts)
-        lines.append(f'      {step_id} [label="{label}", {_STEP_STYLE[step.kind]}];')
+            parts = [step.file, step.summary]
+        label = _wrapped([part for part in parts if part])
+        lines.append(f'      {step_id} [label="{label}", {_step_style(step)}];')
     for tail, head in zip(ids, ids[1:], strict=False):
         lines.append(f"      {tail} -> {head} [style=invis];")
     lines.append("    }")
+
+
+def _step_style(step: Step) -> str:
+    """The look of a bubble. An agent turn is filled by what it does to its session."""
+    fill = f', fillcolor="{_SESSION_FILL[step.session.use]}"' if step.session else ""
+    return f"{_STEP_STYLE[step.kind]}{fill}"
+
+
+def _turn_line(turn: Step) -> str:
+    """An agent turn as one line of the sub-flow that takes it."""
+    return f"AGENT {turn.file}: {turn.session.caption}" if turn.session else f"AGENT {turn.file}"
 
 
 def _merged(edges: Sequence[Edge]) -> list[list[Edge]]:

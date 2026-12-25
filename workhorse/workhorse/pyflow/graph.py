@@ -10,8 +10,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from workhorse.pyflow.errors import WorkflowDefinitionError
-from workhorse.pyflow.prompts import dotted_name, prompt_literals
+from workhorse.pyflow.prompts import dotted_name, prompt_literals, prompt_title, text_title
 from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.turn_session import TurnSession, turn_session
 from workhorse.pyflow.workflow import StateSpec, Workflow
 
 _TARGET_ARG = {"Continue": 1, "Await": 2}
@@ -41,6 +42,8 @@ class Step:
     dynamic: bool = False
     inline: bool = False
     text: str = ""
+    session: TurnSession | None = None
+    turns: tuple[Step, ...] = ()
 
     @property
     def file(self) -> str:
@@ -61,6 +64,11 @@ class StateNode:
     def terminal(self) -> bool:
         """The body constructs `Done(...)` somewhere — the machine *can* end here."""
         return any(edge.kind == "done" for edge in self.edges)
+
+    def holding(self, held: Mapping[str, tuple[Step, ...]]) -> StateNode:
+        """This state with each handoff told the agent turns its sub-flow takes."""
+        steps = (replace(s, turns=held.get(s.name, ())) if s.kind == "handoff" else s for s in self.steps)
+        return replace(self, steps=tuple(steps))
 
     @property
     def handoffs(self) -> tuple[str, ...]:
@@ -95,6 +103,11 @@ class FlowGraph:
     def label(self) -> str:
         """What `dot` titles this flow: its flow names, else the class name."""
         return "/".join(self.names) or self.workflow
+
+    @property
+    def turns(self) -> tuple[Step, ...]:
+        """Each agent turn this flow takes itself, once."""
+        return tuple(dict.fromkeys(step for node in self.states for step in node.steps if step.kind == "agent"))
 
     def state(self, name: str) -> StateNode | None:
         for node in self.states:
@@ -185,7 +198,9 @@ def registry_graphs(registry: Registry) -> list[FlowGraph]:
         directory: Path | None = registry.directory()
     except WorkflowDefinitionError:
         directory = None
-    return [state_graph(cls, names, directory) for cls, names in by_class.items()]
+    graphs = [state_graph(cls, names, directory) for cls, names in by_class.items()]
+    held = {graph.workflow: graph.turns for graph in graphs}
+    return [replace(graph, states=tuple(state.holding(held) for state in graph.states)) for graph in graphs]
 
 
 @dataclass
@@ -236,8 +251,9 @@ def _scan(
     `bound` holds the string literals the caller passed to the helper this body belongs to.
     """
     bound = bound or {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or node in found.consumed:
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+    for node in sorted(calls, key=lambda call: (call.lineno, call.col_offset)):
+        if node in found.consumed:
             continue
         inner, reason = _unwrap_because(node)
         if inner is not None:
@@ -257,18 +273,19 @@ def _scan(
                 found.steps.append(Step("call", ident, _doc_summary(names, node.args[0])))
         elif dotted == "self.agent":
             label = _keyword_literal(node, "label")
+            session = turn_session(cls, node, tree, names)
             if label is not None:
                 body = _first_literal(node) or ""
                 found.steps.append(
-                    Step("agent", label, _text_title(body), inline=True, text=body)
+                    Step("agent", label, text_title(body), inline=True, text=body, session=session)
                 )
                 continue
             prompts = prompt_literals(cls, node, tree)
             for prompt in prompts:
-                found.steps.append(Step("agent", prompt, _prompt_title(prompt, workflow_dir)))
+                found.steps.append(Step("agent", prompt, prompt_title(prompt, workflow_dir), session=session))
             if not prompts and node.args:
                 found.steps.append(
-                    Step("agent", "?", _unparse(node.args[0]), dynamic=True)
+                    Step("agent", "?", _unparse(node.args[0]), dynamic=True, session=session)
                 )
         elif dotted == "self.pipeline":
             if owner:
@@ -453,15 +470,6 @@ def _keyword_literal(call: ast.Call, name: str) -> str | None:
     return next((_literal(kw.value, {}) for kw in call.keywords if kw.arg == name), None)
 
 
-def _text_title(text: str) -> str:
-    """The first Markdown heading of a prompt written in the state's own source."""
-    for line in text.splitlines():
-        if line.startswith("#"):
-            title = line.lstrip("#").strip()
-            return title.split(" — ", 1)[-1] if " — " in title else title
-    return ""
-
-
 def _unparse(expr: ast.expr | None) -> str:
     if expr is None:
         return "?"
@@ -476,16 +484,6 @@ def _doc_summary(names: Mapping[str, object], ref: ast.expr) -> str:
     target = _resolve(names, dotted_name(ref) or "")
     doc = (inspect.getdoc(target) or "").strip() if target is not None else ""
     return doc.splitlines()[0].strip() if doc else ""
-
-
-def _prompt_title(prompt: str, workflow_dir: Path | None) -> str:
-    """The first Markdown heading of the prompt at `prompt`, else empty."""
-    path = Path(prompt)
-    if not path.is_absolute():
-        if workflow_dir is None:
-            return ""
-        path = workflow_dir / path
-    return _text_title(path.read_text(encoding="utf-8")) if path.is_file() else ""
 
 
 __all__ = [

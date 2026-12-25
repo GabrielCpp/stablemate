@@ -595,6 +595,7 @@ a state missing one of them draws as a bare file name or an unlabelled arrow:
 | `turn = roles.turn(self, "review", …)` then `self.agent(turn.prompt, …)`, where `turn` is marked `@resolves_prompt(path_of)` | the bubble `path_of(cls, "review")` names, read off the local's binding |
 | `turn = roles.turn(self, "a", …) if x else roles.turn(self, "b", …)` | one bubble per arm, each read through `path_of` |
 | `self.agent(text, label="fix-findings", …)` | a bubble named for the label, captioned with the body's own `#` title |
+| `session=` on the turn, and an `if` on `self.chain_session(key)` before it | whether the turn creates or reuses its session, by colour and by name |
 | `Continue(...).because("…")`, likewise on `Await` and `Done` | the sentence on the edge; the parameter names stay in its tooltip |
 
 `.because()` is also logged by the driver on the transition line, so a run log reads the

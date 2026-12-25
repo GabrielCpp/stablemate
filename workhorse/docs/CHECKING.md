@@ -150,9 +150,23 @@ arrow between them:
 | Bubble | What it is | Caption |
 |---|---|---|
 | white box | a node call (`self.call(node, …)`) | the node's file, then the first line of its docstring |
-| yellow note | an agent turn (`self.agent("prompts/x.md", …)`) | the prompt file, then its `#` title (a leading `<workflow> — ` is trimmed) |
-| yellow note | an inline turn (`self.agent(text, label="fix-findings", …)`) | the label, then the body's own `#` title |
-| plum box | a handoff (`self.handoff(Child, …)`) | `handoff → <child flow>` |
+| note | an agent turn (`self.agent("prompts/x.md", …)`) | the prompt file, its `#` title (a leading `<workflow> — ` is trimmed), then its session |
+| note | an inline turn (`self.agent(text, label="fix-findings", …)`) | the label, the body's own `#` title, then its session |
+| plum box | a handoff (`self.handoff(Child, …)`) | `SUB-WORKFLOW <child flow>`, then each agent turn inside it with its session |
+
+The colour of a note says what the turn does to its session, and its last line names it:
+
+| Colour | Last line | The turn |
+|---|---|---|
+| yellow | `NEW session each time` | passes no `session=`, or always resets it first |
+| green | `CREATES session X` | runs where `chain_session` answered that X does not exist |
+| orange | `REUSES session X` | runs where `chain_session` answered that X exists |
+| green to orange | `CREATES session X, REUSES it when the turn comes back` | passes `session=` with no such question before it |
+
+X is the fixed start of the `session=` key, so `story:…` stands for one conversation per
+story. The same X in two states or two diagrams is the same conversation. A handoff gives
+control to a sub-workflow. Its bubble starts with `SUB-WORKFLOW` and lists the agent
+turns inside it, each with its session. An agent bubble starts with `AGENT`.
 
 A handoff is a bubble, never an arrow across the page: the child flow stands as its own
 cluster with its own `START` and `END`, and the colour is the link. A state that runs

@@ -35,6 +35,7 @@ from workhorse.pyflow.graph import (
     state_graph,
 )
 from workhorse.pyflow.preflight import preflight
+from workhorse.pyflow.turn_session import TurnSession
 
 Transition = Any
 
@@ -462,7 +463,7 @@ def test_a_local_bound_to_a_nested_ternary_of_resolver_calls_is_each_arm_s_path(
 def test_a_resolver_result_read_without_a_binding_is_still_a_problem():
     node = _state(Unbound, "mend")
     assert node.prompts == ()
-    assert node.steps == (Step("agent", "?", "prompt", dynamic=True),)
+    assert node.steps == (Step("agent", "?", "prompt", dynamic=True, session=TurnSession()),)
 
 
 def test_every_arm_of_a_prompt_ternary_is_a_step():
@@ -472,7 +473,7 @@ def test_every_arm_of_a_prompt_ternary_is_a_step():
 def test_a_prompt_the_source_cannot_name_is_a_step_and_a_problem():
     node = _state(Ternary, "mystery")
     assert node.prompts == ()
-    assert node.steps == (Step("agent", "?", "which", dynamic=True),)
+    assert node.steps == (Step("agent", "?", "which", dynamic=True, session=TurnSession()),)
     problems = preflight([_graph(Ternary)])
     assert any("cannot name (which)" in p for p in problems), problems
 
@@ -576,7 +577,7 @@ def test_dot_draws_a_state_as_the_chain_of_steps_it_runs():
     dot = to_dot([_graph(Factored)])
     assert "subgraph cluster_f0__start {" in dot
     assert 'f0__start__0 [label="measure' in dot
-    assert 'f0__start__1 [label="record.md", shape=note' in dot
+    assert 'f0__start__1 [label="AGENT record.md\\nNEW session each time", shape=note' in dot
     assert "f0__start__0 -> f0__start__1 [style=invis]" in dot
     assert "gray40" not in dot
     assert "f0__start__1 -> f0__finish__0 [ltail=cluster_f0__start, lhead=cluster_f0__finish]" in dot
@@ -597,8 +598,7 @@ def test_a_step_carries_the_docstring_line_or_the_prompt_title(tmp_path: Path):
     ]
     start = graph.state("start")
     assert start is not None and start.steps[0].summary == "The verdict of measuring a target."
-    review = _state(Sample, "review")
-    assert review.steps == (Step("agent", "prompts/review.md"),)
+    assert _state(Sample, "review").steps == (Step("agent", "prompts/review.md", session=TurnSession()),)
 
 
 def test_dot_marks_an_await_edge_and_keeps_bound_parameters_in_a_tooltip():
@@ -612,7 +612,7 @@ def test_two_returns_to_one_state_draw_one_arrow_that_parks_if_either_parks():
     dot = to_dot([_graph(Converging)])
     arrows = [line for line in dot.splitlines() if "f0__start -> f0__finish" in line]
     assert arrows == [
-        '    f0__start -> f0__finish [label="parked / checked", tooltip="note", '
+        '    f0__start -> f0__finish [label="checked / parked", tooltip="note", '
         "style=dashed, color=darkorange];"
     ]
 
@@ -628,14 +628,14 @@ def test_dot_draws_done_as_an_edge_to_one_end_sink_per_flow():
 
 def test_dot_draws_a_handoff_as_a_coloured_bubble_and_never_an_edge():
     dot = to_dot([_graph(Parent), _graph(Orphan)])
-    assert 'f0__start__0 [label="handoff → Orphan", shape=box, fillcolor=plum]' in dot
+    assert 'f0__start__0 [label="SUB-WORKFLOW Orphan", shape=box, fillcolor=plum]' in dot
     assert "-> f1____start" not in dot
     assert "f1____end ->" not in dot
     assert "back to" not in dot
     assert "f1____start [" in dot and "f1____end [" in dot
     assert "fillcolor=lightgreen" in dot and "fillcolor=gold" in dot
     alone = to_dot([_graph(Parent)])
-    assert 'label="handoff → Orphan"' in alone
+    assert 'label="SUB-WORKFLOW Orphan"' in alone
     assert "f1____start" not in alone
 
 
