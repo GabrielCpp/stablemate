@@ -1,198 +1,162 @@
 ---
 name: ostler-book
-description: "Writing a Format v1 service book in Python that ostler checks, turns into cases, and plays against the app: feature-grouped typed modules, instantiated `def result(self)` elements, generic `State[Record, Resource]`, `Condition`, `Validate`, `Frame`, and cross-book `From(Op, collapse=...)`. Load when editing anything under services/<repo>/<name>/, writing a first book, migrating a format=0 book, catching up with new commits, fixing a check or run finding, or filing a decision or product page."
+description: "Writing a service book in three layers that ostler checks and plays against the app: what goes in, what the core decides, what comes out, one item per file. Load when editing anything under services/<repo>/<name>/, writing a first book, moving an older book to this form, catching up with new commits, fixing a check or run finding, reading a book to build from it, or filing a decision or product page."
 tags: [standards, docs]
-commit_lint: rules/lint.yml
 ---
 
 # The service book
 
-A service book describes one service as statically typed Python that `ostler` imports, checks, turns into cases, and plays against the running app. Every book keeps three logical layers (surface, business, state) co-located in feature modules so a reader can press `F12` from any screen or endpoint straight down to its stored `Record`, backing `State`, and infrastructure `Resource`.
-
-Beside the feature modules sit `model/` (shared `State`, `Record`, and `Field` definitions), `shared/` (shared auth actions and `Frame`s), `proving/` (fixtures, journeys, promises), `decisions/` (the why), `QUESTIONS.md`, and `STAMPS`.
+A service book says everything one app does, exactly enough that somebody who holds only the book can build the app again in any language, and nobody who uses it can tell the two apart. It is a Python package that `ostler` loads, checks and plays against the running app.
 
 ## The bar
 
 A book is held to these at once. Fall back on them when no rule below covers the case.
 
-- **True.** Every claim is one a play can observe on the running app.
-- **Complete.** Every endpoint, screen, message, and command of the service is an element. `ostler book missing` names each source file no element reaches and each interaction no journey takes. It cannot see a behaviour nobody wrote inside a file that has an element, so compare the code with the book, file by file.
-- **Sufficient.** A reader holding only the book and its stack can start the service, sign in as each actor, and reach every screen and call.
-- **Intelligible.** The Python says what. A file under `decisions/` says why without restating shapes or statuses the Python already declares.
-- **Technology agnostic.** A state names the product's own thing (`StoredEvents`), and points at an infrastructure `Resource` (`EventsTable`) for where it lives.
-- **Type-checkable.** A book passes `ostler book check`, `ty check`, and `basedpyright` (`standard` mode) with zero diagnostics.
+- **True.** Every line is what the running app does, and a play can observe it.
+- **Complete.** Every page, call, command, message and job of the app is an entry. What the book does not say does not happen.
+- **Sufficient.** Two builders who never saw the app make the same one. Each text, limit, order, wait and failure is there.
+- **Intelligible.** The Python says what. A file under `decisions/` says why.
+- **Unambiguous.** A line has one reading. A sentence between triple quotes explains and decides nothing.
+- **Of no technology.** A book names a language, a library, a table or a file of the app nowhere. It says what is kept and how a person meets it again.
+
+A thing you cannot settle is written `asked("the question")`, or `assumed("why")` when you believe the answer. Both are printed as open. A guess written as a fact is a false book.
+
+## The three layers
+
+| Layer | Question | Folder |
+|---|---|---|
+| What goes in | Who starts it, with what, and what do they get back? | `entries/`, `shared/` |
+| What is decided | Which end does it come to, and after which steps? | `core/`, `rules/` |
+| What comes out | What is stored, sent, printed or read, and what if nothing answers? | `places/` |
+
+`values/` holds the records and settings all three share, and `plays/` the states a play starts from. An entry runs a core, a core asks for moves, and a move reads or changes a place. Nothing points the other way.
+
+```text
+services/<repo>/
+  stack/stack.yml                the parts a play starts
+  stack/services/<name>.yml.j2   how one of them starts
+  <name>/                        one app's book
+    service.py                   imports each entry and lists it in one Service class
+    entries/get_note.py          one page, call, command, message or job
+    shared/every_call.py         one Around, answer or held value that entries share
+    core/read_note.py            one decision, with the ends that are only its own
+    rules/trimmed.py             one worked-out value, with its examples
+    places/notes_table.py        one place, or one move on it
+    values/note.py               one record or setting
+    plays/two_notes.py           one World
+    captures/  look/             samples and pictures the lines name
+    decisions/<slug>.md          why something is so
+    SOURCES                      which code of the app each file was read from
+```
+
+**One item per file, in a file that carries its name.** `ReadNote` stands in `core/read_note.py`. A small thing with one user stays with its user. [references/folder.md](references/folder.md) shows a whole folder and gives each rule of it.
+
+```python
+from ostler.words import *
+from ..values.note import Note
+from ..core.no_note import NoNote
+from ..core.read_note import Found, ReadNote
+from ..shared.by_id import by_id
+from ..shared.no_note import no_note
+
+class GetNote(Entry):
+    on = call; address = "GET /notes/{id}"
+    takes = by_id
+    runs = ReadNote
+    answers = {Found: Shows(call, status=200, body=Note), NoNote: no_note}
+```
+
+A field is one thing wherever it stands. The `Note.id` an answer gives is the `Note.id` another address takes, so the book deduces that the one can follow the other.
+
+## What to read before writing
+
+1. [references/reading.md](references/reading.md): the rules every line is read by, and the form of each way in. Read it whole.
+2. The example met the same way as your app, from the list below. Copy its form.
+3. [references/words.md](references/words.md): every word with its arguments. Search it for each word you write. A word that is not there is refused.
+
+Then open a page when the app needs it:
+
+- [references/three-layers.md](references/three-layers.md): a page that saves and shows the saved value again, and how each control's effects are worked out.
+- [references/chains.md](references/chains.md): one call's answer handed to the next.
+- [references/sharing.md](references/sharing.md): a sign-in, a feature flag, one error answer for many entries, a link to another company's page.
+- [references/formula.md](references/formula.md): a number the app works out.
+- [references/surroundings.md](references/surroundings.md): the stack a play runs on, and the stand-ins for other companies.
+
+## The examples
+
+- [Command](references/example-command.md): a script or tool in a terminal.
+- [Agent](references/example-agent.md): a hook, a skill, a prompt or anything that asks a model.
+- [Worker](references/example-worker.md): work a queue, a clock or a file starts.
+- [Storage](references/example-storage.md): a server with a night job, stored files and long lists.
+- [Library](references/example-library.md): functions other code calls, or a plugin.
+- [Servers](references/example-servers.md): machines and cloud parts.
+- [Page](references/example-page.md): a web page with files, a slow model and a paged list.
+- [Phone](references/example-phone.md): permissions, no network, the background.
+- [Desktop](references/example-desktop.md): windows, keys, shared files, other programs.
+- [Live](references/example-live.md): an open line that pushes changes to a page.
+- [Game](references/example-game.md): a picture drawn many times a second, packets, saves, mods.
+- [Match](references/example-match.md): several players on one server.
+- [Board](references/example-board.md): dragging, a draft saved by itself, another program driven by its screen.
+- [Situations](references/example-situations.md): the form for a behaviour you know and whose word you do not.
 
 ## Which side is true
 
 Settle this before judging any finding.
 
-- **Building a story: the written intent is true.** Intent is the story, its review answers, the decisions, and the product pages. Fix whichever side contradicts it. A seat that may not edit the app keeps the intent in the book, leaves the play red, and reports the finding.
-- **Any other pass: the code is true for the elements.** Writing, migrating, or catching up a book states what the app does, bugs included.
-- **A scenario: the manual is true, on every pass.** Its steps, numbers, order and time limits come from the use case it plays, never from the code. A play reports a step the app breaks as a `Bug`. Check that the scenario does what the step says, then leave it red and report the bug. Never loosen it.
-
-What a pass cannot settle goes to `QUESTIONS.md` or to the operator.
+- **Building a story: the written intent is true.** Intent is the story, its review answers, the decisions and the product pages. Fix the side that contradicts it. A seat that may not edit the app keeps the intent in the book, leaves the play red and reports the finding.
+- **Any other pass: the code is true.** A book written, moved or caught up says what the app does, bugs included. File a bug you meet as a decision with `status: defect`.
 
 ## Where a book lives
 
-A book sits in the artifacts folder at `services/<repo>/<name>/`, imported as `services.<repo>.<name>`. Every repository, service, folder, and file name must be a valid Python identifier (use underscores, never hyphens) so standard Python imports and editor `F12` resolve without hooks. The artifacts folder is `$STABLEMATE_ARTIFACTS_DIR`, else `artifacts_dir` in the stablemate config. A repository keeping books beside code sets `book: {home: repo}` in `agents.yml`, placing books at `services/<name>/`.
+A book sits in the artifacts folder at `services/<repo>/<name>/`, imported as `services.<repo>.<name>`. Each part of that path is a Python name, so a hyphen becomes an underscore. The artifacts folder is `$STABLEMATE_ARTIFACTS_DIR`, else `artifacts_dir` in the stablemate config. A repository that keeps its books beside its code sets `book: {home: repo}` in `agents.yml`, and its books sit at `services/<name>/`.
 
-One service is one book. `agents.yml` lists every service of the repository:
+One app that starts by itself is one book. `agents.yml` lists them under `book: {services: [api, web, worker]}`.
 
-```yaml
-book:
-  services: [viewer, web, evctl, infra]
-```
+A book change in the artifacts repository rides a branch named like the code branch. `ostler book branch` opens it as a worktree and prints the book root. `ostler book land` lands it after the code lands.
 
-A book change in the artifacts repository rides a branch named like the code branch. `ostler book branch` opens that branch as a worktree and prints the book root. `ostler book land` lands it on the artifacts base by rebase and fast-forward after the code lands.
+## Data
 
-## The shape of a Format v1 book
+A new app starts with every store empty, and only commands of the book fill it. A stored record that no command adds is refused. When the app has no such command, the book names one, and a story adds it to the app before the book can play. A play reads what was stored back through the app and never opens a store.
 
-```text
-services/<repo>/
-  stack/stack.yml                the services a play starts, and the secrets it makes
-  stack/services/<name>.yml.j2   how one of them starts
-  shared/__init__.py             format = 1 (must match every sibling Service.format)
-  shared/actors.py               every Actor of the repository (no hardcoded emails or secrets)
-  shared/errors.py               shared typed Answer error subclasses (optional)
-  infra/                         the infrastructure's own book (format=1)
-    service.py
-    <feature>/resource.py        tables, buckets, queues, programs (runs=<Entry>), allows
-  <name>/                        one service's book (format=1)
-    service.py                   Service(..., format=1, entries=(...))
-    model/                       State[Record, Resource], Record, and Field definitions only
-    shared/                      shared auth Actions and UI Frames (never State or Record)
-    <feature>.py or <feature>/   co-located Endpoints/Screens/Interactions + Actions + Outcomes
-    proving/fixtures.py          @fixture(Record) generators using book operations only
-    proving/journeys.py          multi-step Journey classes asserting domain fields
-    proving/promises.py          Promise classes (always, repeated, lasting, arriving, timed)
-    decisions/<slug>.md          the why of named elements
-    QUESTIONS.md                 what the code does not say
-    STAMPS                       code hashes written by `ostler book stamp`
-services/third_party/<vendor>/   a vendor's book, shared by every repository
-```
+## What a value depends on
 
-Every book file imports from `ostler.servicebook` and from other book modules directly, never from `ostler.book` (legacy format=0 alias) and never through retired `Dependency()` or `shared/vendors.py`.
-
-## How a book says things
-
-Read [references/words.md](references/words.md) for the complete vocabulary and [references/worked-example.md](references/worked-example.md) for a complete typed book.
-
-**An element is a class with a one-sentence docstring and a single-root `source`.** Format v1 keeps one root `path::symbol` string in `source=` and attaches helper symbols via `code=` on declarations.
-
-**Inputs are declared once on the class with their static type, and `result(self)` reads them on `self`.** For every combination, `ostler` instantiates the element with every declared attribute bound on `self` and calls `instance.result()`.
-
-```python
-class EventsListed(Gives):
-    events: Listed[Event, StoredEvents, Literal[20]]
-    empty: bool
-
-class StoreUnreachable(Gives):
-    pass
-
-class ListEvents(Action):
-    """Reads the 20 newest events from storage."""
-    type Outcome = EventsListed | StoreUnreachable | NotSignedIn | SignInUnreachable
-    auth: CheckSignIn.Outcome = From(CheckSignIn)
-    stored: StoredEvents.Value | Unreachable = From(StoredEvents, Unreachable, code="viewer/store.go::Latest")
-    source = "viewer/server.go::events"
-
-    def result(self) -> ListEvents.Outcome:
-        match self.auth:
-            case NotSignedIn() | SignInUnreachable():
-                return self.auth
-            case SignedIn():
-                pass
-            case _:
-                assert_never(self.auth)
-        match self.stored:
-            case Unreachable():
-                return StoreUnreachable()
-            case StoredEvents.Value.ABSENT | StoredEvents.Value.KEPT:
-                return EventsListed(
-                    events=Listed(Event, StoredEvents, most=20, newest_first=True),
-                    empty=self.stored == StoredEvents.Value.ABSENT,
-                )
-            case _:
-                assert_never(self.stored)
-```
-
-**States are generic and narrow with `StrEnum`.** `class StoredEvents(State[Event, EventsTable]):` infers `each = Event` and `where = EventsTable` from its type arguments, and an inner `class Value(StrEnum):` populates `permitted` automatically. Only service-wide persistent or browser-local things are `State`s; per-request, actor, or relational preconditions belong in `Condition({...})`, and independent single-field bounds belong in `Validate({...})`.
-
-**Outcomes are typed `Gives` and `Answer` subclasses.** Both use `@dataclass_transform(frozen_default=True)`. Narrowing a union with `match` and `assert_never(...)` catches missing branches in `ty`, `basedpyright`, and VS Code/Pylance before `ostler` runs.
-
-**Cross-book calls use direct imports and exhaustive `collapse`.** Import the downstream `Operation` class directly. Use `Call(Op)` only for single-outcome side calls. Use `From(Op, *lost, sends={...}, collapse={...})` for any multi-outcome downstream operation, listing every reachable `Answer` subclass (plus `Unreachable` if included) in `collapse`.
-
-**UI shells live on `Frame`, and every `Screen` and `Interaction` defines `result(self)`.** Put shared navigation, footers, and `{actor.email}` controls on a `Frame`. On a `Screen` with `by=`, check `self.actor` in `result(self)` to model unauthenticated and wrong-role redirects via `GoesTo(...)`, and reference parts via `self.<part>`. Every `Interaction` defines `result(self)` returning `GoesTo(...)` or `Shows(*parts, hides=())`.
-
-**Outages and `Unseen` stay separated from playable cases.** Simulated outages (`From(..., Unreachable)`) print under `described, not tested directly`. Every `Unseen` requires `kind=` in `("runtime", "device", "clock", "cost", "external")` and optional verified `proven_in="path::test"`. Whole-operation `Unseen(Op, ...)` is refused whenever `Op` has playable cases; target specific combinations with `Op.case(...)` or value-scoped `Unseen` inside `Condition`.
-
-## The world a play runs in
-
-- **A stack starts empty.** Data no operation makes is loaded by a stack service with `once: true` and an `about` line explaining why.
-- **A fixture uses only book operations.** Never run shell scripts or write database rows inside a fixture.
-- **A fixture that depends on something else gets it as a user does.** What only another service or its command makes comes from that book's operation, imported and yielded in the fixture. A token comes from the app's own sign-in. A record that needs another yields that record's fixture first. Never invent an actor that writes to the queue or the table behind the real way in.
-- **`Unseen` is for what no operation of any book can bring about.** A long chain of fixtures, an id inside a body or a token is no reason.
-- **A list holds at least what the play made.** Assert membership, never exact global length.
-- **A wait is `until(request, shows, within="10 seconds")`.** Never call `time.sleep` or `asyncio.sleep`.
-- **Journeys assert domain fields, not transport internals.** Pass `expect=AnswerClass` to `.by(...)`; never assert raw `.code` or `.text`. A scenario is free of this, because its manual says what a person reads.
-- **Secrets stay out of Python files.** Use `secret("name")`, `wrong_secret()`, or `unique(...)`; never hardcode passwords, tokens, keys, or email addresses in `Actor(...)` or dicts.
-
-## Scenarios: the manual played on the app
-
-When the artifacts folder holds manuals at `systems/<system>/manuals/*.md` for the book's repository, every use case (`## U1.`) has one scenario. `ostler book scenarios <module> --write` drafts the missing ones into `proving/scenarios.py`, and `check` refuses one that skips, rewords or proves nothing under a step.
-
-```python
-class EventsPageU1(Journey):
-    """A reader wants to see the latest thing that happened first."""
-    manual = "systems/event-viewer/manuals/events-page.md#U1"
-
-    def steps(self):
-        yield step("Two events happen, one after the other.")
-        yield new_event(source="first")
-        yield new_event(source="second")
-        yield step("Open the page.")
-        page = yield EventList.by(reader)
-        yield step("Result: the later event is above the earlier one.")
-        sources = [row["Source"] for row in page.seen.rows]
-        assert sources.index("second") < sources.index("first")
-```
-
-Assert on `answer.seen`, which is what the page shows. The answer's other fields are what the server said. Where the page orders or trims rows otherwise than the server gave them, the `Shows` states that as plain text for `rows`, such as `rows="some"`. A play may report a `Wrong` and a `Bug` for one scenario: repair the book for the `Wrong`, and leave the `Bug`.
-
-## Decisions, questions, and the four books
-
-A decision lives at `decisions/<slug>.md` with header lines `story:`, `date:`, `elements:`, `status:`, a blank line, then prose stating the path taken, the rejected alternative, and why. `check` refuses any unknown element name in `elements:`.
-
-Four books hold rules by authority order: **company** (`<artifacts>/company/<slug>.md`, written by people), **team** (`<artifacts>/teams/<team>/<slug>.md`, people), **product** (`<artifacts>/products/<product>/...`, agents), and **service** (`services/<repo>/<name>/`, agents), then stories. Report conflicts between levels without settling either side. See [references/filing.md](references/filing.md) when filing a decision or page.
+An address, a secret or a limit that differs between a developer's copy, staging and production is a `Setting`. The book says what it is for and which company's product answers there. It holds none of the values. Passwords, tokens, keys and people's addresses stay out of every file of the book.
 
 ## A call the app asks to send again
 
-When an app refuses a call with a documented retry signal (such as 409 for a stale version or 503 with `Retry-After`), model that refusal as a typed `Answer` subclass and file a decision naming the race and the signal. A book never retries calls automatically; play any race-prone journey three times before committing and report undocumented non-determinism.
+When an app refuses a call with a documented signal to retry, such as 409 for a stale version or 503 with `Retry-After`, that refusal is a Result of its own with its answer. A play never retries a call. File a decision that names the race and the signal, and play the entry three times before you commit.
 
-## The four kinds of work
+## Work on a book
 
-Read [references/commands.md](references/commands.md) for full flags, outputs, and exit codes. Run only one `ostler book run` at a time.
+Run one `ostler book run` at a time. [references/commands.md](references/commands.md) gives the flags, the output and the exit codes of each command.
 
-- **Backfill (no book yet):** Run `workhorse-okf-book run python_book`, or write `service.py` (`format=1`), `model/`, `shared/`, feature modules, and `proving/` from the code. Close when `check --app`, `missing --app`, `ty check`, `basedpyright`, and `run` exit 0, then `stamp --audited`.
-- **Migrate (format=0 to format=1):** Run `ostler book migrate [--all] <module> --app <root>` to inspect the proposed plan, refine it, apply with `--plan`, and convert remaining v0 declarations (`Rule`, `Text`/`Whole`/`Newest`/`Matches`, `Dependency`, `others_see`, `leads_to`, fake `State`s, `def result(...)` without `self`). Close on `check --app`, `ty check`, `basedpyright`, and `run`.
-- **Catch-up (commits since stamp):** Run `ostler book stale <module> --app <root>` and `missing`, update changed elements, run `affected --since <commit>` and play selected journeys, then `stamp`.
-- **Story delta:** Update the book and `decisions/` in the same change as the story code, closing on `check --app`, `ty check`, and green `run`.
+### Write a first book
 
-## The commands
+1. List what starts the app: pages, calls, commands, messages, jobs, functions. Done when each one the code registers has a file under `entries/`, and `service.py` lists it.
+2. Follow each entry down to what it stores, sends and prints, and write its core, places and values. Copy texts, limits and orders from the code. Done when `ostler book check <module>` prints nothing.
+3. Give each file its line in `SOURCES`, one for each piece of code it says. Done when `ostler book missing <module> --app <root>` exits 0.
+4. Play it, on a [stack](references/surroundings.md) that names the book. Done when `ostler book run <module>` exits 0.
+5. Hand it to a fresh reader with [[ostler-book-audit]], and close each hole. Then run `ostler book stamp <module> --app <root> --audited`.
 
-| Command | Purpose |
-| --- | --- |
-| `ostler book check [service] [--app APP] [--strict] [--before-build] [--env ENV]` | Static format, link, grant, `Unseen`, secret, and code-pointer verification |
-| `ostler book cases [target] [--changed NAME] [--since COMMIT] [--app APP] [--summary]` | Outcome-grouped case tables and per-service trust summary |
-| `ostler book migrate [service] [--all] [--app APP] [--plan FILE]` | Inspect or execute format migration plan |
-| `ostler book run <module> [--only NAME] [--journey NAME] [--copy NAME] [--out DIR] [--fresh-data]` | Play journeys, promises, and cases against the local stack copy |
-| `ostler book scenarios <module> [--write]` | Each manual use case with its scenario; `--write` drafts the missing ones |
-| `ostler book missing <module> --app <root>` | Tracked source files no element reaches, interactions no journey takes, controls no interaction presses |
-| `ostler book stale <module> --app <root>` | Elements whose stamped code changed |
-| `ostler book stamp <module> [ELEMENT...] --app <root> [--audited]` | Update `STAMPS` hashes |
-| `ostler book affected [service] --app <root> --since <commit> [--out DIR]` | Cases and journeys touched since a commit |
-| `ostler book explain <module> <Element>` | Everything the books and decisions say about one element |
-| `ostler book search <term> [--service <module>] [--kind KIND]` | Search elements and decisions across books |
-| `ostler book pages [--level company\|team\|product] [--check\|--stale\|--stamp SLUG]` | List or check higher-level book pages |
-| `ostler env up [target] [--copy NAME] [--fresh]` / `ostler env down [--copy NAME]` | Start or stop a local stack copy (`ostler book up/down` delegate to the same stack owner) |
-| `ostler book branch` / `ostler book land` | Open or land the artifacts book branch |
+### Catch up with commits
+
+1. `ostler book stale <module> --app <root>` lists each file of the book whose code moved, and each new source file no line reaches.
+2. Read that code again and repair the file, or add the missing ones. Done when `check` prints nothing.
+3. `ostler book affected <module> --app <root> --since <commit>` lists the entries to play. Run them with `--only`.
+4. `ostler book stamp <module> FILE... --app <root>` marks the lines you read. Done when `stale` exits 0. Until then `check --app` keeps listing each file you edited, so read its other lines first.
+
+### Carry a story
+
+Write the new behaviour in the book and its why under `decisions/`, in the same change as the code. Done when `check --app` prints nothing and `run` is green on the story's code.
+
+### Move an older book
+
+A book whose `service.py` has no `from ostler.words import *` is in an older form. It has fewer facts than this one asks for: no layout, no order, no word for a silent partner. Treat it as notes. Write the first book as above, take names, decisions and rules from the older one, and read the code for the rest. Each decision keeps its file, and its `elements:` line gets the new names. Swap the folders when the new book passes its check, and delete the older one in the same commit.
+
+## Decisions, questions, and the four books
+
+A decision lives at `decisions/<slug>.md` with the header lines `story:`, `date:`, `elements:` and `status:`, a blank line, then the path taken, the one rejected, and why. `elements:` names items of the book.
+
+A product page opens with `date:`, `sources:` and `status:` in the same way.
+
+Four books hold rules, in this order of authority: **company** (`<artifacts>/company/<slug>.md`, written by people), **team** (`<artifacts>/teams/<team>/<slug>.md`, people), **product** (`<artifacts>/products/<product>/...`, agents), and **service** (agents), then stories. Report a conflict between two levels and settle neither side. Read [references/filing.md](references/filing.md) before filing a decision or a page.

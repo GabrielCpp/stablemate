@@ -1,185 +1,260 @@
-# The words of a Format v1 book
+# Words
 
-Every symbol a Format v1 book imports from `ostler.servicebook`, its parameters, and what `ostler book check` refuses.
+This page lists every word a book in [three layers](three-layers.md) is written with, and a word that is not here is refused.
 
-## Contents
+A writer looks here for the word that says what they see in an app. A builder looks here for what a word means, after the rules of [reading](reading.md). The check that loads a book reads the same list, so a book holds no word, argument or fact that this page does not define.
 
-- [The front of a book](#the-front-of-a-book)
-- [Files a program writes](#files-a-program-writes)
-- [Fields, lists, and records](#fields-lists-and-records)
-- [State](#state)
-- [Business](#business)
-- [Surface](#surface)
-- [Declarations](#declarations)
-- [Outcomes](#outcomes)
-- [Proving and supplied values](#proving-and-supplied-values)
-- [Retired format=0 constructs](#retired-format0-constructs)
-- [What check refuses](#what-check-refuses)
+Text given to a part is the text shown. Anywhere else, text the app puts out stands in `Exact("...")`, and any other sentence is refused, because no play can check one.
 
-## The front of a book
+## The book
 
-`Service(name, *, about, format=1, app=None, documentation=(), entries=(), ignore=())` sits in `service.py` as `service = Service(...)`.
+| Word | What it says | What it takes |
+|---|---|---|
+| `Service` | The front page of a book, in `service.py`. That file imports each entry and lists it here. Its sentence says what the service does for the people who use it. | `entries`: every Entry of the book<br>`shared`: every Around of the book |
 
-- `name`: valid Python identifier matching the book's folder name.
-- `format`: `1` (must match `format = 1` in `services/<repo>/shared/__init__.py`).
-- `about`: one sentence describing what the service does.
-- `app` or `documentation`: code subfolder in the repository, or documentation URLs for a vendor book under `services/third_party/<vendor>/`. Give exactly one.
-- `entries`: tuple of `Entry(name, kind, *, address, proof=None)`. `kind` is `"http"`, `"grpc"`, `"page"`, `"mobile"`, `"desktop"`, `"command"`, `"event"`, `"clock"`, or `"files"`. A `"files"` entry's `address` names a folder of the stack, and its Endpoints read and write the files there: see [Files a program writes](#files-a-program-writes). A `"desktop"` entry's `address` names a stack service marked `desktop: true`, and its Screens and Interactions play in the app's window. A `"mobile"` entry's `address` names one marked `mobile: true`, and they play in the app on an Android phone. An http or grpc entry sends the actor's proof as `Bearer`. `proof=Basic("email", "token")` makes it HTTP Basic from the two `told` values with those names. Export each `Entry` as a module variable so `infra` `Resource.runs` can import it directly.
-- `ignore`: glob patterns for non-product files left out on purpose (tests, generated code, configs).
+## Values
 
-## Files a program writes
+| Word | What it says | What it takes |
+|---|---|---|
+| `Record` | A thing the app knows, with its fields. A value of one is written with its field names, as in `Game(score=0, lives=3)`, in a core, in a rule and as the `starts` of a Held. A field left out has its `starts`, else None. An example may write it as its values in order. |  |
+| `Field` | One value of a record: a type (`str`, `int`, `float`, `bool` or `bytes`, whose length is counted in bytes, or `dict`, a table of names to values, which a file holds as JSON). An amount of money is an `int` of its smallest coin, or a `str` such as '20.00', a list of allowed values, or [Record]. A record may name a field of another record as its own, as in `member = Member.id`. | `longest`: most characters or items<br>`least`: the lowest number, or the fewest characters or items<br>`most`: the highest number<br>`unique`: no two records share it<br>`optional`: may be missing<br>`starts`: value when nobody gave one<br>`shape`: the form of its text: a pattern, or one example for a time, always in the zone the example shows<br>`other`: what a value outside the list gives, stored or answered by a model: 'as it is', or a value of the list<br>`by`: the rule that works it out. Each input of it is a field of the same record, by name<br>`drawn`: how the app makes it: 'uuid 4', 'uuid 7', 'ulid', 'counted' (one more than the last, from 1), 'clock' (the time now) or 'random'. The last two also say their `shape`. A core gets the value early by a yield of that field. When the book's own record `Bid` has `at = Field(str, drawn='clock', shape=...)`, `now = yield Bid.at` reads the clock, and that is the only way to read the time. The value itself is free wherever it shows, and its form is not |
+| `Held` | A value the page or the running app remembers and no place keeps. | `starts`: first value. It may be None or a whole record<br>`until`: when it is forgotten: 'page closes', 'app stops', 'reload', or a time, which starts again each time the value is set. Going to another page closes the page, and so does another value in a `{blank}` of its address. A changed query or # part is the same page<br>`per`: one for each: 'tab', 'address', 'window', or a Field |
+| `Setting` | A setting of the app. A value that dev, staging and prod each have their own of is one too: the book names it, says what it is for, and holds none of the values. Its type comes first, as in `Setting(str, sources=('GUARD_KEY',), secret=True, missing=Exact('...'))`. The first source that has a value wins. | `sources`: '--flag', 'ENVIRONMENT_NAME', 'file.toml', 'address', 'build'<br>`starts`: value when no source gives one<br>`wrong`: the Result of a bad value<br>`missing`: what the app says when no source gives one, as an Exact. It then does not start. A program with an error output says it there and ends with 1, unless an Entry says another number<br>`secret`: never shown or logged<br>`when`: only in these builds |
+| `Texts` | The text shown, one key per text, one file per language. | `languages`: the languages the app has, as codes such as 'en'<br>`chosen`: where the language comes from, first to last: 'the account', what the person chose there; 'the browser', what it asks for; 'the machine'<br>`missing`: the language that stands in |
+| `Listed` | A list, with its exact order. | `by`: fields or blanks of the path from first to last, each up (the smallest or the earliest first) or down, or 'as given' for the order the place gives<br>`text`: how text compares: 'bytes', 'letters' (as if every letter were small, then as bytes) or a language<br>`ties`: what settles a tie, or 'any'<br>`most`: how many<br>`of`: only these rows. A kept field, such as Notes.owner: the rows where it equals what the move takes under that name. A condition on the row itself, such as Orders.closed_at < Order.before. Or a rule, which gets the row's fields and the move's `takes` by name. A tuple when all must hold<br>`after`: a field the move takes, or a tuple of them: the values of `by` and `ties` in the last row already given. The list goes on with the row that follows, also when that last row is gone. An empty one starts at the first row |
+| `Signed` | The secret a call carries, and whose it is. | `whose`: 'the app' for one shared by everyone, or 'the person'<br>`body`: the name of the secret in the body<br>`header`: the header, with {value} for the secret<br>`cookie`: the cookie that carries the secret<br>`query`: the query name that carries the secret<br>`command`: the command that already holds it |
+| `Exact` | Words the app puts out, letter for letter. {name} stands for an input of the entry, a held value of the page, a field of the record, a field of a held record, or a field of the result it is shown on. |  |
 
-A `"files"` entry holds the files a program keeps in a folder as a service holds its resources. State them with ordinary Endpoints under `surface/<entry>/`.
+## What comes out
 
-- `GET /{epic}/epic.md` answers `200` with the names and values of the front matter, all as text, and what follows it as `text`. A file with no front matter gives `text` alone. A `.json` file gives its own value. A missing file answers `404`, and one that does not read answers `415`.
-- `GET /{path}` of a file that is no text answers `200` with `digest` and `size` in bytes. Two files with one `digest` are the same byte for byte. A picture answers `width`, `height` and `colours` too: its 20 most used colours, each a `colour` such as `#3ca03c` with the `pixels` it fills. A picture that does not open answers `415`. Reading one needs ostler's `vet` extra.
-- `GET /` and any path that ends in `/` answer `200` with `entries`, one `path` for every file beneath, in the order of their names. A link and a pipe are listed as files, and a link is not followed. A folder that shows nothing inside it is listed with a `/` at its end. A folder that does not exist answers `404`.
-- `PUT` writes the fields sent, with `text` after the front matter. It answers `201` for a new file and `204` for one it replaced. `DELETE` answers `204`.
-- A path that leaves the folder, and a file the system refuses, answer `403`.
+| Word | What it says | What it takes |
+|---|---|---|
+| `Place` | Where something is kept, or a thing outside that the app drives. Set `at`; `copy_of`, `read_by`, `kept_for`, `refreshed` when it is a copy. `sample` is a real file or answer, which gives the shape and the type of all it holds. `others` says whether what it does not name is `kept` or `dropped` on a write. `signed_by` is a Signed, or 'nobody'. A path goes down one name at each dot, `0` is the first item of a list, and `*` is every item. The keys of a move's `takes` read the same way. `absent` says whether a write to one that is not there makes it (`made`, with its folders) or is `skipped`. `damaged` says whether a write over one it cannot read is done (`replaced`) or not (`left`, which answers `damaged`, refused). A read of a list with one it cannot read answers `damaged` for the whole list, unless `damaged` is `skipped`, which passes over that one. Left out, `others` is `kept`, `damaged` is `left`, and a file's `absent` is `made`. For a row the move decides. Reading or lending one that is not there gives the answer `nothing`. `None` stands for an answer nobody knows, and `nothing` for a thing that is not there. `free` works as on an Entry. The `at` of a place on `call` is the first part of the address, a Setting, and the `path` of a move comes after it. `sends` is each request a company sends this app: {a name: (the address of the entry, seen or assumed with a capture of the whole request)}. |  |
+| `Keeps` | Where one field stands in a place: a name, a path of names with dots, 'one line each' or 'whole file'. | `written`: a rule from the value to what is stored, or two rules, the second for the way back<br>`lost`: what the way there and back drops, each with its reason<br>`locked`: what the page lets nobody edit, because the way back cannot hold it<br>`unique`: the place refuses a second row with the same value<br>`longest`: most characters the place holds<br>`on_write`: what the place changes by itself<br>`old`: shapes written before, with the rule that brings each to today's |
+| `At` | Where a place is. `At(store)` is all the app remembers by itself, and names no table, column or path, because each app built from the book chooses them. `At(store, 'each browser')` and `At(store, 'each device')` are one for each of these. A {blank} in its name makes one place for each value, and the move fills it from its `takes`. | `facts`: facts of its surface. In a file's path, `~` is the home folder of the person who runs the app |
+| `seen` | The answer was captured from the real thing. It takes the date and the file that holds the capture. |  |
+| `refused` | The place said no. It takes how sure the book is, and `reason`: the path of the reason in the answer, or the text that stands for it. `otherwise` is the text when that path holds nothing. |  |
+| `assumed` | Nobody saw it. The reason to believe it. |  |
+| `asked` | Nobody knows. The question to answer first. It may stand wherever a value belongs, and so may assumed. |  |
+| `Move` | One thing done to a place. Set `to`, `does`, what it `takes` and `gives` by fact, its `answers`, `changes` for the fields it writes, and `within`. `rows` says which rows: the unique field that picks one, or a Listed for several. One row gives its fields by name, and several give `rows`. `only_if` is a condition between a field of the row and a field the move takes, as in `Lots.high < Offer.cents`, or a rule that gets the row's fields and the move's `takes` by name. The place looks at it in the same step as the write. A write that finds no such row answers `nothing`, and one that repeats a unique value answers `taken`. An answer not listed counts as `None`, no answer at all. |  |
 
-A journey uses `PUT` for the files that stood there before the app, and `GET` for what the app wrote. The app may write after the press that asked for it, so read a file it is still writing with `until`.
+## What is decided
 
-## Fields, lists, and records
+| Word | What it says | What it takes |
+|---|---|---|
+| `rule` | A decision over values, as a function whose examples are run. Each example is ((inputs), result), and a rule on an event gets each event fact and each input of the core under its own name. Any other name is refused. | `exact`: files of more examples |
+| `Result` | One way a core can end. Its fields are what it tells. A field taken from a record, such as `title = Ticket.title`, becomes what the page shows for that field of that record, in every part of the page. The record is picked by the `unique` field the Result gives, or else by the one the core was given. |  |
+| `Core` | What the app decides. `results` lists every end, `run` yields moves and returns a Result. Each input of `run` names the field it is, as in `run(self, id: Note.id)`. |  |
+| `Together` | Moves that are all kept or none. When one is refused or the app stops, what the others wrote is taken back, a file included. Nobody else reads a half of it. A write in it is to a row, or to a file outside `cloud`. A read may stand there too. |  |
+| `Alone` | Only one at a time under this name. Gives late when the turn did not come. The turn is let go when the block ends, or when the copy that holds it has crashed or been killed. Time alone never takes it. | `within`: longest wait for the turn. It does not bound the work done in it<br>`across`: 'app', 'machine' or 'every copy'<br>`waiting`: how many may wait. One more is late at once |
+| `AfterAnswer` | Goes on after the answer left. | `within`: longest time for the work done after the answer |
+| `ForEach` | One core or move for each item. | `at_most`: how many at once<br>`order`: 'as listed' or 'any'<br>`on_refusal`: 'stop' or 'go on' |
+| `Wait` | Lets time pass. Two times mean one drawn between them. |  |
+| `Between` | A number drawn between two ends, each as likely. As a wait it is in seconds, and may be a fraction. | `whole`: only whole numbers |
+| `Seeded` | Random numbers that come out the same each time from one start. `by` names the published generator. A rule gets them as a list, in the order it uses them. | `by`: the generator, such as 'MT19937', with its published number to a value between 0 and 1<br>`most`: how many the rule may use |
+| `Until` | Looks again until it is true. Gives late when time ran out. | `every`: time between two looks<br>`within`: longest time in all |
+| `Again` | Tries a move again until an answer is not worth another try, and gives the last answer. | `times`: how many tries in all, the first one counted, or 'until it works'<br>`after`: the wait between two tries: one time, a tuple with one time for each gap whose last one serves every gap after it, a Between drawn anew for each gap, or a rule that gets the number of tries made<br>`on`: the answers worth another try. Every refusal when left out<br>`spread`: a share of the time drawn at random |
+| `Stop` | Stops something that runs: a Runs, a started program, a line. | `gently`: signal and time before it is forced |
+| `Pieces` | The pieces of a running move, or of an Again around one, whose answer comes when the first piece does, each through a rule that also gets what the last one left. | `through`: the rule each piece goes through. It gets the piece and what it gave for the one before<br>`starts`: what the rule gets first<br>`silence`: longest time without a piece<br>`within`: longest time in all |
 
-- `Field(kind=str, *, required=True, null=False, least=None, most=None, one_of=(), example=None, code=())`: one value and its enforced limits. `null=True` states an answer that may give null there. The key still has to be there, unless `required=False` says it may be left out. Constrained strings (email, slug, URL) inside `Validate(...)` require `example=`.
-- `Opaque(kind=str, *, why="")`: a value the service generates (id, timestamp, signature).
-- `Listed(of, state=None, *, required=True, null=False, least=None, most=None, order=None, newest_first=False, page=None)`: list payload in an answer or request `body`. `null=True` states an answer that may give null in place of the list, and a journey reads it as an empty list. Also supports generic typing `Listed[Record, State, Most]` (e.g., `Listed[Event, StoredEvents, Literal[20]]`) for editor `F12` navigation. Name the `state` when the list shows every record kept there: a play then refuses a list that lost a record it made, apart from one a sent filter leaves out, one older than a full list, and one another person made. Leave `state` out when the service picks the records by a rule the request does not carry. `newest_first=True` with no `order` reads the one time field of the record. A `bool` field of the answer named like a field of the listed record says whether the records carry it.
-- `Record`: class whose attributes are `Field`/`Opaque` declarations, with optional `unique = ("field",)`, the field that tells two of them apart when there is no `id`, and `state = States(...)`. Non-mutating readers are inferred statically from `Answer`s; every `Record` needs a non-mutating reader or `Unseen(Record, ...)`.
+## What goes in
 
-## State
+| Word | What it says | What it takes |
+|---|---|---|
+| `Act` | One event and what it does. Its source is a part, `page`, `clock`, `app`, a Place or a Core that ended. The first Act of an entry that fits wins. | `key`: which key, signal or hook, for a key that goes down and for one let go. Keys are named 'Enter', 'Escape', 'Space', 'Tab', 'Left', 'Right', 'Up', 'Down', 'Delete', 'Backspace', a letter as printed on it, or several joined, 'Control+S'. A key that only finishes composing a character is not one<br>`when`: a condition on held values, on `window`, or a rule whose inputs carry the names of the event's facts, such as `dx`<br>`after`: how long<br>`every`: a time, or a rate such as '60 per second'<br>`at`: a time of day, '03:10', or a day and a time, 'Monday 08:00' or 'day 1 08:00' of the month<br>`zone`: such as 'America/Toronto', or 'the device'<br>`batch`: events within this time of the first count as one<br>`missed`: 'run once', 'skip' or 'run each' when the app was not there<br>`retry`: an Again when it fails<br>`does`: one or more things to do<br>`on`: {Result: what to do then}, with the same acts as `does`, a `Runs` too<br>`default`: 'kept' or 'stopped': what the surface would do by itself |
+| `From` | Where an input comes from: 'path', 'query', 'header', 'body', 'cookie', 'argument', 'input', 'environment', 'message', 'held'. | `name`: its name there, when it is not the name used here. A dot goes one name down in a body or a message, as in 'tool_input.command'<br>`of`: the field it is. The check ties it to every place that gives or takes that field<br>`wrong`: the Result of a bad value, and of a missing one when nothing else is said. Its answer may name the input, and shows it as it came<br>`missing`: the Result when nobody gave one, where it differs from `wrong`<br>`starts`: value when nobody gave one<br>`check`: a rule from what came to the value. An address, a header or a command line always gives it text. None means it is wrong. The limits of the field are looked at after it |
+| `Leads` | The address of another entry, or of a Place outside the app, given out as a value. `with_` fills each blank of that address with a field. | `with_`: {blank: field}<br>`path`: of an address outside the app: what follows the first part<br>`query`: {name: value} of an address outside the app<br>`base`: the first part of the app's own address, a Setting, when the link is opened outside the app: in a mail, or by a company that sends the person back |
+| `Shows` | What an entry gives back or shows, by the facts of its surface. |  |
+| `Entry` | One way in. Set `on` to its surface, `address` (what the caller names, or the Place whose messages or changes start it), `open_to`, `takes`, `runs`, and `answers` with a Shows for each Result, or a tuple of Shows when an end also says something elsewhere, such as a line on standard error. `says_nothing_on` lists each Result nobody is told of. `free` names what may differ between two runs or two apps, as in `free = {"seconds": "it counts from when the page loaded"}`. Each name is a blank, a field, a header or a part that this one holds, and its value says why nobody who meets it would care. `acts` lists what it does at a time or on an event, as in `Act(clock, "at", ...)`. `at_most` is how many run at once in one copy of the app, such as '10 at once', and the next one waits. `within` is the longest time for one answer. An entry that decides nothing sets `gives`, one Shows, in place of `runs` and `answers`. The address 'anything else' is what no other entry of the surface has. `open_to` is 'everyone', or the Result that lets a caller in: the core that ends in it runs first, and each of its other ends is answered too. |  |
+| `Screen` | An Entry on a page, with `layout`, `acts` and `head`. |  |
+| `Around` | What a group of entries shares. Set `entries`: 'all', a tuple of them, or the start of their addresses. Set `open_to`, `takes` (what the core of `open_to` reads), `answers`, `adds` (a Shows whose facts are put on every answer), `on` and `frame` (a layout with Inside()). What an entry says itself wins. |  |
+| `Window` | The app's own window at start. A Screen says it in `opens_as`. | `first`: its size inside the frame, such as '900 x 640'<br>`least`: the smallest one<br>`place`: where it opens: 'middle', or left and top<br>`title`: the page's title<br>`most`: 'work area' or a size<br>`closes`: what closing does<br>`remembers`: 'size', 'place' or both. The computer keeps it for the next start, and `first` and `place` then count only the first time<br>`again`: what a second start of the app does: 'front', which shows the window that is open as it stands and runs nothing, or 'new window' |
 
-`class StoredEvents(State[Event, EventsTable]):` declares one service-wide persistent or browser-local state.
+## What an act does
 
-- Type arguments `State[Record, Resource]` auto-populate `each` and `where`.
-- Inner `class Value(StrEnum):` auto-populates `permitted` in declaration order (normal value first).
-- `where`: infrastructure `Resource` (or tuple), `InMemory(program)`, `InBrowser(place)`, or a vendor `Operation`.
-- `copy_of`: upstream `Operation`, `Screen`, or `Flag` when this state is a cache or mirror.
-- `starts`: initial permitted value.
+| Word | What it says | What it takes |
+|---|---|---|
+| `Runs` | Runs a core with its inputs. A core that started runs to its end when the person goes to another page. When the app itself closes it stops there, and the moves already done stay. `overlap` says which counts when one is still running. | `overlap`: 'newest' forgets the end of the first. 'first' ignores the second. 'both, as asked' runs them one after the other. 'both, as answered' runs them side by side. A core that writes starts only when the one before has ended, so with 'newest' each one still runs. 'newest' on a Loads also drops a read asked for before a save<br>`keeps`: shortest time the waiting state stays<br>`over`: times already waited<br>`with_`: inputs |
+| `Loads` | Runs that start when the entry opens. `load.result.name` is a list or a value its last end brought. | `overlap`: 'newest' forgets the end of the first. 'first' ignores the second. 'both, as asked' runs them one after the other. 'both, as answered' runs them side by side. A core that writes starts only when the one before has ended, so with 'newest' each one still runs. 'newest' on a Loads also drops a read asked for before a save<br>`keeps`: shortest time the waiting state stays<br>`over`: times already waited<br>`with_`: inputs<br>`per`: one for each item of a list, by this field. It starts when the item is drawn<br>`again`: when it is loaded once more: 'returns', 'online', a time, or a Core whose end makes it old. A tuple when there are several. An act that names the Loads in `does` or `on` also loads it once more. |
+| `Sets` | Gives a held value or a field another value, or a rule of the event's facts. | `to`: the value, or a rule, which gets the values it names from the page and the event, or a field of the Result an `on` answers, such as Moved.game. Left out, a yes or no turns over and any other value becomes what the event brings. On a part of a row, a value kept per row is that row's<br>`back`: the time after which the value goes back to what it was |
+| `Goes` | Goes to an entry, with each blank of its address filled in `with_`, or to a Place outside the app, with its `path` and `query`. A page written further down in the book is named by its address, as in Goes('/history'), so two pages can lead to each other. | `with_`: {blank: field}<br>`history`: 'add' (when left out), 'replace' or 'clear'<br>`in_`: 'here', 'new tab', 'new window' or 'another app'<br>`back_to`: 'here', to come back with what was held<br>`part`: the part the address points to, opened and scrolled to<br>`opener`: the new tab can reach this one<br>`referrer`: the new tab learns where it came from<br>`path`: of an address outside the app: what follows the first part<br>`query`: {name: value} of an address outside the app<br>`base`: the first part of the app's own address, a Setting, when the link is opened outside the app: in a mail, or by a company that sends the person back |
+| `Clears` | Given a core, forgets its last end, so each part shown for that end goes away. The field values it brought stay on the page. Given a held value, puts it back to its `starts`. |  |
+| `Focus` | Puts the focus on a part. | `select`: in a text box: 'all', 'start', 'end' or 'as it was'<br>`when`: only when the focus is still there |
+| `Scroll` | Scrolls to a part. | `to`: 'top', 'middle' or 'nearest'<br>`smooth`: moves there little by little. Left out, it jumps |
+| `Restart` | Starts or starts over a timer named by its Act. |  |
+| `Emit` | Shows or does a fact of the surface once: a sound, a shake, a line out. It stands in an Act, or in a core that yields it before its end. In a call or a line that stays open, `stream` gives the name of the piece and what it holds. |  |
 
-Only an `Action` reads a `State` (via `From`) or writes it (via `Writes`). Every non-`copy_of`, non-vendor `State` must have a writer (`Writes`), a `Fixture`, or an `Unseen` entry for every permitted value. One `Record` and one storage `Resource` belong to one non-`copy_of` owner across sibling books.
+## Layout
 
-## Business
+| Word | What it says | What it takes |
+|---|---|---|
+| `Column` | One under the other. | `otherwise`: what stands there when the condition is false<br>`empty`: what stands there when the list is there and has no item. A list that nothing has brought yet is not there<br>`least`: smallest width of an item<br>`share`: how the room is divided<br>`shut_by`: events that close it |
+| `Row` | Side by side. |  |
+| `Grid` | As many columns as fit. |  |
+| `When` | Stands there only when the condition holds. |  |
+| `Each` | One for each item of a list. |  |
+| `Pages` | One part of a list at a time. | `most`: how many rows show at a time, after sorting. It limits no read. When the move takes `after`, asking past the loaded rows runs the Loads after the last one and adds what comes. `by='numbers'` is then refused<br>`by`: how the next ones come: 'numbers', 'older and newer', 'a button' or 'at the end', when the last one comes into view |
+| `ByKind` | One part per kind of a stored definition. |  |
+| `Over` | Lies over the page: a dialog, a menu. |  |
+| `Inside` | Where the entry's own layout goes in a frame. |  |
+| `Space` | Takes the room left over in a Row or a Column, which pushes what follows to the edge. |  |
 
-`Action` declares inputs as typed class attributes (`From`, `Condition`, `OneOf`, `Field`, `Validate`) and implements `def result(self) -> ...:` reading them via `self.<name>`.
+Every word of the layout takes what `Column` takes, and what any part takes.
 
-- `Action` never calls an `Operation` or `Screen` of its own book.
-- Every `Action` must be reached by at least one `Operation`, `Screen`, `Interaction`, or `Frame` (no orphan actions).
-- Every declared attribute must be read in at least one branch of `result(self)`.
+## Parts of a page
 
-## Surface
+| Word | What it says | What it takes |
+|---|---|---|
+| `Heading` | A title. |  |
+| `Text` | Words or a field. |  |
+| `Paragraph` | Running words, in blocks. |  |
+| `Badge` | A field as a small mark. |  |
+| `Picture` | A picture: a file of the book, or a field that holds one. |  |
+| `Icon` | A small picture from a file of the book, by name. |  |
+| `Button` | A control that is pressed. |  |
+| `Link` | A control that leads somewhere. It can be opened in a new tab. |  |
+| `TextBox` | One line of text. |  |
+| `TextArea` | Many lines. |  |
+| `Check` | On or off. |  |
+| `Pick` | One or many of some options. |  |
+| `Slider` | A number set by dragging or with the arrow keys. | `least`: the lowest number<br>`most`: the highest<br>`step`: how far one key press goes |
+| `FileBox` | Chooses a file to send. |  |
+| `Alert` | Something is wrong. Announced at once. |  |
+| `Status` | Something goes on. Announced when quiet. |  |
+| `Note` | Something to know. Not announced. |  |
+| `Progress` | How far a running move is. |  |
+| `Table` | Rows of a list, with a heading over each column. `columns` is {heading: the part each row shows there}. |  |
+| `Line` | A row of a list or a table. |  |
+| `Group` | Parts that go together, one under the other. |  |
+| `Tip` | Shown while the pointer or focus is on a part. |  |
+| `Player` | Sound or video. | `source`: the file or address it plays, when it is not the first argument<br>`controls`: 'shown' or 'hidden'<br>`loads`: 'nothing', 'length' or 'all' before play<br>`speed`: 1 for normal<br>`loop`: starts again at its end<br>`inline`: plays in the page on a phone, not full screen |
+| `Editor` | A document being edited. `holds` lists its blocks and marks, `keys` is a rule table from document, selection and key to document and selection. | `holds`: the kinds of block and mark it can hold<br>`keys`: the rule that says what each key does to the document<br>`undo`: what one undo takes back: 'one key', 'one word', or all typed without a stop of a time<br>`pasted`: a rule |
+| `Drawn` | A chart, a diagram or a picture made from data. The rule gives each mark as (id, left, top, width, height), in pixels from the top left. | `marks`: the rule<br>`near`: how far a mark may be off |
 
-Every surface element is invoked in journeys/fixtures with `.by(actor, expect=AnswerClass, **sends)`. When a `Condition` decides the answer and the request does not show which value holds, name the value the earlier steps brought about: `ListOrders.by(supplier, expect=ListOrders.case(allowance="full"))`. It works for a `Screen` and an `Interaction` too, reaches the conditions of the actions below, and holds for that one step. `Screen.by(None)` opens a page behind a sign-in with nobody signed in, and `answer.seen` is the sign-in screen it leads to. A person the page sends elsewhere is played by naming that case: `Dashboard.by(newcomer, expect=Dashboard.case(account="incomplete"))` ends on the screen of the case's `GoesTo`, and the answer and the next step are about that screen. The person signs in first, in a step of their own. With no `expect`, the screen itself must show. Declare allowed callers with `by = actor` (or `class Op(Endpoint, by=(a, b)):` in the class header).
+Any part also takes:
 
-**Operations** (`Endpoint`, `Rpc`, `Command`, `Heard`, `Tick`) share `entry`, `by`, `takes`, `calls`, `needs`, and `def result(self)`.
+- `role`: what it is for a screen reader.
+- `name`: what a screen reader says.
+- `says`: what is announced when it appears, and whether it interrupts.
+- `id`: a name other programs rely on.
+- `text`: the words it shows.
+- `look`: the case of the look.
+- `width`: a size, a share, or a rule.
+- `height`: a size, a share, or a rule.
+- `top`: distance from the top of what holds it.
+- `left`: distance from the left of what holds it.
+- `wraps`: yes, no, or cut with a mark.
+- `columns`: a number or a rule from the width.
+- `gap`: room between its parts.
+- `scrolls`: which way it scrolls inside itself.
+- `sticks`: the edge it stays at.
+- `layer`: what it covers.
+- `holds_focus`: focus cannot leave it.
+- `sound`: a file of the book that is played, as in `Emit(page, sound='ring.ogg')`.
+- `shakes`: a vibration: 'short', 'long' or 'twice', as in `Emit(page, shakes='short')`.
+- `motion`: from, to, how long and the curve.
+- `title`: the page's title.
+- `icon`: a picture file of the book.
+- `preview`: what a link to the page shows elsewhere.
+- `crawlers`: what a search engine may read.
+- `busy`: a screen reader hears that it is working.
+- `current`: the one of its group that is shown now.
+- `hint`: words in an empty box.
+- `kind`: what a box takes: text, email, password, number, date. For a file box, the types of file it takes, such as 'image/png, image/jpeg'.
+- `required`: a screen reader says it is needed.
+- `status`: the page's own answer number.
+- `scripts`: outside scripts it loads.
+- `language`: the language of the words, as a code or a Texts.
+- `written`: a rule from the value to its text.
+- `starts`: first content.
+- `off`: when it cannot be used. It then hears no event, and keeps the focus.
+- `drops_focus`: it gives up the focus when it is off.
+- `when`: it stands there only when this holds.
+- `checks`: a rule run while typing.
+- `options`: the values to choose from.
+- `many`: more than one can be chosen.
+- `goes`: a Goes, which makes it a link.
 
-- `entry`: `Entry` served; required when the service declares multiple entries of that `kind`.
-- `takes`: main request fields bound to action declarations or `Record.id`.
-- `calls`: non-branching, single-outcome `Call(Op)` side calls only. Any multi-outcome downstream call uses `From(Op, *lost, sends={...}, collapse={...})`.
-- `needs`: tuple of `(Resource, *rights)` (or `Grant`) required whenever the operation's chain reaches a `Resource` with `allows`; verified statically against `Resource.allows`.
-- `Endpoint`: `route = "METHOD /path/{param}"`, optional `headers = {"Authorization": CheckCaller.token}`, optional `body = Listed(...)` or `Field(bytes)`.
-- `Rpc`: `method = "package.Service/Method"`, optional `metadata` (lower-case keys), optional `streaming` (`"server"`, `"client"`, `"both"`).
-- `Command`: `typed = "tool subcommand"`, optional `principal = ProgramResource` for local grant checks, `Option(...)` and `Setting(...)` declarations.
-- `Heard`: `message`, `comes_from`, `within`, optional `failed` dead-letter `Resource`.
-- `Tick`: `every`, optional `within`.
+## Proof
 
-**UI surfaces** (`Frame`, `Screen`, `Interaction`):
+| Word | What it says | What it takes |
+|---|---|---|
+| `World` | A state a play starts from, and what is then done from it. | `machine`: facts of the machine, each a name and a value with a comma between: 'language fr', 'clock 2026-01-31T09:30:00Z', 'full disk', 'no home folder'<br>`fill`: {the Entry of a command: how many times it is run, by which rule of the number}. The rule gives what the command `takes`. It is the only way data comes into an app that is played<br>`place`: {Place: the answer its stand-in gives, or the name in the `sends` of that Place that it sends back}. None is an answer nobody knows, such as a lost connection<br>`build`: settings of the build that is played<br>`first`: the steps, in order. Each is a tuple of the source, the event and what is given, as in (Studio.title, 'type', 'A boat') |
+| `Engine` | What another company's thing does that nobody can write down, such as a model. A new app uses this same engine and version. | `version`: the exact version. Another version is another engine<br>`score`: the file of the book that says how answers are judged: which samples, by whom, on what question<br>`pass_`: the score that passes |
 
-- `reads = (Call(Op), SomeAction)` on a `Frame`, `Screen` or `Interaction`: the calls it makes whose answers change nothing it shows. `Call(Op)` is for a call with one outcome. A call with several is `From(Op, ..., collapse={...})`, and an `Action` holds several such calls that one place makes. A call the page may skip, such as one whose answer the browser keeps, is a case of that `Action`: `held = OneOf("asked", "kept", ...)`, with a result that needs the answer only when asked. A call whose failure the page shows is no `reads`: take the action with `From` and tell the outcomes apart in `result(self)`.
-- `Frame`: shared shell with `Part`s, optional `reads`, and `def result(self) -> Shows:` checking `self.actor` before rendering `{actor.email}`. Evaluated once in `cases`. A play holds every page to one case of its frame. In a part of a frame or of a screen it fills `{actor.email}` from whoever signed in through that browser.
-- `Screen`: `path`, `by`, `frame` (`Frame` class or `None`; required when multiple `Frame`s exist), `Part`s, `reads`, and `def result(self) -> Shows | GoesTo:`. Screens with `by=` must read `self.actor` in `result(self)`. Page-load actions may write only `InBrowser` states.
-- `Shows(self.table, rows=self.events)`: the table's rows show that list, in the list's order. A page that orders or trims the list itself says so in plain text, as in `rows="the same events, oldest first"`, and the play then leaves the rows to the scenarios.
-- On a phone, Android names a control's class and no role of a text. A text takes the role of the book's `Part` that carries its name, and a repeated card is one `Part` with a blank for what differs, as in `Part("button", "{title}, {status}")`. A phone tells two states: disabled, and whether a box, a switch or a choice is ticked. A play scrolls a screen longer than the phone, so state every part a person reaches by scrolling.
-- `Part(role, name=None, *, lists=None, when=None, unless=None, inside=None, code=())`: `inside` must be a typed parent `Part`, never a string, and a part inside a shown one is due with it unless the case names it in `hides`. A play looks for a part with `inside` within that parent, so two buttons of one name in two groups are two parts. On a phone, a text or a heading holds nothing, so a control `inside` one is a control under that label, down to the next label in line with it. `name` may leave a blank for what differs from one page to the next: `{project}` stands for any text and `{count:number}` for a number, as in `Part("status", "{count:number} issues in {project}")`.
-- A part that repeats for each entry of a list names that list, as in `device = Part("article", "{model} {tag}", lists="devices")`, where `devices` is a field of the answer of a call the page makes. A play then wants one card for each entry the service gave, named by that entry, and none when the list is empty. List it in `Shows` like any other part, with no case of its own for an empty list. `heading = Part("heading", "On loan", when=device)` shows only when there is a device. `nobody = Part("paragraph", "Nothing on loan.", unless=device)` shows only when there is none. A part `inside` the card comes and goes with it. All three are for a `Screen` alone. A page that shows only some of the entries it got has no `lists`: a scenario holds what it leaves out.
-- `window_title` on a `Screen`, or on one `Shows`, is the title of the browser tab or of the desktop window, as in `window_title = "Orders ({count})"`. The value on the `Shows` replaces the one on the screen.
-- `Interaction`: `on` (`Screen` or `Frame`), `touches` (`Part`, `Press`, `Paste`, `Drag`, `Drop`, `Outside`, `Back`, `Pull`, or a tuple of them, in the order they happen), `takes`, optional `sends: ResultType = From(OpOrAction)`, and mandatory `def result(self) -> GoesTo | Shows:`. The play holds each call the page makes against that call's own book, then holds the window to the case those answers leave. A `GoesTo` must open the target's `path`, and the target's reads are held too, so a change the app dropped fails there. A call reaches its service at the service's address, or through a gateway's `forwards` in `stack.yml`.
-- A control takes the value the step sends under its part's name, in the way its role takes one:
-  - `textbox`, `searchbox`, `spinbutton`, `slider`: the value is typed or set. A step that touches one and sends nothing for it fails.
-  - `combobox`, `listbox`, `radiogroup`: the value is the entry as a person reads it. A `listbox` or `radiogroup` with no value fails. A `combobox` with no value opens.
-  - `checkbox`, `switch`: `True` or `False` is the state it ends in. With no value it is clicked.
-  - A file field, which a browser shows as a `button` named by its label: `Upload("photo.png", holds)`, where `holds` is text, bytes, or what a JSON file holds. On a phone the part is the control that opens the photo picker. The play puts the image among the phone's photos and picks it there as the newest. `holds` is then the bytes of a real image.
-  - Any other control is clicked.
-- A blank in a touched part's name takes the sent value of the same name, so `Part("button", "Open {key}")` with `key="ACME-2"` presses that row's button.
-- A control every row or card repeats under one name goes `inside` the repeated part, and the step sends what tells that one apart: `card = Part("article", "{model} {tag}")`, `report = Part("button", "Report a problem", inside=card)`, then `OpenReport.by(member, model="ThinkBook 14")`.
-- `Press("Enter")`, `Press("ctrl+k")`: a key on whatever holds the focus, spelled as a browser spells it (`Enter`, `Escape`, `Tab`, `Space`, `ArrowDown`, `F2`, one character), after any of `ctrl`, `shift`, `alt`, `meta`. On a phone it is a key of the keyboard, so nothing is held down with it.
-- `Holding("shift", Page.row)`: clicks a part with keys held down, which is how a person picks a range or one more. The keys are any of `ctrl`, `shift`, `alt`, `meta`, joined by a `+`.
-- `Hover(Page.help)`: rests the pointer on a control or a plain text such as a label, for a hint the `Shows` then names as a `Part("tooltip", ...)`.
-- `Drag(Board.card, onto=Board.column)`: takes hold of the middle of one part and lets go on the middle of the other. A place between two rows is said by the row it lands on. `Drag(Board.card, onto=Board.column, press="Escape")` presses the key over the second part before it lets go, which is how a person gives a drag up. Both parts must be in view on a desktop.
-- `Drop(Dialog.zone)`: lets go of a file from the person's own folders over a part. The step sends the file under the part's name, as in `zone=Upload("plan.docx", holds)`.
-- `Outside(Page.menu)`: a click beside a part, which is how a person closes what stands open. The play picks a place no control takes. A part that fills the window leaves no such place, and the step fails.
-- `Back()`: the browser's back button, or the phone's. The screen it lands on is the `GoesTo` of the `result`.
-- `Pull()`: pulls a phone's screen down past its top, which asks for its content again. The `sends` names the read it repeats.
-- `Accept("Delete {name}?")`, `Dismiss("Delete {name}?")`: OK or Cancel in a box the browser draws itself. It stands after the act that opens the box. A box the book does not name is cancelled and fails the step, and so does a named box that never opens.
-- A play follows a link that opens a new tab, reads that tab, and goes back when it closes.
-- `Shows(..., opens="https://vendor.test/issues/{key}")` on an `Interaction`: the web address the action opens outside the app, such as a vendor's page. The play reads the address and never loads the page. On a desktop app only Linux is read, through `xdg-open`. For a phone, macOS or Windows, state an `Unseen` with `kind="device"`.
-- A desktop window takes a part, a `Press`, a `Paste` of plain text, and the values above, except for a `slider` and an `Upload`. It takes `Drag`, `Holding` and `Outside` too. A press on a row past the edge of a list turns the wheel over that list until the app draws the row, so the book states no scroll. `Hover`, `Drop`, `Back`, `Accept` and `Dismiss` need a browser page. A phone takes a part, an `Upload` of an image, a `Press` with nothing held, `Back`, `Outside` and `Pull`. Only a phone takes `Pull`.
-- A play reports a control the screen shows and the book leaves out, whatever its kind. That holds for a declared `Part` too: a step whose `Shows` does not list a part of its screen fails when the part shows there. So leaving a part out states that it is absent, and `hides` is needed only for a part inside one that shows. A `radio` is not reported where the screen states its `radiogroup`.
-- `Paste(Screen.part)`: pastes the value the step sends under the part's name into that part, beside what the field already holds. `Paste(part, html=True)` pastes it as a web page or a word processor copies it, in a browser only.
-- `Shows(..., copied="https://acme.test/{key}")`: what an action left on the clipboard. The play empties the clipboard before the action, so an old value never passes. A blank takes the value the step sends or the answer holds under that name, and stands for any text otherwise. A browser gives a page a clipboard on https or on localhost only. A desktop play on Linux needs `xclip` for both words.
+## Surfaces
 
-## Declarations
+A surface is where an app meets a person, another program or a machine. An entry and a move each name one. The surface says which events it hears, what it can show and what a move may do there.
 
-Every declaration sits on the class with its static type (`name: Type = Decl(...)`) and takes `code="path::symbol"` (or tuple of pointers) in non-vendor books.
+### On: page
 
-| Word | Purpose | Notes |
-| --- | --- | --- |
-| `From(element, *lost, sends={}, collapse={}, code=())` | Reads a `State`, `Action`, cross-book `Operation`, or `Resource` | Cross-book multi-outcome `Operation` requires explicit `sends` for required `Field`s and exhaustive `collapse` covering every reachable `Answer` subclass plus `Unreachable` |
-| `Condition(bindings, *, code=())` | Per-request, per-actor, or relational precondition | Every value maps to an `Actor`, `Fixture`, `State`, `Record`, `Record.state`, `Field`, `Group`, `Carries`, or value-scoped `Unseen` |
-| `Carries(**sends)` | A value of a `Condition` made by what the request sends: `{"all text": Row, "a value that is no text": Carries(price=[42])}` | Literal values, under the names the operation `takes`. `run` sends them alone, and a journey step that sends the same values meets that case. A record's field, `Carries(order=Order.id)`, sends the value of the record the case's own fixture made, at any depth of the body |
-| `OneOf(*names, of=None, alone="", code=())` | Caller-sent wire input or payload variant (first value normal) | Never use `of=Operation`; use `From(Operation, collapse=...)` |
-| `Field(kind, ...)` | Single typed field bound directly on an `Action` | Emits boundary values (`given`, `missing`, `below least`, `past most`, `not a number`) |
-| `Validate(fields, *, refused, by_field={}, by_kind={}, defaults={}, code=())` | Independent single-field bounds evaluated one-at-a-time | Avoids Cartesian explosion; constrained strings need `example=`, `Record.id` needs a `Fixture`. It breaks one field at a time by its limits. Spaces alone, or several bad fields in one request, are a `Condition` value: `Condition({"written": Claim, "only spaces": Carries(policy="   "), "two bad fields": Carries(policy="", amount=-1)})` |
-| `Option(flag, group=None, *, default=None, code=())` | CLI option | Values of `group`, plus `missing`, `empty` |
-| `Setting(name, group=None, *, default=None, of=None, code=())` | Environment variable | `of=` links to a `Service`, `Operation`, or `Resource`. A token names its `Actor`: `OneOf("a token", of=clerk)`, and the play signs that person in |
+- **Hears.** `press` (a click, a tap, or Enter or Space on the part. Gives left and top, the point inside the part in pixels); `press twice` (two presses within 0.5 seconds); `press long` (held for `after`); `press other` (the right button); `type` (the text changed); `key` (one key or chord goes down, named in `key`); `let go` (the key named in `key`, or a press on the part, comes up again); `pause` (no change for `after`); `enter` (the pointer comes over it); `leave` (the pointer goes away); `focus` (the part gets the focus. On `page`: the window comes to the front); `blur` (the part loses it. On `page`: another window comes to the front); `drag` (gives dx, dy, speed while it moves); `drop` (gives dx, dy, speed and what it was dropped on); `wheel` (gives dx, dy); `pinch` (gives scale); `scroll` (gives top, left); `select` (the text selection changed); `choose` (an option or a file was chosen); `opens` (the page is shown); `leaves` (the person goes to another page); `closes` (the tab or window closes); `hides` (the page is no longer in view); `returns` (it is in view again); `resize` (the window changed size); `offline` (the device lost its network); `online` (the network came back); `ready` (the fonts, styles and pictures named in `of` are loaded); `files fail` (the app's own files did not load); `plays` (sound or video started); `pauses` (sound or video stopped before its end); `ends` (sound or video reached its end); `back` (the back button or gesture); `address part` (the part after # in the address changed); `appears` (a part came into view); `disappears` (a part went out of view).
+- **Shows.** `role` (what it is for a screen reader); `name` (what a screen reader says); `says` (what is announced when it appears, and whether it interrupts); `id` (a name other programs rely on); `text` (the words it shows); `look` (the case of the look); `width` (a size, a share, or a rule); `height` (a size, a share, or a rule); `top` (distance from the top of what holds it); `left` (distance from the left of what holds it); `wraps` (yes, no, or cut with a mark); `columns` (a number or a rule from the width); `gap` (room between its parts); `scrolls` (which way it scrolls inside itself); `sticks` (the edge it stays at); `layer` (what it covers); `holds focus` (focus cannot leave it); `sound` (a file of the book that is played, as in `Emit(page, sound='ring.ogg')`); `shakes` (a vibration: 'short', 'long' or 'twice', as in `Emit(page, shakes='short')`); `motion` (from, to, how long and the curve); `title` (the page's title); `icon` (a picture file of the book); `preview` (what a link to the page shows elsewhere); `crawlers` (what a search engine may read); `busy` (a screen reader hears that it is working); `current` (the one of its group that is shown now); `hint` (words in an empty box); `kind` (what a box takes: text, email, password, number, date. For a file box, the types of file it takes, such as 'image/png, image/jpeg'); `required` (a screen reader says it is needed); `status` (the page's own answer number); `scripts` (outside scripts it loads); `language` (the language of the words, as a code or a Texts).
+- **Moves.** `go` (to an entry or an address: history, in_, back_to); `reload` (the page starts over from its address); `focus` (a part); `scroll` (to a part: to, smooth); `copy` (to the clipboard); `paste` (gives what the clipboard holds); `share` (the device's own sheet); `print` (the device's own print sheet); `pick file` (kinds, many); `pick photo` (the device's own photo picker. Gives the photo or nothing); `ask permission` (gives allowed or refused); `notify` (a notification of the device: `title`, `text`, `goes` for the link a press opens, and `after` for a wait that the device keeps with the app closed); `play` (from, speed); `pause` (stops sound or video where it is); `vibrate` (for how long); `close window` (as its own close button does. Written `Emit(page, close_window=True)`).
+- **Cannot.** smell and touch.
 
-## Outcomes
+### On: call
 
-- **Typed `Gives` subclasses** (`@dataclass_transform(frozen_default=True)`): `class EventsListed(Gives): events: Listed[Event, StoredEvents, Literal[20]]`. Plain `Gives("name", **fields)` stays supported for untyped cases.
-- **Typed `Answer` subclasses** (`@dataclass_transform(frozen_default=True)`): `class EventsResponse(Answer, code=200): ...` or `class NotFound(Answer, code=404, shape="not found"): pass`. Avoid field names `code` or `fields` on `Answer` subclasses (use `shape={...}` when a JSON body carries keys literally named `"code"` or `"fields"`). A text body names what it tells in angle brackets, each one a field of the class: `class Token(Answer, code=200, shape="<token>")` with `token: str = Opaque(why="the service signs it")` states a sign-in whose whole answer is the proof. An object the service keys by an id is a mapping whose one key is the field: `pages: dict[str, Any] = {Page.pageId: {"order": Page.order, "titles": {Page.language: Field(str)}}}` holds every key to the field and every entry to the shape under it, however many there are. A journey reads one with `answer.pages[page.pageId]["order"]`.
-- `return Refused(headers={"WWW-Authenticate": 'Bearer realm="<realm>"'})`: a header a caller relies on, such as `Location`, `Cache-Control`, `Access-Control-Allow-Origin` or `Retry-After`. A blank is in angle brackets, as in a text body. `None` for a header says the answer carries none by that name. The play reads the header of the answer, whatever the case of its name, and `metadata=` does the same for a gRPC answer.
-- `Shows(*parts, hides=(), focus=None, checked=None, disabled=None, expanded=None, selected=None, pressed=None, invalid=None, busy=None, saves=None, copied=None, opens=None, window_title=None, layout=(), heard=(), **fields)` and `GoesTo(TargetScreen, **params)`: UI outcomes. An app that carries the screen on to an address below its own `path` still shows that screen, unless another screen of the book opens there. `focus` names the part that holds the focus. The other states take a part or a tuple, and `()` says no part shown is in that state. Every other shown part is held to not having it, and a keyword left out says nothing. `saves` is the name of the file the act downloads, with blanks as in a part's name. `saves=File(name, holds=(text, ...))` also says which words stand in the file, each with the same blanks. Line breaks do not count. A play reads text files, Excel workbooks (a tab stands between two cells), and PDF files when `pdftotext` is installed. A journey reads the text of each file the act saved in `page.seen.saved`, so two files can be held to each other. `heard` names the statuses and alerts already on the screen that this act raises again, such as a refusal that comes back after a retry. A screen reader must then hear each once more. Without it, a text that stands and is heard again is a fault. Only a desktop play takes `heard`.
-- `layout=[LeftOf(menu, notes), Above(title, table), Over(dialog, notes)]` on a `Shows`: where one shown part sits against another. `LeftOf` and `Above` hold parts that stand side by side or stacked without covering each other. `Over` holds a part that covers some of the other. When that other part is another screen's, the page lies over that screen, as a banner over Home does: `Shows(self.banner, Home.title, layout=[Over(self.banner, Home.title)])`. The rest of the screen under it may show around it and is not a finding, and a phone reads the page as it stands, without scrolling. State it with a `viewport` when the page changes with its width. `Legible(part, ..., contrast=4.5)` in `layout` holds each part's text to that WCAG contrast ratio with its background, read from a picture of the page, the desktop window or the phone. `OnDark(part, ...)` and `OnLight(part, ...)` hold each part to a dark or a light ground, read the same way. Use them for what a theme switch changes.
-- `viewport = Viewport(name, width, height)` on a `Screen` or an `Interaction`: the size the step plays at. Left out, the step plays at the browser's own size or the size the app opened its window at. A page in a browser that needs sideways scrolling at a stated size fails the play.
-- `Writes(State, State.Value.X)`, `Sends(operation, **fields)`, `Logs(text)`: side effects. Non-refusal outcomes of mutating operations (`POST`/`PUT`/`PATCH`/`DELETE`, `Heard`, `Tick`) must emit `Writes`, `Sends`, an external mutation, or `Nothing(why)`.
-- `Nothing(why)` and `Impossible(why)`.
+- **Hears.** `request` (method and path, in the entry's address).
+- **Shows.** `status` (the answer's number); `header` (by name); `body` (what the answer holds, by name); `stream` (pieces as they come); `cookie` ({name: {value, lasts, scripts, sites}}. `lasts` is a time, or 'browser closes'. `scripts` is True when code in the page may read it. `sites` is 'own' when only pages of this app send it, 'links' when a link from elsewhere sends it too, or 'any'. An empty value with `lasts` '0 seconds' takes it away); `redirect` (the address the caller is sent to); `cached` (for how long and by whom); `range` (part of a file); `trusts` (whose certificates: 'machine' or 'bundled').
+- **Moves.** `send` (takes method, path, header, query, body, cookie. Gives status, header, body); `send stream` (the answer comes in pieces); `forward` (keeps and drops name headers).
+- **A place there says.** `product` (whose thing it is: a company's product by name, or the app of the workspace that answers).
 
-## Proving and supplied values
+### On: command
 
-- `@fixture(Record)` generator yielding `.by(...)` calls and returning a `Record`.
-- `Journey` and `Promise(kind=...)` (`always`, `repeated`, `lasting`, `arriving`, `timed`) with `steps(self)`.
-- `Journey.manual = "systems/<system>/manuals/<page>.md#U1"` makes a journey the scenario of that use case. `step(text, *, missing="", due="")` quotes a manual step. `missing` says what the app lacks to do it, and a play reports a bug. `due="products/<product>/milestones/<slug>"` names the milestone that will deliver it. A play proves the steps before it, lists the scenario under `due later` and reports no bug. `check` refuses a milestone that is absent, delivered or superseded.
-- `turned(flag, actor, *, on=True)` turns a flag for one person until the journey ends.
-- `answer.seen`: what the page shows. `.rows`, `.text`, `.has(role, name)`, `.value(role, name)`, `.names(role)`. `.names("option")` gives the name of every row in the order of the page, so a journey can hold their count, their order and that none repeats. On the desktop `.shared_ids` lists each accessibility id that two controls of the window carry, and each control that carries none as `no id: button "Close"`, so `assert page.seen.shared_ids == []` holds that every control has its own. `.hint(role, name)` reads what a desktop control says beside its name, such as `Close (Esc)`. On Linux it also reads the text an empty box shows, such as `Type a command`. A browser page tells neither, and asking there is refused. There, `Hover` shows the `tooltip`.
-- `answer.passed`: the sign-in screens the person went through before the page showed, in order. Empty means they were still signed in. A person keeps one browser for the whole run, so a first visit opens with `yield clear("<page entry>")`.
-- `until(request, shows, *, within)` asks again until `shows` holds. `until(Screen.by(actor), ...)` waits on the window that actor has open, so it states a screen that comes by itself: state the wait as the `Shows` of the interaction, then `until` the screen it leads to. It opens the screen only when the actor has no window.
-- `restart(entry)`, `clear(entry)`, `later(...)`, `seed(...)`. `restart` on a desktop entry relaunches the app and keeps what it saved. `clear` on a desktop entry forgets the app's folders and keyring, and on a page entry closes every browser. On a mobile entry, `restart` opens the app again with its data kept, and `clear` erases the app's data.
-- `stop(entry)` makes the server behind an http, gRPC, page or event entry stop answering, and `start(entry)` brings it back with what it saved. An open page stays open, so `until(Screen.by(actor), ...)` after a `stop` reads what it shows when its own calls fail. The `From` of the action behind the page must name `Unreachable`. What a journey leaves stopped starts again when it ends. A name is an entry of the journey's own book. To stop a server another book describes, import the `Entry` that book declares and give it: `stop(api_entry)`.
-- `offline(entry)` takes the network from every open browser and from each one opened later, or from the phone, and `online(entry)` gives it back. Both name a page or a mobile entry. A call the page or the app makes meanwhile gets no answer, so its `From` must name `Unreachable`, as after a `stop`. The end of the journey gives the network back.
-- `hold(Op)` keeps every request a page makes for that call waiting, and `yield release(Op)` lets them through and gives the last answer. A page that made the call owes no answer while it waits. Between the two a journey reads what the page shows only while it waits, such as a button that says `Saving…`. State that look as its own `Interaction`, with the call in its `reads`, and yield it after the `hold`. After the `release`, wait for the screen that follows with `until`. Both name an HTTP endpoint, and only a web page can be held. The end of the journey lets go of what is still held.
-- `asked(Op, times=1, carried=None, query=None, **path)` holds how many calls the stack saw for that HTTP endpoint, from anyone, since the journey's last `asked` of it or since the journey began, and path parameters narrow the count to that path. A call the service received and never answered counts too. More than zero calls are waited for as long as a screen is, `times=0` is judged at once, and a step of a scenario that holds it shows something. `carried={...}` also holds what each of those calls sent: its JSON body must equal the value whole, so a field sent and not stated fails. It needs at least one call, and the stack keeps a body of up to 64 KiB. `query={"fields": "summary,status"}` holds what each of those calls sent after the `?` of its address: every name given has that one value, and other names are free.
-- `kept(State, actor, least=1)` gives the records the browser of that person keeps for the state, as a list of its Record. It waits until the browser keeps at least that many, and `least=0` reads once, for a journey that says nothing is kept. The state names the store: `where = InBrowser("the page's database", database="acme-drafts", store="drafts")` for a store of IndexedDB, or `key="acme-draft"` for one JSON value of the local storage. It also names its Record, with every key the page writes: a key the Record does not hold is a finding. A field that holds another record is `Field(ThatRecord)`, and it is judged the same way. The person must have a page open.
-- `lock(entry)` makes every try of a desktop app to read, save or remove a secret fail at once, and `unlock(entry)` or the end of the journey gives the store back with what it held. Both name a desktop entry whose stack service has `keyring: true`, and only a Linux play can lock.
-- `away(entry)` leaves the app open and shows the phone's home screen, and `returned(entry)` comes back to the app as it was left. Both name a mobile entry. Between the two, other people act through other entries.
-- `typed("evctl sned --order 1001", operator)` types a line as a person would, wrong words included, and gives `.code`, `.text` and the printed lines. Use it for a line no `Command` states. A `Command` stays the way to ask for a right one.
-- `signed_in_again(reader)` gives the same person a new proof, after something ended the old one.
-- `starts_empty = True` on a `Journey` plays it on a stack with no data. It starts the stack again, so use it only for what a person sees before anything happened.
-- `Unseen(of=None, why="", *, kind=..., proven_in=None)`: `kind` must be one of `"runtime"`, `"device"`, `"clock"`, `"cost"`, `"external"`. Target `Element.case(...)`, `State.<value>`, `Record.field`, or a value inside `Condition`.
-- `secret(name=None)`, `wrong_secret()`, `address(entry, path="")`, `unique("prefix-{}")`. A step of a request or of a screen takes each of them as a value sent. `unique(...)` is a text of its own, so a journey can keep it, put it inside a payload and compare it with what the app shows. As the default of a fixture it is new for each call. `address` of a `"files"` entry gives a path on disk, which is what a step types where the app asks for a folder.
+- **Hears.** `run` (the words typed, in the entry's address); `input` (a line or the end of standard input); `signal` (interrupt, terminate, hang up or a resize, in `key`).
+- **Shows.** `out` (a line of standard output); `err` (a line of standard error. Each program has one, also a server or a worker); `exit` (the exit number, 0 when left out. A job inside a running server has none); `asks` (a question on the terminal); `colour` (when the output has colour); `progress` (a line written over itself while work goes on).
+- **Moves.** `run` (takes arguments, input, environment, folder. Gives out, err, exit); `start` (the same, and goes on running); `signal` (sends a signal to a started program, named in `key`); `wait` (gives exit); `read` (the lines so far); `write` (to its input); `replace` (becomes that program).
 
-## Retired format=0 constructs
+### On: file
 
-`check` refuses all of these on `format=1` books: `Dependency`, `Rule`, `Record.read_by`, `Action.takes`, `Action.change`, `Operation.does`, `Operation.answers`, `Screen.others_see`, `Interaction.leads_to`, `Text`, `Whole`, `Newest`, `Matches`, string `Part.inside`, string `Call(dep, "Name")`, `Call.refused`, `OneOf(..., of=Operation)`, and string `Resource.runs`.
+- **Hears.** `changes` (content, a new file or a removed one, below the path).
+- **Shows.** `content` (what the file holds); `kind` (file, folder or link); `leads to` (where a link goes); `mode` (who may read, write and run it); `owner` (the user and group it belongs to); `modified` (when it last changed); `type` (the kind it is handed out as, such as 'image/jpeg'); `cached` (how long a reader may keep a copy); `encoding` (how letters become bytes. 'utf-8' when left out); `line end` ('lf' or 'crlf'. 'lf' when left out).
+- **Moves.** `read` (gives content. Answers `nothing` when no file is there); `write` (whole: a reader never sees half); `append` (adds at the end); `delete` (empty folders above it: kept or removed); `move` (gives it another path, in one step a reader never sees half of); `list` (in which order); `link` (makes a link to another path); `set` (mode, owner or time); `lock` (nobody else holds the file until it is let go); `lend` (gives an address that opens the file, for the time in `lasts`).
 
-## What check refuses
+### On: store
 
-- Non-identifier repo, service, folder, or file names; `Service.format` mismatching `shared/__init__.py`; reserved-folder misuse (`model/` with surfaces, `shared/` with `State`/`Record`); multi-file `source=`.
-- Any retired format=0 construct.
-- Missing docstring, missing `source`, missing `code=`, broken cross-book link, or unknown `decisions/*.md` element name.
-- Orphan `Action`, unread declared attribute in `result(self)`, a server `Action` calling an `Endpoint` of its own book (an `Action` only a page reaches may), surface reading a `State` directly, or non-UI operation reaching an `InBrowser` state.
-- Mutating non-refusal outcome with zero side effects and no `Nothing(why)`.
-- `Screen` mutating persistent state on load, missing `self.actor` when `by=` is set, missing `frame=` when multiple `Frame`s exist, or rendering `{actor.email}` on an anonymous branch.
-- Disconnected `Interaction` without `result(self)`, or one that touches a part a person only reads, such as a `status`. A `heading` is touched where pressing it opens it for editing.
-- `State` with zero writers/fixtures/`Unseen`, duplicate `Record` or storage `Resource` owners across sibling books, or `Record` with no non-mutating reader.
-- Multi-outcome `Call(Op)`, incomplete `From(Op, sends=, collapse=)`, missing or ungranted `Operation.needs` against `Resource.allows`.
-- Invalid `Unseen.kind`, missing `proven_in` pointer (with `--app`), or whole-operation `Unseen` hiding playable cases.
-- Hardcoded secrets or email literals in `Actor(...)` or dicts; single-step error journeys or raw `.code`/`.text` assertions in `Journey.steps`.
+- **Hears.** `adds` (a row, in the same write); `changes` (a row, in the same write); `deletes` (a row, in the same write).
+- **Shows.** `rows` (the rows that stand there).
+- **Moves.** `read` (which rows, in which order, how many); `add` (answers `taken` when a unique value is there already); `change` (which rows, only if. Answers `nothing` when no row fits); `delete` (which rows. Answers `nothing` when no row fits); `add or change` (a new row, or the one with the same key changed); `lend` (gives an address that opens the one it names, for the time in `lasts`).
+- **A place there says.** `keeps` (how long a message or a row stays); `type` (the kind a lent one is handed out as, such as 'image/jpeg'); `cached` (how long a reader may keep a copy of a lent one).
+
+### On: line
+
+- **Hears.** `opens` (the other side is connected); `message` (one message, by kind); `closes` (with its reason); `silent` (nothing for `after`); `slow` (the other side does not keep up, in `at`).
+- **Shows.** `message` (one message out, by kind); `close` (with its reason); `beat` (a sign of life, every); `settles` (what becomes of a message a queue gave: 'taken', 'again' or 'set aside').
+- **Moves.** `open` (connects to the other side); `send` (one message); `close` (ends the connection, with a reason); `again` (open once more, from the last message seen).
+- **A place there says.** `keeps` (how long a message or a row stays); `hides` (how long a message given out is hidden before it is given again); `tries` (how many times it is given); `then` (the Place it goes to after the last try); `to` ('one' reader of each message, or 'all' of them. Left out, one); `order` ('as sent', 'as sent for one key' or 'none').
+
+### On: other screen
+
+- **Hears.** `appears` (a window or a part); `goes` (a window or a part is no longer there).
+- **Moves.** `see` (gives a picture); `find` (a part by role, name or picture. Gives place, text, hidden); `press` (at a part or a point); `point` (put the pointer there and press nothing); `drag` (press, move along `path`, let go); `wheel` (turns the wheel over a point); `type` (letters, one after the other at `pace`); `key` (one key or chord); `raise` (bring a window to the front); `start app` (starts the program); `stop app` (ends the program).
+
+### On: clock
+
+- **Hears.** `frame` (before each picture is drawn. Gives ms, the time since the last one); `every` (`every`, a time or a rate such as '60 per second'. Gives ms, the time between two of them); `at` (`at` in `zone`. Its message is the moment the start was due, also when the app starts it late).
+- **Shows.** `says` (what a scheduler lists for it).
+
+### On: cloud
+
+- **Moves.** `stand` (make it, or change it, until it has the facts its place names); `remove` (takes it away, with what `on_remove` says); `look` (gives its facts).
+- **A place there says.** `product` (whose thing it is: a company's product by name, or the app of the workspace that answers); `keeps` (how long a message or a row stays); `hides` (how long a message given out is hidden before it is given again); `tries` (how many times it is given); `then` (the Place it goes to after the last try); `to` ('one' reader of each message, or 'all' of them. Left out, one); `order` ('as sent', 'as sent for one key' or 'none'); `name` (its name there); `region` (where in the world it stands); `key` (the fields that name one row); `grows` ('with use', or from and to how many); `on_remove` ('kept' or 'removed with it'); `allows` ({who: what they may do}); `runs` (the Entry or the program it starts); `with` ({name: value} it hands the program); `size` (how large one copy is); `copies` (how many run at once); `opens` (the address people reach it at); `secret` (a value kept by its name only); `each` (a schedule); `version` (the version of the product it is).
+
+### On: library
+
+- **Hears.** `called` (the name and inputs, in the entry's address).
+- **Shows.** `returns` (the value given back); `raises` (the words of the error); `error` (the name of the error a caller catches); `changes` (an input it changes); `yields` (values one by one); `calls back` (a function of the caller it calls, and with what); `warns` (a warning the caller sees).
+- **Moves.** `call` (a function of another library).
+
+### On: host
+
+- **Hears.** `loads` (the host starts the plugin); `unloads` (the host lets the plugin go); `hook` (the host's own event, named in `key`. An entry on the host writes the function it gives and its inputs as the address, as in `onTurnStarts(unit, left)`).
+- **Shows.** `changes` (what the host's event becomes); `stops` (the host goes no further).
+- **Moves.** `call` (a function of the host).
+
+### On: machine
+
+- **Hears.** `starts` (the app starts); `stops` (the app is told to stop); `sleeps` (the machine goes to sleep); `wakes` (the machine is awake again).
+- **Shows.** `listens` (the address and port, or the socket file).
+- **Moves.** `secret read` (gives a secret from the machine's own keeper); `secret write` (puts a secret in the machine's own keeper); `open with` (another program); `container start` (image, ports, volumes, environment); `container stop` (stops a container, gently then by force); `remote run` (host and command); `update` (fetch, check, put in place, restart, or put back).

@@ -80,15 +80,16 @@ ostler edit settle-review <story-id> [--write]
 **The service book** (written with the `ostler-book` skill)
 ```bash
 ostler book search <term> [--service services.<name>] [--kind K]   # ostler search --root books,pages; names a flat book's move
-ostler book explain services.<name> <ClassName>   # everything the book says of one element
+ostler book explain services.<name> <Name>        # one item: its file, what it uses, what uses it, its decisions
 ostler book decisions services.<name> [--story ID]   # services.<name> is services.<repo>.<name> in the artifacts folder
 ostler book pages [--level company|team|product] [--check]   # the pages of the company, team and product books: level, slug, date, status, statement
 ostler book pages --stamp SLUG                        # keep what each element a view pins says now, in SLUG.pins beside the page
 ostler book pages --stale                             # each view whose pinned elements say something else since its stamp; exits 1 if any
 ostler book move [NAME ...] [--repo REPO] [--from FOLDER] [--to FOLDER] [--dry-run]   # move flat books into services/<repo>/ and rewrite their module names
-ostler book check services.<name> --app <code repo root>   # a pointer into another repository is repo://<member>/<path>
-ostler book cases [services.<name>] [--summary] [--app <root>]   # outcome-grouped cases and per-service trust summary
-ostler book migrate [services.<name>] [--all] [--plan FILE]      # inspect or execute Format v1 migration plan
+ostler book check services.<name> --app <code repo root>   # what the book leaves unsaid, and each SOURCES line whose code moved
+ostler book missing services.<name> --app <root>  # source files no SOURCES line names, reaches or leaves out
+ostler book stale services.<name> --app <root>    # files of the book whose code moved; `stamp` marks them read
+ostler book affected services.<name> --app <root> --since <commit>   # the entries a change asks to play
 ostler book run services.<name>                   # play the book against the running app
 ```
 

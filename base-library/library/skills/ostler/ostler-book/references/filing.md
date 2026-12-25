@@ -59,7 +59,7 @@ A decision's and a page's header lines are in [Decisions, questions, and the fou
   the plan names, the story the session is building, or the one its branch belongs to. When the
   session names none, ask the owner which story the answer belongs to. Write `story: none` when
   the owner says no story does.
-- **`elements:`** lists the class names the answer explains. `ostler book search <term> --service <module>`
+- **`elements:`** lists the item names the answer explains. `ostler book search <term> --service <module>`
   finds them. An answer that explains no element of the book is a product page.
 
 The prose is for the next agent about to propose the same path. Its first sentence states the
