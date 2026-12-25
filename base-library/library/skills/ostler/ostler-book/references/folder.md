@@ -153,7 +153,7 @@ The check refuses a book that breaks one of these, and says which file to move w
 6. **Two pages that lead to each other use the address.** `Goes("/history")` names a page without importing it, and the check refuses an address no entry has.
 7. **A name stands once in the whole book.** A search for it finds one item.
 8. **Every file is used.** The check refuses a file that nothing reaches from `service.py` or from `plays/`.
-9. **A file has at most 400 lines.** A person reads one item in one sitting. A longer page gives each of its parts a file in `shared/`, and a longer core gives each of its steps one in `core/`. `service.py` alone grows with the entries it lists.
+9. **A file has at most 400 lines.** A person reads one item in one sitting. A longer page gives each of its parts, such as a dialog, a file in `shared/PAGE/`. The file is named after the part's box. The values the part holds, its buttons and the list of its acts stay in that file, and the page takes them from there. This holds while one page uses the part. A longer core gives each of its steps one in `core/`. `service.py` alone grows with the entries it lists.
 
 ## When a folder grows
 
