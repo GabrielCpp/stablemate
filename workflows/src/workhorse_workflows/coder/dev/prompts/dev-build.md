@@ -74,7 +74,6 @@ A directory no entry names needs `new_service`.
 {% else %}
 No repo here declares `services:`. Take them from the layout, and give each its path.
 {% endif %}
-The docs-only service is the root the book is written under, with `type: docs`.
 
 ## 3. Build
 

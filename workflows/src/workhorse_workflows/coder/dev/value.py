@@ -94,8 +94,9 @@ class PlanFields(CoderResult):
         description="Every service this story changes, one entry each. This is the only "
         "place the workflow learns which services the story touches, and it drives the "
         "implementer's per-service iteration: a frontend-only story lists only its web "
-        "service. The list must name every service the story changes. An empty list is "
-        "filled from the story's declared services.",
+        "service. The list must name every service the story changes. The service book is "
+        "no service: the run finds the books by itself. An empty list is filled from "
+        "the story's declared services.",
     )
     implementation_order: list[str] = Field(
         default=[],
