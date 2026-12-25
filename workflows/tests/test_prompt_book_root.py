@@ -9,9 +9,9 @@ import pytest
 from loaded_code import names, strings
 
 import workhorse_workflows
-from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.resolve.resolution import resolver_args
+from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.kit import book_args
 
 SOURCE = Path(workhorse_workflows.__file__).parent
@@ -60,8 +60,8 @@ def test_every_flow_that_renders_service_books_passes_it(owner: Any) -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [Dev._story_args, Qa._check_args],  # pyright: ignore[reportPrivateUsage]
-    ids=["dev", "qa"],
+    [Dev._story_args, Review._check_args],  # pyright: ignore[reportPrivateUsage]
+    ids=["dev", "review"],
 )
 def test_the_flows_that_read_the_books_take_their_paths_from_book_args(owner: Any) -> None:
     assert "book_args" in names(owner)
