@@ -138,8 +138,10 @@ Return `blocked` only for what an operator alone can decide: an open product cal
 deploy, a spend, or a case you judge wrong. `notes` holds the one question and what you ruled out.
 A missing fixture or seed is yours to build.
 
-{% if advisor %}Put a hard design call to the `advisor` agent. {% endif %}Send lookups to an agent named `lookup`, and one unit that can run beside your work to one named
-`worker`, when your harness offers them. No two seats write one file.
+{% if advisor %}Put a hard design call to the `advisor` agent. {% endif %}Send lookups to an agent named `lookup`, when your harness offers one. A helper holds your turn until
+it returns, and a command you send with it waits too. So hand out writing only when two or more units
+can be built at once: one agent named `worker` per unit, yours included, all sent in one message. No
+two seats write one file.
 
 ## Commit
 
