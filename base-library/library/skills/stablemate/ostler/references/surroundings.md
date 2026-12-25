@@ -32,6 +32,11 @@ Three keys tie a part to a book, so the book itself names no address:
 - `keeps` lists the books whose data this part holds. A play stops it to see what the app does when its store is gone.
 - `stands_in_for` lists the places of the books, by class name, that this part answers for. It needs no template. It answers each place under `/outside/<Place>`, gives the captured answers the book holds, and keeps what the app sent for the play to compare.
 
+Two more keys let the play learn from the app's code. Give the stack both where the language has the tools:
+
+- `coverage` lists the books whose app counts the lines it runs. The app writes its counts into a volume as it stops, and this part, a `program: true`, prints them as lcov or as a Go cover profile. The play then lists the lines no step ran. Each is a behaviour the book leaves out, one no step tries, or dead code.
+- `works_out` lists the books whose [rules](reading.md#rules-for-values) this part, a `program: true`, runs in the app's own code. It gets one line of JSON for each input, `{"rule": "trimmed", "inputs": ["  Milk "]}`, and prints one line for each, in the same order: `{"gives": "Milk"}`, `{"fails": true}`, or `{"unknown": true}` for a rule it does not know. The play makes two thousand inputs for each rule from its examples, and shows the shortest one on which the two differ.
+
 The other keys:
 
 - `address`: the name other parts and the play reach it by.

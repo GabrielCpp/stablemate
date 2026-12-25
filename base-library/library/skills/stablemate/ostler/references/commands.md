@@ -19,7 +19,7 @@ Every command takes a book's module, such as `services.acme.notes`. `--app` name
 
 ## What a play does
 
-`run` checks the book first and stops when it is not clean. Then it fills the empty app with the book's own commands, tries each entry with fitting, missing, wrong and too long inputs, uses it in the odd ways callers do, takes away the store and each other company in turn, and compares every answer, page and effect with the book. A page is met through a browser, and the shortest way to each of its acts and ends is played.
+`run` checks the book first and stops when it is not clean. Then it fills the empty app with the book's own commands, tries each entry with fitting, missing, wrong and too long inputs, uses it in the odd ways callers do, takes away the store and each other company in turn, and compares every answer, page and effect with the book. At the end it tells the app to stop and holds its whole log against the lines the book states. A page is met through a browser, and the shortest way to each of its acts and ends is played.
 
 The odd ways are these. A call goes out with no body, a broken one, text after it, names in capitals and a body one byte too long, with a query name twice, with another method, and from a page of another site. A command gets an unknown option, `--name=value` and an option twice. The book says what each gives in [what every entry shares](reading.md#rules-for-what-every-entry-shares).
 
@@ -29,6 +29,7 @@ The report has these lists:
 - **Gap**: the app gives something the book does not state, such as a header or a log line.
 - **Never tried**: an end that no step met. **Not judged**: a thing the play could not hold against the book.
 - **No play**: one of those two that carries a reason.
+- **Not run**: the lines of the app no step ran, when the [stack](surroundings.md) has a part with `coverage`. They leave a play green. Read each one, and write or try the behaviour it holds. `--out` keeps the whole list in `<name>-not-run.txt`.
 
 A play of the whole book is green when the first four are empty. Reach each untried end with a part of the stack, a stand-in or a captured answer. When nothing on this machine can, say why in the entry: `unplayed = {QuotaSpent: "the company resets it once a month"}`, or one text for the whole entry. A reader holds each reason against the app. A reason whose end a play then meets is a finding. A play with `--only` lists untried ends and stays green.
 
