@@ -1,1 +1,1 @@
-"""The okf book builder: enumerate, repair and exercise a service's book."""
+"""The keeper of service books: one agent writes, moves and catches up each book of a repository."""

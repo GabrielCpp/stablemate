@@ -44,7 +44,7 @@ def test_author_lists_its_turn_minutes_and_no_mode():
 
 def test_okf_book_lists_services():
     entry = _entry("workhorse_workflows.okf_book.workflow")
-    assert entry.flow == "catch_up"
+    assert entry.flow == "default"
     services = next(param for param in entry.params if param.name == "services")
     assert services.type == "list"
 

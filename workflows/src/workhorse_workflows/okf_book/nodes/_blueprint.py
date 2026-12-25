@@ -1,4 +1,4 @@
-"""The one `Blueprint` every node module in this package decorates against."""
+"""The one `Blueprint` every node module of this package decorates against."""
 from __future__ import annotations
 
 from workhorse.pyflow import Blueprint

@@ -5,9 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from workhorse_workflows.kit.qa import runner
-from workhorse_workflows.kit.qa.schemas import StackStatus
-from workhorse_workflows.okf_book.shared import book_flow
+from workhorse_workflows.okf_book.nodes import commits
+
 
 @pytest.fixture(autouse=True)
 def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -29,7 +28,7 @@ def rendered_repos(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
         rendered.append(root)
         return ""
 
-    monkeypatch.setattr(book_flow, "render_agent_files_returning_failure", _render)
+    monkeypatch.setattr(commits, "render_agent_files_returning_failure", _render)
     return rendered
 
 
@@ -40,21 +39,4 @@ def declared_checks(monkeypatch: pytest.MonkeyPatch) -> None:
     def _passes(_root: Path, _message: str, _pathspecs: tuple[str, ...]) -> str:
         return ""
 
-    monkeypatch.setattr(book_flow, "declared_checks_failure", _passes)
-
-
-@pytest.fixture(autouse=True)
-def stack_leases(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
-    """The copies a book run brought up and released, as ("up" or "down", lease), with no stack really started."""
-    seen: list[tuple[str, str]] = []
-
-    def _up(_logger: object, repo_dir: str = "", near: str = "", lease: str = "", services: object = None) -> StackStatus:
-        seen.append(("up", lease))
-        return StackStatus(ready="yes", notes="up")
-
-    def _down(_logger: object, repo_dir: str = "", near: str = "", lease: str = "", services: object = None) -> None:
-        seen.append(("down", lease))
-
-    monkeypatch.setattr(runner, "ensure_stack", _up)
-    monkeypatch.setattr(runner, "release_copy", _down)
-    return seen
+    monkeypatch.setattr(commits, "declared_checks_failure", _passes)

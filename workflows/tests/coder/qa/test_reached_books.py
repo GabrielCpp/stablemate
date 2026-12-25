@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 
 from workhorse_workflows.coder.qa import nodes
-from workhorse_workflows.okf_book.shared import book_gates
 
 JOURNEYS = {"api": "Onboard staff", "web": "Fill in the profile"}
 
@@ -42,13 +41,3 @@ def test_a_service_plays_the_journeys_of_its_own_book(repo: Path, tmp_path: Path
 
     assert plan.exit_code == 0, plan.output
     assert plan.by_journey == [JOURNEYS[service]], plan
-
-
-@pytest.mark.parametrize("service", sorted(JOURNEYS))
-def test_the_catch_up_selection_reads_the_book_it_asked_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, service: str) -> None:
-    monkeypatch.setattr(book_gates, "head_sha", lambda _app: "abc1234")
-    monkeypatch.setattr(book_gates, "run_tool", _affected)
-
-    selection = book_gates.python_book_affected(logging.getLogger("t"), tmp_path, f"services.{service}", tmp_path, tmp_path / "out")
-
-    assert selection.journeys == (JOURNEYS[service],), selection
