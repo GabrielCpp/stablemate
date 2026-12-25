@@ -31,7 +31,7 @@ Marks a function that gives a value from other values of the book, and from noth
 
 For the writer.
 
-Each example is `((inputs), result)`. The function returns the value the app must show. The play works it out for each step, a rebuild trial tries it on inputs nobody listed, and the builder reads it as the rule.
+Each example is `((inputs), result)`. The function returns the value the app must show. The play works it out for each step, a rebuild trial tries it on inputs nobody listed, and the builder reads it as the rule. A rule may import `re`, `math`, `struct`, `json`, `base64`, `hashlib`, `datetime`, `decimal`, `zoneinfo`, `unicodedata` and `urllib.parse`, inside the function. A time thirty days before another is worked out this way from the time the rule is given, as `thirty_days_before` does in [Live](example-live.md#the-book).
 
 #### Failure modes
 
