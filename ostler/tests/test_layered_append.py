@@ -25,7 +25,10 @@ class GuestApp:
     def restore(self):
         raise AssertionError("nothing was cut")
 
-    def command(self, words):
+    def printed(self):
+        return None
+
+    def command(self, words, text="", settings=None):
         if words[1:] == ["list"]:
             return Came(0, "".join(f"{name}\n" for name in self.names) or "Nobody yet.\n")
         if len(words) == 3 and words[1] == "sign":

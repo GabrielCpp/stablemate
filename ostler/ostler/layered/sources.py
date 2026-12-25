@@ -120,5 +120,9 @@ class Code:
         """Every file that some line names or reaches."""
         return {path for line in self.said.lines for path in self.reached(line).files}
 
+    def in_book(self) -> list[str]:
+        """The files of code the book answers for."""
+        return [path for path in self.reach.units if self.in_scope(path) and not self.left(path)]
+
     def unnamed(self) -> list[str]:
         return sorted(path for path in self.reach.units if self.in_scope(path) and path not in self.files and not self.left(path))

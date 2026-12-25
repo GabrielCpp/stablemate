@@ -38,14 +38,14 @@ def played(app, book):
 def test_a_header_drawn_for_each_call_is_judged_by_its_form(name, entries):
     book = checking.opened(CRUD)
 
-    class EveryCall(words.Around):
+    class NamedCall(words.Around):
         """Names each call."""
 
         entries = "all"
         on = words.call
         adds = words.Shows(words.call, header={"x-request-id": Request.id})
 
-    came = played(NamingApp(name), {**book, "EveryCall": EveryCall})
+    came = played(NamingApp(name), {**book, "NamedCall": NamedCall})
 
     assert came.unsaid == {}
     assert entries <= {each.entry for each in came.findings} and bool(came.findings) == bool(entries)
@@ -60,7 +60,7 @@ def test_a_line_in_the_log_of_a_server_leaves_its_answer_judged(status, entries)
 
     came = played(CrudApp(), book)
 
-    assert list(came.unsaid) == ["err on command, beside the answer of a call"]
+    assert came.unsaid == {}
     assert {each.entry for each in came.findings} == entries
 
 

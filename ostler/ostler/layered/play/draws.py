@@ -109,6 +109,8 @@ class Draws:
         self.bound: dict[str, str] = {}
         self.moved: dict[str, str] = {}
         self.shown: set[str] = set()
+        self.growing: dict[str, tuple[words.Field, int]] = {}
+        self.greatest: dict[words.Field, str] = {}
 
     def draw(self, field: words.Field) -> Any:
         field = root(field)
@@ -121,6 +123,8 @@ class Draws:
             self.drawn[key] = self.clock(shape) if how == "clock" else self.made(how, shape, self.count)
             self.forms[self.drawn[key]] = _form(how, shape)
         made = self.drawn[key]
+        if field.k.get("grows"):
+            self.growing[made] = field, self.count
         return int(made) if field.of and field.of[0] is int else made
 
     def clock(self, shape: str) -> str:
@@ -166,6 +170,15 @@ class Draws:
         known = {**self.moved, **self.bound}
         return re.sub("|".join(map(re.escape, self.inside(text))), lambda found: known.get(found[0], found[0]), text)
 
+    def before(self, made: str, shown: str) -> str:
+        """An earlier value of the same field that is not smaller, when the book says they grow."""
+        if made not in self.growing:
+            return ""
+        field, number = self.growing[made]
+        earlier = [self.greatest.get(field, ""), *(own for other, own in self.bound.items()
+                   if self.growing.get(other, (None, number))[0] is field and self.growing[other][1] < number)]
+        return next((each for each in earlier if each.encode() >= shown.encode()), "")
+
     def bind(self, made: str, shown: str) -> None:
         """Learns the app's own value. Another stand-in that looks like it takes another look."""
         if shown in self.forms and shown not in self.bound and shown != made and TIME.fullmatch(shown):
@@ -183,6 +196,10 @@ class Draws:
 
     def forget(self) -> None:
         """Drops what was learned, once every place holds the app's own values."""
+        for made, own in self.bound.items():
+            if made in self.growing:
+                field = self.growing.pop(made)[0]
+                self.greatest[field] = max(self.greatest.get(field, ""), own, key=str.encode)
         for made in {*self.bound, *self.moved}:
             self.forms.pop(made, None)
         self.bound, self.moved = {}, {}

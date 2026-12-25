@@ -13,6 +13,7 @@ from typing import Any, Iterator
 import pytest
 
 from book_todo import FullRun, shared_api_run, shared_web_run
+from layered_stack import on_a_stack as on_a_stack
 
 from ostler import index, registry
 from ostler._vendor.stablemate_core import books

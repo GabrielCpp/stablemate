@@ -1,7 +1,8 @@
 """The app a stack runs, reached through the parts whose `serves` names the book."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import partial
 from typing import Any
 
 from ostler import words
@@ -24,12 +25,45 @@ class Placed:
         said = wire.call(self.page(), method, path, headers, body)
         return Came(said.code if isinstance(said.code, int) else None, said.text, headers=said.beside)
 
-    def command(self, words: list[str]) -> Came:
+    def command(self, words: list[str], text: str = "", settings: Mapping[str, str] | None = None) -> Came:
         part = self._part(program=True)
         try:
-            ran = self.stack.run(part.name, words, self.stack.settings(part.name))
+            ran = self.stack.run(part.name, words, {**self.stack.settings(part.name), **(settings or {})}, text=text)
         except StackError as late:
             raise Unsaid(f"a command that keeps running: {late}") from late
+        return Came(ran.code, ran.out, ran.err)
+
+    def printed(self) -> tuple[str, str] | None:
+        """All the app printed since it started, read after it is told to stop. None when nothing of it keeps running."""
+        running = self.stopped()
+        said = [self.stack.printed(part.name) for part in running]
+        return ("".join(each.out for each in said), "".join(each.err for each in said)) if running else None
+
+    def stopped(self) -> list[Part]:
+        """The parts of the app that keep running, each told to stop."""
+        running = [part for part in self.parts if not part.program and not part.once]
+        for part in running:
+            self.stack.end(part)
+        return running
+
+    def coverage(self) -> Came | None:
+        """What the app's own coverage tool prints of a play, once the app has stopped. None when the stack has none."""
+        part = next((part for part in self.stack.parts.values() if self.module in part.coverage), None)
+        if part is None:
+            return None
+        self.stopped()
+        return self._ran(part, "")
+
+    def working_out(self) -> Callable[[str], Came] | None:
+        """The program that runs the app's own code for a rule, one line of JSON for each input."""
+        part = next((part for part in self.stack.parts.values() if self.module in part.works_out), None)
+        return partial(self._ran, part) if part else None
+
+    def _ran(self, part: Part, text: str) -> Came:
+        try:
+            ran = self.stack.run(part.name, tuple(self.stack.definition(part.name).get("command") or ()), self.stack.settings(part.name), text=text)
+        except StackError as late:
+            return Came(124, err=str(late))
         return Came(ran.code, ran.out, ran.err)
 
     def outside(self) -> Outside | None:

@@ -125,7 +125,10 @@ class CrudApp:
             del self.rows[key]
         return 204, None, {}
 
-    def command(self, words):
+    def printed(self):
+        return None
+
+    def command(self, words, text="", settings=None):
         if words[:2] != ["notes", "add"] or len(words) > 3:
             return Came(2, "", "usage: notes add TITLE\n")
         title = self.title(words[2] if len(words) == 3 else "")

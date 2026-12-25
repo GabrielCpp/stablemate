@@ -84,9 +84,10 @@ def differences(expected: Any, shown: Any, draws: Draws, at: str = "") -> list[D
         learned = {} if expected == shown and isinstance(expected, bool) == isinstance(shown, bool) else None
     if learned is None:
         return [Difference(f"{where}: the book says {brief(expected)}, the app gave {brief(shown)}")]
+    stale = {own: earlier for made, own in learned.items() if made not in draws.bound and (earlier := draws.before(made, own))}
     for made, own in learned.items():
         draws.bind(made, own)
-    return []
+    return [Difference(f"{where}: the book says each one is greater than the last, and {own} came after {earlier}") for own, earlier in stale.items()]
 
 
 def lined_up(expected: Any, shown: Any, draws: Draws) -> None:

@@ -39,7 +39,7 @@ def test_a_command_starts_the_program_its_service_names(shop, told, ends):
 def test_a_command_that_never_ends_is_told_and_its_container_goes(shop, monkeypatch):
     ran = []
 
-    def run(command, *, timeout=120):
+    def run(command, *, timeout=120, text=None):
         ran.append(command)
         if command[1] == "run":
             raise subprocess.TimeoutExpired(command, timeout)
