@@ -131,7 +131,6 @@ class Sheet:
 
     def reading(self, asked: Any, item: Any) -> Any:
         of = asked.of
-        facts: dict[str, Any] = getattr(of, "k", {})
         name = asked.name
         if name == "waiting" and isinstance(of, RUNS):
             return any(one.run is of for one in self.pending)
@@ -153,7 +152,7 @@ class Sheet:
         if name == "count":
             return len(listed(value))
         if name == "changed":
-            return value != facts.get("starts")
+            return value != getattr(of, "k", {}).get("starts")
         sides = {"is": lambda a, b: a == b, "<": lambda a, b: a < b, "<=": lambda a, b: a <= b,
                  ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
         if name not in sides:

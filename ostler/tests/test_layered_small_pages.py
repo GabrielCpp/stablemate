@@ -11,6 +11,23 @@ from ostler.servicebook.stack import Part
 MODULE = "services.acme.shop"
 HEAD = "<!doctype html><meta charset=utf-8><link rel=icon href='data:,'><title></title>"
 LOGO = "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'></svg>"
+READS = '''from ostler.words import *
+class Read(Result):
+    pass
+class Reads(Core):
+    """Reads what the page shows."""
+    results = (Read,)
+    def run(self):
+        return Read()
+'''
+LOADS = '''from ..core.reads import Read, Reads
+class Home(Screen):
+    """The first page."""
+    address = "/"; open_to = "everyone"
+    seen = Held(bool, starts=True, until="page closes")
+    load = Loads(Reads, overlap="latest wins")
+    layout = Column(Heading("Home"), When(load.gives(Read) & seen & ~load.waiting, "All read."))
+'''
 NOWHERE = '''class Nowhere(Screen):
     """No page."""
     address = "anything else"; open_to = "everyone"
@@ -240,3 +257,13 @@ def test_a_control_that_leaves_while_it_is_read_has_no_focus(monkeypatch):
 
     assert (shown.focus, shown.typed, shown.selected) == (None, None, None)
     assert [line.text for line in shown.lines] == ["Home"]
+
+
+@pytest.mark.parametrize(("words", "right"), [("All read.", True), ("Loading", False)])
+def test_a_part_shown_under_three_joined_conditions_is_played(ask, tmp_path, words, right):
+    core = tmp_path / "services" / "acme" / "shop" / "core"
+    core.mkdir(parents=True)
+    (core / "reads.py").write_text(READS)
+    _, said = ask("run", [LOADS], {"/": f"<h1>Home</h1><p>{words}</p>"})
+
+    assert ("0 wrong" in said) is right, said
