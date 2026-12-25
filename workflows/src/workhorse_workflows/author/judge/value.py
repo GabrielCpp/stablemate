@@ -38,9 +38,16 @@ class StoriesSplit(BaseModel):
     stories: list[Story] = Field(description="The stories in coding order.")
 
 
+class GapSplit(BaseModel):
+    """The milestone's epics with the places of its pages that no story delivers."""
+
+    epics: list[Epic] = Field(description="The epics of the milestone.")
+    gaps: list[str] = Field(description="Each place no story delivers, as a story's `delivers` list names it.")
+
+
 def defects_text(defects: list[Defect]) -> str:
     """The defects as the lines a writer reads, or `none`."""
     return "\n".join(d.text() for d in defects) or "none"
 
 
-__all__ = ["Defect", "Report", "StoriesSplit", "defects_text"]
+__all__ = ["Defect", "GapSplit", "Report", "StoriesSplit", "defects_text"]

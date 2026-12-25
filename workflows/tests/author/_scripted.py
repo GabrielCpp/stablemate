@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +15,7 @@ Env = Callable[..., RunEnv]
 STORY = """---
 lines: [{lines}]
 services: []
+delivers: [{delivers}]
 ---
 # {title}
 
@@ -53,7 +54,7 @@ def write_epic(eid: str, lines: list[str]) -> None:
     )
 
 
-def write_story(eid: str, sid: str, lines: list[str], *, shaped: bool = True) -> None:
+def write_story(eid: str, sid: str, lines: list[str], *, shaped: bool = True, delivers: Sequence[str] = ()) -> None:
     epic_md = epics_root() / eid / "epic.md"
     text = epic_md.read_text(encoding="utf-8")
     if f"### {sid}\n" not in text:
@@ -63,7 +64,7 @@ def write_story(eid: str, sid: str, lines: list[str], *, shaped: bool = True) ->
     folder.mkdir(parents=True, exist_ok=True)
     criteria = "- The holder sees it work." if shaped else ""
     (folder / "story.md").write_text(
-        STORY.format(lines=", ".join(lines), title=sid, criteria=criteria), encoding="utf-8"
+        STORY.format(lines=", ".join(lines), title=sid, criteria=criteria, delivers=", ".join(f'"{d}"' for d in delivers)), encoding="utf-8"
     )
 
 
@@ -111,6 +112,9 @@ class Writer:
 
     def read_epics(self) -> dict[str, Any]:
         return self._report("read-epics")
+
+    def read_gaps(self) -> dict[str, Any]:
+        return self._report("read-gaps")
 
     def read_stories(self) -> dict[str, Any]:
         return self._report("read-stories")

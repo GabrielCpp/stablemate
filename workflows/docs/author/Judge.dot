@@ -20,32 +20,37 @@ digraph Judge {
       f0__check__2 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__check__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__check__if0 -> f0__check__0 [label="[isinstance(self.split, Epics)]", fontsize=9];
-      f0__check__if0 -> f0__check__1 [label="[else]", fontsize=9];
       f0__check__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__check__0 -> f0__check__if1;
-      f0__check__1 -> f0__check__if1;
+      f0__check__if0 -> f0__check__if1 [label="[else]", fontsize=9];
+      f0__check__if1 -> f0__check__1 [label="[else]", fontsize=9];
+      f0__check__if2 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__check__0 -> f0__check__if2;
+      f0__check__if1 -> f0__check__if2 [label="[isinstance(self.split, GapSplit)]", fontsize=9];
+      f0__check__1 -> f0__check__if2;
       f0__check__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
-      f0__check__if1 -> f0__check__out0 [label="[found]", fontsize=9];
-      f0__check__if1 -> f0__check__2 [label="[else]", fontsize=9];
+      f0__check__if2 -> f0__check__out0 [label="[found]", fontsize=9];
+      f0__check__if2 -> f0__check__2 [label="[else]", fontsize=9];
     }
     subgraph cluster_f0__read {
       label="read"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__read__0 [label="AGENT read-epics.md\nread the epics against the request\nNEW session each time", shape=note, fillcolor="lightyellow"];
-      f0__read__1 [label="AGENT read-stories.md\nread the stories against the request\nNEW session each time", shape=note, fillcolor="lightyellow"];
-      f0__read__2 [label="split_text\nRender one split as the text a\nreader judges.", shape=box, fillcolor=white];
-      f0__read__3 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
+      f0__read__0 [label="AGENT read-gaps.md\nread the places no story delivers\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__read__1 [label="AGENT read-epics.md\nread the epics against the request\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__read__2 [label="AGENT read-stories.md\nread the stories against the request\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__read__3 [label="split_text\nRender one split as the text a\nreader judges.", shape=box, fillcolor=white];
+      f0__read__4 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__read__0 -> f0__read__1;
       f0__read__1 -> f0__read__2;
       f0__read__2 -> f0__read__3;
+      f0__read__3 -> f0__read__4;
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__check__if0 [lhead=cluster_f0__check];
     f0__check__2 -> f0____end [label="the check found a fault", color=darkgoldenrod, ltail=cluster_f0__check];
     f0__check__2 -> f0__read__0 [label="no fault: read the split", tooltip="before", ltail=cluster_f0__check, lhead=cluster_f0__read];
-    f0__read__3 -> f0____end [label="split read: report what it found", color=darkgoldenrod, ltail=cluster_f0__read];
+    f0__read__4 -> f0____end [label="split read: report what it found", color=darkgoldenrod, ltail=cluster_f0__read];
   }
 
   subgraph cluster_legend {

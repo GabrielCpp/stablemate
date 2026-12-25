@@ -10,7 +10,7 @@ from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed, dry_run
 from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.epic_split.value import Epics
 from workhorse_workflows.author.judge.check import count_journeys, epic_defects, story_defects
-from workhorse_workflows.author.judge.value import Defect, Report, StoriesSplit, defects_text
+from workhorse_workflows.author.judge.value import Defect, GapSplit, Report, StoriesSplit, defects_text
 from workhorse_workflows.author.milestone_line.artifacts import dirty_paths, turn_settings
 from workhorse_workflows.author.request.request import read_request, request_text, select_milestone
 from workhorse_workflows.author.request.value import Milestone
@@ -21,10 +21,12 @@ from workhorse_workflows.kit.schema import schema_block
 
 
 @blueprint.node
-def split_text(logger: logging.Logger, split: Epics | StoriesSplit) -> str:
+def split_text(logger: logging.Logger, split: Epics | StoriesSplit | GapSplit) -> str:
     """Render one split as the text a reader judges."""
-    if isinstance(split, Epics):
-        return "\n\n".join(f"Epic {e.id}: {e.title}\nlines: {', '.join(e.lines)}\n{e.change}" for e in split.epics)
+    if not isinstance(split, StoriesSplit):
+        epics = [f"Epic {e.id}: {e.title}\nlines: {', '.join(e.lines)}\n{e.change}" for e in split.epics]
+        gaps = [f"- `{gap}`" for gap in split.gaps] if isinstance(split, GapSplit) else []
+        return "\n\n".join([*epics, *(["Places no story delivers:\n" + "\n".join(gaps)] if gaps else [])])
     head = f"Epic {split.epic.id}: {split.epic.title}\nlines: {', '.join(split.epic.lines)}\n{split.epic.change}"
     stories = [
         f"Story {s.id} (lines: {', '.join(s.lines)})\n{Path(s.path).read_text(encoding='utf-8')}" for s in split.stories
@@ -36,7 +38,7 @@ def split_text(logger: logging.Logger, split: Epics | StoriesSplit) -> str:
 class Judge(Workflow):
     """Check one split, then read it with a fresh turn."""
 
-    split: Epics | StoriesSplit
+    split: Epics | StoriesSplit | GapSplit
     milestone: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
 
@@ -52,7 +54,7 @@ class Judge(Workflow):
 
     def labels(self) -> dict[str, str]:
         """The epic whose stories are judged, and the id of each story, so a run is found by any story it wrote."""
-        if isinstance(self.split, Epics):
+        if not isinstance(self.split, StoriesSplit):
             return {}
         return {"epic": self.split.epic.id, "stories": " ".join(story.id for story in self.split.stories)}
 
@@ -62,6 +64,8 @@ class Judge(Workflow):
         found: list[Defect]
         if isinstance(self.split, Epics):
             found = epic_defects(request, self.split, self.call(count_journeys, self.ctx.folder))
+        elif isinstance(self.split, GapSplit):
+            found = []
         else:
             shape = {s.id: self.call(check_story, s, self.ctx.name) for s in self.split.stories}
             found = story_defects(self.split, shape)
@@ -72,10 +76,13 @@ class Judge(Workflow):
 
     def read(self, before: list[str]) -> Done:
         """Run one fresh turn that reports the defects of the split, and fail when it changed a file."""
-        epics = isinstance(self.split, Epics)
-        scope = None if isinstance(self.split, Epics) else self.split.epic.lines
+        scope = self.split.epic.lines if isinstance(self.split, StoriesSplit) else None
         report: Report = self.agent(
-            "judge/prompts/read-epics.md" if epics else "judge/prompts/read-stories.md",
+            "judge/prompts/read-gaps.md"
+            if isinstance(self.split, GapSplit)
+            else "judge/prompts/read-epics.md"
+            if isinstance(self.split, Epics)
+            else "judge/prompts/read-stories.md",
             returns=Report,
             **turn_settings(self.turn_minutes),
             args={

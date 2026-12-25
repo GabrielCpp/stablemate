@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -56,6 +57,39 @@ def milestone_key(repo: Path, slug: str = "account-access") -> str:
     """The `milestone.md` of *slug*, relative to the artifacts folder."""
     path = milestone_folder(repo, slug) / "milestone.md"
     return path.relative_to(core_config.resolve_artifacts_dir()).as_posix()
+
+
+DESIGN_PAGE = """# Session
+
+The time an account holder stays signed in.
+
+## Contract
+
+### `signin(email)`
+
+Starts a session.
+
+### `recover(email)`
+
+Gives access back.
+"""
+
+
+def write_design_page(repo: Path) -> str:
+    """Write one design page of the checkout *repo* and return its place's page, as a story names it."""
+    path = books.systems_home(repo) / "account" / "session.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(DESIGN_PAGE, encoding="utf-8")
+    return path.relative_to(books.book_home(repo)).with_suffix("").as_posix()
+
+
+def link_design_page(milestone_md: Path, repo: Path) -> str:
+    """Write the design page, link it from the milestone and return its page as a story names it."""
+    page = write_design_page(repo)
+    target = os.path.relpath(books.book_home(repo) / f"{page}.md", milestone_md.parent)
+    text = milestone_md.read_text(encoding="utf-8")
+    milestone_md.write_text(text.replace("## Constraints\n", f"## Constraints\n\nIt holds the [session]({target}).\n", 1), encoding="utf-8")
+    return page
 
 
 def write_milestone(

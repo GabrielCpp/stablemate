@@ -7,8 +7,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from _milestones import milestone_folder, write_milestone
-from author._scripted import Writer
+from _milestones import link_design_page, milestone_folder, write_milestone
+from author._scripted import Writer, write_story
 from ostler import doctor
 from workhorse import gates
 from workhorse.pyflow import WorkflowFailed
@@ -134,3 +134,57 @@ def test_a_named_milestone_is_written_while_another_stays_approved(
     drive_flow(Author(milestone="account-access"), env(), Writer())
     assert _status(repo) == "status: authored"
     assert "status: approved" in other.read_text(encoding="utf-8")
+
+
+def _gap(page: str, target: str) -> dict[str, str]:
+    return {"kind": "missing", "breaks": f"{page}#recoveremail", "target": target, "repair": "let a holder recover access"}
+
+
+class Delivers(Writer):
+    """Writes stories that deliver the sign in, and the recovery only once a defect names it."""
+
+    def __init__(self, page: str, reports: dict[str, list[list[dict[str, str]]]]) -> None:
+        super().__init__(reports)
+        self.page = page
+
+    def rework_stories(self) -> dict[str, Any]:
+        args = self.args[-1]
+        eid = args["epic_id"]
+        place = "recoveremail" if "#recoveremail" in args["defects"] else "signinemail"
+        write_story(eid, f"{eid}-one", ["R1"] if eid == "epic-a" else ["R2"], delivers=[f"{self.page}#{place}"])
+        return {"stories": [f"{eid}-one"]}
+
+
+def test_a_place_no_story_delivers_sends_its_epic_back_with_the_place(
+    repo: Path, env: Callable[..., RunEnv], drive_flow: Drive
+) -> None:
+    page = link_design_page(write_milestone(repo, journeys=4), repo)
+    agent = Delivers(page, {"read-gaps": [[_gap(page, "epic-b, the recovery")]]})
+    drive_flow(Author(), env(), agent)
+    first = agent.args_for("read-gaps")[0]["split"]
+    assert f"`{page}#recoveremail`" in first
+    assert f"`{page}#signinemail`" not in first
+    assert agent.args_for("rework-stories")[-1]["epic_id"] == "epic-b"
+    assert f"{page}#recoveremail" in agent.args_for("rework-stories")[-1]["defects"]
+    assert agent.counts["read-gaps"] == 1
+    assert _status(repo) == "status: authored"
+
+
+def test_a_gap_the_judge_passes_over_closes_the_milestone(
+    repo: Path, env: Callable[..., RunEnv], drive_flow: Drive
+) -> None:
+    page = link_design_page(write_milestone(repo, journeys=4), repo)
+    agent = Delivers(page, {})
+    drive_flow(Author(), env(), agent)
+    assert agent.counts["read-gaps"] == 1
+    assert _status(repo) == "status: authored"
+
+
+def test_a_gap_no_epic_holds_fails_naming_the_place(
+    repo: Path, env: Callable[..., RunEnv], drive_flow: Drive
+) -> None:
+    page = link_design_page(write_milestone(repo, journeys=4), repo)
+    agent = Delivers(page, {"read-gaps": [[_gap(page, "epic-bb")]]})
+    with pytest.raises(WorkflowFailed, match="#recoveremail`: the judge named 'epic-bb'"):
+        drive_flow(Author(), env(), agent)
+    assert _status(repo) == "status: approved"

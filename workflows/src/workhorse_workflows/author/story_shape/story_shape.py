@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from ostler.frontmatter_values import frontmatter_services
-from ostler import markdown, registry
+from ostler import deliveries, markdown, registry
 from ostler.model import read_doc, required_section_problems
 from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.story_split.design import design_rows
@@ -44,6 +44,10 @@ def _service_faults(doc: markdown.MarkdownDoc, repo_dir: str) -> list[str]:
         f"`services:` names `{name}`, and the books are {', '.join(sorted(books))}"
         for name in frontmatter_services(frontmatter) if books and name.rsplit("/", 1)[-1] not in books
     ]
+
+
+def _delivery_faults(doc: markdown.MarkdownDoc, repo_dir: str) -> list[str]:
+    return deliveries.faults(doc.frontmatter or {}, find_repo_root(repo_dir))
 
 
 def _criteria_faults(doc: markdown.MarkdownDoc) -> list[str]:
@@ -98,6 +102,7 @@ def check_story(logger: logging.Logger, story: Story, milestone: str = "", repo_
         *_title_faults(doc),
         *_section_faults(doc),
         *_service_faults(doc, repo_dir),
+        *_delivery_faults(doc, repo_dir),
         *_criteria_faults(doc),
         *_size_faults(doc),
         *_notes_faults(doc, milestone, repo_dir),

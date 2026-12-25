@@ -27,24 +27,26 @@ digraph StorySplit {
       f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__write__2 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
       f0__write__3 [label="design_pages\nList the system design pages the\nmilestone links.", shape=box, fillcolor=white];
-      f0__write__4 [label="AGENT rework-stories.md\nrepair the stories for the defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
-      f0__write__5 [label="AGENT write-stories.md\nwrite every story of one epic\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__write__4 [label="undelivered\nList each place of the linked pages\nthat no story delivers.", shape=box, fillcolor=white];
+      f0__write__5 [label="AGENT rework-stories.md\nrepair the stories for the defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__write__6 [label="AGENT write-stories.md\nwrite every story of one epic\nNEW session each time", shape=note, fillcolor="lightyellow"];
       f0__write__0 -> f0__write__1;
       f0__write__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__write__1 -> f0__write__if0;
       f0__write__if0 -> f0__write__2 [label="[reworking]", fontsize=9];
       f0__write__2 -> f0__write__3;
       f0__write__if0 -> f0__write__3 [label="[else]", fontsize=9];
+      f0__write__3 -> f0__write__4;
       f0__write__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__write__3 -> f0__write__if1;
-      f0__write__if1 -> f0__write__4 [label="[reworking]", fontsize=9];
-      f0__write__if1 -> f0__write__5 [label="[else]", fontsize=9];
+      f0__write__4 -> f0__write__if1;
+      f0__write__if1 -> f0__write__5 [label="[reworking]", fontsize=9];
+      f0__write__if1 -> f0__write__6 [label="[else]", fontsize=9];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__write__0 [lhead=cluster_f0__write];
     f0__commit__1 -> f0____end [label="stories committed", color=darkgoldenrod, ltail=cluster_f0__commit];
-    f0__write__5 -> f0__commit__0 [label="turn done: read the stories", tooltip="order, folder", ltail=cluster_f0__write, lhead=cluster_f0__commit];
+    f0__write__6 -> f0__commit__0 [label="turn done: read the stories", tooltip="order, folder", ltail=cluster_f0__write, lhead=cluster_f0__commit];
   }
 
   subgraph cluster_legend {

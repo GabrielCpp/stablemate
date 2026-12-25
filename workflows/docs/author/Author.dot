@@ -21,7 +21,7 @@ digraph Author {
       label="epic_judge"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__epic_judge__0 [label="SUB-WORKFLOW Judge\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
+      f0__epic_judge__0 [label="SUB-WORKFLOW Judge\nAGENT read-gaps.md: NEW session each\ntime\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__epic_judge__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__epic_judge__0 -> f0__epic_judge__1;
     }
@@ -35,13 +35,27 @@ digraph Author {
       f0__epic_split__0 -> f0__epic_split__1;
       f0__epic_split__1 -> f0__epic_split__2;
     }
+    subgraph cluster_f0__gap_judge {
+      label="gap_judge"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__gap_judge__0 [label="undelivered\nList each place of the linked pages\nthat no story delivers.", shape=box, fillcolor=white];
+      f0__gap_judge__1 [label="SUB-WORKFLOW Judge\nAGENT read-gaps.md: NEW session each\ntime\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
+      f0__gap_judge__2 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
+      f0__gap_judge__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__gap_judge__0 -> f0__gap_judge__if0;
+      f0__gap_judge__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__gap_judge__if0 -> f0__gap_judge__out0 [label="[not gaps]", fontsize=9];
+      f0__gap_judge__if0 -> f0__gap_judge__1 [label="[else]", fontsize=9];
+      f0__gap_judge__1 -> f0__gap_judge__2;
+    }
     f0__operator [label="operator"];
     f0__pick [label="pick"];
     subgraph cluster_f0__story_judge {
       label="story_judge"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__story_judge__0 [label="SUB-WORKFLOW Judge\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
+      f0__story_judge__0 [label="SUB-WORKFLOW Judge\nAGENT read-gaps.md: NEW session each\ntime\nAGENT read-epics.md: NEW session\neach time\nAGENT read-stories.md: NEW session\neach time", shape=box, fillcolor=plum];
       f0__story_judge__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
       f0__story_judge__0 -> f0__story_judge__1;
     }
@@ -61,10 +75,12 @@ digraph Author {
     f0__epic_judge__1 -> f0__pick [label="epics clean: pick the first", ltail=cluster_f0__epic_judge];
     f0__epic_split__2 -> f0__epic_judge__0 [label="epics written: judge them", tooltip="epics", ltail=cluster_f0__epic_split, lhead=cluster_f0__epic_judge];
     f0__epic_split__2 -> f0__operator [label="entered too many times", ltail=cluster_f0__epic_split];
+    f0__gap_judge__2 -> f0__close__0 [label="every place has its story / no gap\nis a defect", ltail=cluster_f0__gap_judge, lhead=cluster_f0__close];
+    f0__gap_judge__2 -> f0__pick [label="a place has no story: split its epic\nagain", ltail=cluster_f0__gap_judge];
     f0__operator -> f0__operator [label="split spent its count: ask", tooltip="question, state, value", style=dashed, color=darkorange];
     f0__operator -> f0__story_split__0 [label="answered: split again", tooltip="epic, defects", lhead=cluster_f0__story_split];
     f0__operator -> f0__epic_split__0 [label="answered: split again", tooltip="defects", lhead=cluster_f0__epic_split];
-    f0__pick -> f0__close__0 [label="the list is empty", lhead=cluster_f0__close];
+    f0__pick -> f0__gap_judge__0 [label="every epic is split: look for gaps", lhead=cluster_f0__gap_judge];
     f0__pick -> f0__story_split__0 [label="next epic: split it", tooltip="epic, defects", lhead=cluster_f0__story_split];
     f0__story_judge__1 -> f0__story_split__0 [label="defects stand: split again", tooltip="epic, defects", ltail=cluster_f0__story_judge, lhead=cluster_f0__story_split];
     f0__story_judge__1 -> f0__pick [label="stories clean: epic done", ltail=cluster_f0__story_judge];

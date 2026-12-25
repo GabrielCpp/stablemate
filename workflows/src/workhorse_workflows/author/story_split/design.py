@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+from ostler import deliveries
 from ostler.milestones import MilestoneSelectionError
 from ostler.system_design import linked
 from pydantic import BaseModel, Field
@@ -26,6 +27,13 @@ class Design(BaseModel):
     pages: list[DesignPage] = Field(description="Each linked page.")
 
 
+@dry_run(places=[])
+class Undelivered(BaseModel):
+    """The places of the linked pages that no story delivers."""
+
+    places: list[str] = Field(description="Each place, as a story's `delivers` list names it.")
+
+
 def design_rows(milestone: str, repo_dir: str) -> list[DesignPage]:
     """The pages the approved milestone links, none when it is not approved."""
     try:
@@ -44,4 +52,13 @@ def design_pages(logger: logging.Logger, milestone: str, repo_dir: str = "") -> 
     return Design(pages=pages)
 
 
-__all__ = ["Design", "DesignPage", "design_pages", "design_rows"]
+@blueprint.node
+def undelivered(logger: logging.Logger, milestone: str, repo_dir: str = "") -> Undelivered:
+    """List each place of the linked pages that no story delivers."""
+    planning = ostler_for(repo_dir).reload()
+    places = [str(place) for place in deliveries.gaps(planning.graph, planning.select_milestone("approved", milestone))]
+    logger.info("%d place(s) no story delivers", len(places))
+    return Undelivered(places=places)
+
+
+__all__ = ["Design", "DesignPage", "Undelivered", "design_pages", "design_rows", "undelivered"]

@@ -8,7 +8,7 @@ from workhorse_workflows.author.milestone_line.artifacts import commit_folders, 
 from workhorse_workflows.author.milestone_line.split import Split
 from workhorse_workflows.author.request.request import read_request, request_text, select_milestone
 from workhorse_workflows.author.request.value import Milestone
-from workhorse_workflows.author.story_split.design import design_pages
+from workhorse_workflows.author.story_split.design import design_pages, undelivered
 from workhorse_workflows.author.story_split.stories import read_stories
 from workhorse_workflows.author.story_split.value import StoryOrder
 from workhorse_workflows.kit.paths import find_book_root, find_repo_root, ostler_for
@@ -39,6 +39,7 @@ class StorySplit(Split):
         settings = turn_settings(self.turn_minutes)
         stories = self.call(read_stories, self.epic.id, []) if reworking else None
         pages = self.call(design_pages, self.ctx.name).pages
+        places = self.call(undelivered, self.ctx.name).places
         order: StoryOrder
         args = {
             "milestone": self.ctx.folder,
@@ -50,6 +51,7 @@ class StorySplit(Split):
             "epic_id": self.epic.id,
             "request": request_text(self.output(read_request), self.epic.lines),
             "design": "\n".join(f"- `{p.page}` {p.title}: {', '.join(p.paths) or 'places no file'}" for p in pages) or "none",
+            "places": "\n".join(f"- `{place}`" for place in places) or "none",
             "stories": "\n".join(f"- {s.id} {s.title} `{s.path}` lines: {', '.join(s.lines)}" for s in stories.stories)
             if stories
             else "none",

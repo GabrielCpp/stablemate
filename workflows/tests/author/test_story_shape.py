@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from _milestones import write_design_page
 from workhorse._vendor.stablemate_core import books
 from workhorse_workflows.author.story_shape.story_shape import check_story
 from workhorse_workflows.author.story_split.value import Story
@@ -131,3 +132,14 @@ def test_a_story_that_says_its_services_passes(repo: Path, logger: logging.Logge
 def test_a_service_with_no_book_is_refused(repo: Path, logger: logging.Logger, tmp_path: Path) -> None:
     faults = _faults(repo, logger, _story(tmp_path, GOOD.replace("lines: [R1]", "lines: [R1]\nservices: [billing]")))
     assert faults == ["`services:` names `billing`, and the books are api"]
+
+
+def test_a_story_names_what_it_delivers_once_the_code_has_design_pages(
+    repo: Path, logger: logging.Logger, tmp_path: Path
+) -> None:
+    page = write_design_page(repo)
+
+    assert "no `delivers:` list" in _faults(repo, logger, _story(tmp_path, GOOD))[0]
+    assert _faults(repo, logger, _story(tmp_path, GOOD.replace("lines: [R1]", f'lines: [R1]\ndelivers: ["{page}#signinemail"]'))) == []
+    assert "names no use case or section" in _faults(
+        repo, logger, _story(tmp_path, GOOD.replace("lines: [R1]", f'lines: [R1]\ndelivers: ["{page}#signup"]')))[0]

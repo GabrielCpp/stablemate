@@ -24,6 +24,8 @@ A defect names what the split breaks: a request line, a decision or a book state
 - `missing`: a covered line or decision that no acceptance line proves.
 - `extra`: a story, or a line of one, that serves no covered request line. The repair removes it.
 
+Each story's `delivers` list names the places of a manual or a design page it makes true. Read each place. An acceptance line that contradicts it is `wrong`, and a place no acceptance line of the story proves is `missing`. `breaks` names the place. The page stands, so the repair changes the story.
+
 Every defect blocks. Read the stories together, so you see two that overlap and a line that fell between them. Report no note, no style, no behaviour a story leaves to today, and nothing beyond the request. A limit the milestone accepts as a tradeoff is no defect. A split with no defect returns an empty list.
 
 ## Output
