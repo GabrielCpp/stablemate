@@ -43,15 +43,22 @@ in the inputs, not in the good intentions of the judge.
 *Chooses:* a fresh context with different inputs over a cheaper self-check. Three narrower
 rooms over one well-informed one.
 
-### 3. Every capability is covered in the book
+### 3. Every app has a book, and the book leaves nothing to guess
 
-A capability that ships uncovered is a capability nobody can operate from the book, and
-the book is this toolchain's operational reference. Ostler's bar below says what covered
-means.
+A book is required. Every service this toolchain works on has one, its own packages
+included, and a capability is finished once the book says it. The book is true to the app
+that runs, and each statement in it has one reading. Someone who holds only the book can
+rewrite the app in another language, with other tools, and the people who use it cannot
+tell the two apart. What words cannot carry, such as a picture or a model, is a file kept
+in the book.
 
-*Chooses:* covering a capability in the book over shipping it uncovered. A check that can
-tell success from failure over one that observes a clean exit. An operational answer the
-book can give over one that needs the source.
+A gap is a defect of the book. A builder who meets one reports it and does not fill it
+with a likely answer.
+
+*Chooses:* writing the book first over working on a service that has none. An exact
+statement over one the reader has to interpret. A reported gap over a plausible guess. A
+check that can tell success from failure over one that observes a clean exit. An answer
+the book can give over one that needs the source.
 
 ### 4. Every finding gets an answer
 
@@ -172,11 +179,15 @@ someone watching, the workflow has not recovered. It also rejects a workflow, or
 stage of one, for a process no attended session has finished (aim 9).
 
 **ostler** organises documentation across a repository and manages the service books.
-*Bar:* a book true, complete, sufficient and intelligible enough that running it tests the
-product, and an agent holding nothing but the book can operate the app and explain why it
-behaves as it does. The four properties are defined in the `ostler-book` skill.
-*Rejects:* buying one property with another. Completeness bought by adding a flag nobody
-can read costs intelligibility, and the book has not moved forward.
+*Bar:* a book true, complete, sufficient, intelligible and unambiguous enough that
+running it tests the product, and an agent holding nothing but the book can operate the
+app, explain why it behaves as it does, and rewrite it in any language or tooling so that
+both behave the same. The `ostler-book` skill defines the first four properties.
+Unambiguous means that two builders who never meet cannot build one statement two ways.
+*Rejects:* a silence where two builders could differ. Two calls that share a name hint at a
+link, and the link is a guess until the book states it. A word of the format that fits one
+language or one kind of app. Buying one property with another: completeness bought by
+adding a flag nobody can read costs intelligibility, and the book has not moved forward.
 
 **groom** is the dashboard a person supervises the flow of work from, and the telemetry
 store an agent diagnoses bottlenecks out of. One real-time store, two renderings.
