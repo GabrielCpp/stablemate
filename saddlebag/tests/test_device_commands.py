@@ -276,6 +276,30 @@ def test_a_new_device_whose_list_cannot_be_read_keeps_it(world: World, monkeypat
     assert laptop.others() == ["desktop"]
 
 
+@pytest.mark.parametrize("error", [Unreachable("Connection reset"), DeviceError(SIGN_IN)], ids=["cut", "signed_out"])
+def test_a_device_that_did_not_forget_the_key_stays_listed_so_a_lost_one_is_shut_out(
+    world: World, monkeypatch: pytest.MonkeyPatch, error: DeviceError
+) -> None:
+    commands.add("laptop")
+    commands.add("desktop")
+
+    def cut(_: MemoryLink) -> None:
+        raise error
+
+    with monkeypatch.context() as broken:
+        broken.setattr(MemoryLink, "_leave", cut)
+        with pytest.raises(DeviceError, match="not finished: desktop"):
+            commands.remove("desktop", lost=False)
+
+    assert world.machines["laptop"].others() == ["desktop", "here"]
+
+    world.machines["desktop"].on = False
+    world.present = "laptop"
+    commands.remove("desktop", lost=True)
+
+    assert world.github == {YOURS, "ssh-ed25519 k2"}
+
+
 def test_a_removal_that_one_device_missed_is_finished_by_the_next_run(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     commands.add("laptop")
     commands.add("desktop")

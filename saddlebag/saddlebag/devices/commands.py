@@ -71,6 +71,7 @@ def remove(where: str, *, lost: bool) -> None:
             fleet.reached.append(leaving)
         fleet.take_out(leaving.device)
         fleet.gather(installing=False)
+        fleet.need_all()
         fleet.write([member for member in fleet.members if member is not fleet.here])
         fleet.need_all()
         if leaving is fleet.here:
