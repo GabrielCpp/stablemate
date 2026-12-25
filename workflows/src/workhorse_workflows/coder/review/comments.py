@@ -9,7 +9,7 @@ from workhorse_workflows.coder.qa.check import red_test
 from workhorse_workflows.coder.qa.value import BookPlay, CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, RecordProof
 
 COMMENTS_FILE = "review.md"
-HEAD = "# Review comments\n\nWhat the checker raised on this story, one part per round. The run writes this file and nothing reads it back.\n"
+HEAD = "# Review comments\n\nWhat the checker raised on this story, one part per round, and which comments were kept. The run writes this file and nothing reads it back.\n"
 ROUND = "## Round "
 
 
@@ -36,7 +36,7 @@ def _remark(number: int, remark: QaRemark) -> list[str]:
         f"{number}. **{_line(remark.issue)}**",
         f"   - Where: `{remark.target}`",
         f"   - Kind: {remark.category}",
-        f"   - Cause: {_line(remark.cause)}",
+        f"   - Why: {_line(remark.cause)}",
     ]
 
 
@@ -61,17 +61,18 @@ def _append(spec_dir: str, lines: list[str]) -> str:
 
 @blueprint.node
 def record_comments(logger: logging.Logger, spec_dir: str, result: QaCheckResult, proof: CheckProof, unshown: str = "") -> BookPlay:
-    """Add a round to `review.md` in the spec dir: every comment the checker raised, and whether it went to the builder, stayed a remark or was refused."""
+    """Add a round to `review.md` in the spec dir: every comment the checker raised, and which of them were kept."""
     target = Path(spec_dir) / COMMENTS_FILE
     held = target.read_text(encoding="utf-8") if target.is_file() else HEAD
     number = 1 + held.count(f"\n{ROUND}")
     defects, remarks = (result.defects, result.remarks) if proof.refused else (proof.record.defects, proof.record.remarks)
     raised = [line for n, defect in enumerate(defects, 1) for line in _defect(n, defect)]
     noted = [line for n, remark in enumerate(remarks, 1) for line in _remark(n, remark)]
+    kept = "none kept yet" if proof.refused else f"{len(defects)} kept"
     lines = [
-        f"{len(defects)} defect(s) and {len(remarks)} remark(s)." if raised or noted else "The checker raised no comment.",
-        *_part("Raised, and refused by the run" if proof.refused else "Sent to the builder, each with its failing test", raised),
-        *_part("Remarks, which send nothing back", noted),
+        f"{len(defects) + len(remarks)} comment(s) raised, {kept}." if raised or noted else "The checker raised no comment.",
+        *_part("Not settled, because the run refused the round" if proof.refused else "Kept: a failing test shows each one", raised),
+        *_part("Not kept: no failing test shows them", noted),
         *_part("Why the run sent the round back to the checker", [proof.refused] if proof.refused else []),
         *_part("Asked of the operator", [unshown] if unshown else []),
     ]
