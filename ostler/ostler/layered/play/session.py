@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Collection, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -114,7 +114,7 @@ class Session:
             yield from self.varied(entry)
         for entry in (one for one in self.entries if one not in adding and one not in deleting and one not in self.screens):
             if entry.address == ANYTHING_ELSE:
-                yield from (Asked(entry, {}, "", other=other) for other in self.others(entry))
+                yield from self.elsewhere(entry)
             else:
                 yield Asked(entry, self.base(entry), "")
                 yield from self.varied(entry)
@@ -130,7 +130,8 @@ class Session:
                 if cases.changes(self.ns, entry):
                     yield from (Asked(one, self.base(one), "to have one more") for one in adding[-1:])
                 why = f"when {move.__name__} " + ("gets no answer" if answer is None else f"answers {answer}")
-                yield Asked(entry, self.base(entry), why, told={move: answer})
+                uses = self.elsewhere(entry) if entry.address == ANYTHING_ELSE else [Asked(entry, self.base(entry), "")]
+                yield from (replace(use, why=why, told={move: answer}) for use in uses)
 
     def answers(self, entry: Any) -> Iterator[tuple[Any, Any]]:
         """The other answers of what an entry asks outside, first in what runs before it."""
@@ -214,6 +215,13 @@ class Session:
             same.times += 1
         else:
             self.played.findings.append(finding)
+
+    def elsewhere(self, entry: Any) -> Iterator[Asked]:
+        """Each use no entry has. An argument the entry takes is all that was typed after the program."""
+        arguments = [name for name, source in self.pick.inputs(entry).items() if source.of[0] == "argument"]
+        for other in self.others(entry):
+            typed = other.partition(" ")[2] if entry.on.name == "command" else ""
+            yield Asked(entry, dict.fromkeys(arguments, typed) if typed else {}, "", other=other)
 
     def others(self, entry: Any) -> Iterator[str]:
         """Uses that no entry has: another address, a program with no word, with another word, with one word too many."""

@@ -8,6 +8,7 @@ from layered_breaks import BOOKS
 from layered_crud_app import CrudApp, served
 from layered_lender_app import LenderApp
 from ostler.book.cli import main
+from ostler import words
 from ostler.layered import checking
 from ostler.layered.play import report
 from ostler.layered.play.session import Session
@@ -130,3 +131,14 @@ def test_a_green_play_says_how_much_it_never_tried():
     came.never = ["GetNote, NoteGone"]
 
     assert report.text(MODULE, "local", came).startswith(f"{MODULE} on local: green, 0 wrong, 0 gaps, 1 never tried\n")
+
+
+def test_words_no_command_takes_reach_the_entry_that_answers_them():
+    book = checking.opened(BOOKS / "lender")
+    other = book["AnythingElse"]
+    other.takes = {"typed": words.From("argument", name="WORDS", of=str, starts="")}
+    session = Session(book, BOOKS / "lender", LenderApp(""))
+
+    uses = {each.other: each.sends for each in session.elsewhere(other)}
+    assert uses["add"] == {}
+    assert uses["back ID one-word-too-many"] == {"typed": "ID one-word-too-many"}
