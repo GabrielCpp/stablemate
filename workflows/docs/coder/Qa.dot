@@ -210,7 +210,7 @@ digraph Qa {
     f0__operator__0 -> f0__check__0 [ltail=cluster_f0__operator, lhead=cluster_f0__check];
     f0__operator__0 -> f0__play__0 [ltail=cluster_f0__operator, lhead=cluster_f0__play];
     f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
-    f0__play__13 -> f0__operator__0 [tooltip="question, state, value, carry, mode", ltail=cluster_f0__play, lhead=cluster_f0__operator];
+    f0__play__13 -> f0__operator__0 [tooltip="question, state, value, carry", ltail=cluster_f0__play, lhead=cluster_f0__operator];
     f0__play__13 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__play];
     f0__play__13 -> f0__stamp__0 [tooltip="work", ltail=cluster_f0__play, lhead=cluster_f0__stamp];
     f0__play__13 -> f0__check__0 [tooltip="work, change_read", ltail=cluster_f0__play, lhead=cluster_f0__check];

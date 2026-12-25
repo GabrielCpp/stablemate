@@ -182,11 +182,11 @@ class Qa(Workflow):
         return self._end(work, "refix", [gate(name, overran_text(stopped, output))])
 
     def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | Done | None:
-        """Run the checker's tests again. A changed test goes to the operator, whose answer accepts it as it stands, and a red one to the builder."""
+        """Run the checker's tests again. A changed test goes to the resolver, which accepts the change or restores the test, and a red one to the builder."""
         held = self.call(hold_tests, record, self.output(stack_target))
         if set(held.changed) - set(accepted):
-            question = gate("the checker's tests", changed_tests_text(held.changed))
-            return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed}, mode="operator")
+            question = gate("the checker's tests", changed_tests_text(held.changed, record))
+            return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed})
         if held.red:
             return self._end(work, "refix", [gate("the checker's tests", text) for text in held.red])
         return None

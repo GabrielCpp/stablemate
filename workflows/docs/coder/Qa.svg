@@ -888,7 +888,7 @@
 <!-- f0__play__13&#45;&gt;f0__operator__0 -->
 <g id="edge91" class="edge">
 <title>f0__play__13&#45;&gt;f0__operator__0</title>
-<g id="a_edge91"><a xlink:title="question, state, value, carry, mode">
+<g id="a_edge91"><a xlink:title="question, state, value, carry">
 <path fill="none" stroke="darkblue" d="M195,-4995.21C228.53,-5020.01 247.76,-5006.59 285.1,-5012.31"/>
 <polygon fill="darkblue" stroke="darkblue" points="284.52,-5015.76 295,-5014.21 285.84,-5008.89 284.52,-5015.76"/>
 </a>

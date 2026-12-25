@@ -1812,7 +1812,7 @@ def test_a_refix_commits_the_checkers_tests_before_it_returns(
     assert stack.released == 1, stack.released
 
 
-def test_a_repair_that_changes_the_checkers_test_asks_a_person_whose_answer_lets_it_stand(
+def test_a_repair_that_changes_the_checkers_test_goes_to_the_resolver_whose_answer_lets_it_stand(
     lane: Path,
     git: Callable[..., subprocess.CompletedProcess[str]],
     book: Callable[..., _Book],
@@ -1830,8 +1830,8 @@ def test_a_repair_that_changes_the_checkers_test_asks_a_person_whose_answer_lets
 
     result = drive_flow(_flow(), env(), agent)
 
-    assert [TEST_FILE in str(asked) for asked in resolve.asked] == [True], resolve.asked
-    assert resolve.modes == ["operator"], resolve.modes
+    assert [f"-- {TEST_FILE}" in asked.note and "Restore" in asked.note for asked in resolve.asked] == [True], resolve.asked
+    assert resolve.modes == ["auto"], resolve.modes
     assert result.status == "passed", result
     assert agent.calls == ["qa-check"], agent.calls
 
