@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 SHOWS_SECONDS = 20
@@ -24,10 +24,14 @@ def _seconds(duration: object) -> float:
     return sum(float(amount) * units[unit] for amount, unit in re.findall(r"(\d+(?:\.\d+)?)(us|ms|h|m|s)", str(duration)))
 
 
-def patiently(seconds: float, step: float = 0.1) -> Iterator[None]:
-    """Tries again until `seconds` have passed, and always at least once."""
-    end = time.monotonic() + seconds
+def patiently(
+    seconds: float, step: float = 0.1, *, now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep
+) -> Iterator[None]:
+    """Tries again until a try began with `seconds` passed, so a slow try never takes the last one away."""
+    began = now()
+    end = began + seconds
     yield
-    while time.monotonic() < end:
-        time.sleep(step)
+    while began < end:
+        sleep(step)
+        began = now()
         yield

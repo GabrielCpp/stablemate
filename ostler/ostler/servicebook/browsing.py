@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from mimetypes import guess_type
 from typing import Any
@@ -209,12 +209,14 @@ def open_in(browser: Any, losses: list[str], *, offline: bool = False) -> Open:
     return window
 
 
-def browsing(window: Any, seconds: float, step: float = 0.1) -> Iterator[None]:
-    """Tries again until `seconds` have passed, letting the browser deliver its events between tries."""
-    end, reloads = time.monotonic() + seconds, RELOADS
+def browsing(window: Any, seconds: float, step: float = 0.1, *, now: Callable[[], float] = time.monotonic) -> Iterator[None]:
+    """Tries again until a try began with `seconds` passed, letting the browser deliver its events between tries."""
+    began = now()
+    end, reloads = began + seconds, RELOADS
     yield
-    while time.monotonic() < end:
+    while began < end:
         window.page.wait_for_timeout(step * 1000)
+        began = now()
         if reloads and window.reopened():
-            end, reloads = time.monotonic() + seconds, reloads - 1
+            end, reloads = began + seconds, reloads - 1
         yield
