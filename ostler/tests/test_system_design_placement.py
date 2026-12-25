@@ -1,4 +1,4 @@
-"""Tests for the placement the `code-organization` skill ships: where a page's code goes in each language."""
+"""Tests for the placement the `code-structure` skill ships: where a page's code goes in each language."""
 
 from __future__ import annotations
 
@@ -10,19 +10,19 @@ import pytest
 from ostler.cli import main
 
 SKILLS = Path(__file__).resolve().parents[2] / "base-library" / "library" / "skills" / "architecture"
-ONE_MODULE = '- **Structure**: one module per page, per `code-organization` "One page, one module".\n  - Language: {language}\n'
-VARIANTS = '- **Creation**: factory, per `code-organization` "A role with variants is a package".\n  - Rate variant: Flat Rate, Tiered\n'
-INTERNAL = '- **Structure**: internal, per `code-organization` "Internal".\n'
+ONE_MODULE = '- **Structure**: one module per page, per `code-structure` "One page, one module".\n  - Language: {language}\n'
+VARIANTS = '- **Creation**: factory, per `code-structure` "A role with variants is a package".\n  - Rate variant: Flat Rate, Tiered\n'
+INTERNAL = '- **Structure**: internal, per `code-structure` "Internal".\n'
 
 
 RINGS = (
-    '- **Structure**: ports and adapters, per `hexagonal-architecture` "The three rings".\n'
+    '- **Structure**: ports and adapters, per `code-structure` "The three rings".\n'
     "  - Entry ring: app\n  - Core ring: core\n  - Adapter ring: io\n"
 )
-KINDS = '- **Structure**: by kind, per `code-organization` "By kind".\n  - state: value types\n  - rules: use case\n  - steps: step\n'
-VIEW = '- **Structure**: view, per `hexagonal-architecture` "The three rings".\n'
-VALUE = '- **Structure**: value types, per `hexagonal-architecture` "2. The domain is pure".\n'
-USE_CASE = '- **Structure**: use case, per `hexagonal-architecture` "The three rings".\n'
+KINDS = '- **Structure**: by kind, per `code-structure` "By kind".\n  - state: value types\n  - rules: use case\n  - steps: step\n'
+VIEW = '- **Structure**: view, per `code-structure` "The three rings".\n'
+VALUE = '- **Structure**: value types, per `code-structure` "2. The domain is pure".\n'
+USE_CASE = '- **Structure**: use case, per `code-structure` "The three rings".\n'
 STEP = "- **Behaviour**: step of the pipeline.\n"
 
 
@@ -31,7 +31,7 @@ def _paths(capsys, tmp_path: Path, language: str, own: str = "", system: str = "
     (tmp_path / ".agent-checks.toml").write_text('[design-guard]\n"src/shop" = "shop"\n', encoding="utf-8")
     home = tmp_path / "system-design"
     (home / "shop" / "order-lines").mkdir(parents=True)
-    by_feature = '- **Structure**: by feature, per `code-organization` "By feature".\n'
+    by_feature = '- **Structure**: by feature, per `code-structure` "By feature".\n'
     (home / "shop.md").write_text("# Shop\n\n## Shape\n\n" + ONE_MODULE.format(language=language) + (system or by_feature), encoding="utf-8")
     page = home / "shop" / "order-lines" / "price-book.md"
     page.write_text("# Price Book\n\n## Shape\n\n" + (own or "- **Behaviour**: stateless.\n"), encoding="utf-8")
@@ -80,7 +80,7 @@ def test_an_internal_page_lands_where_its_language_hides_code(capsys, tmp_path, 
 
 
 def test_a_language_with_no_naming_rule_is_refused_by_name(capsys, tmp_path):
-    assert _paths(capsys, tmp_path, "Kotlin") == "`code-organization` cannot place Price Book: no naming rule for the language `kotlin`"
+    assert _paths(capsys, tmp_path, "Kotlin") == "`code-structure` cannot place Price Book: no naming rule for the language `kotlin`"
 
 
 @pytest.mark.parametrize(
