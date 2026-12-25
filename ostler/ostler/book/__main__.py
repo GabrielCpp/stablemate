@@ -1,5 +1,5 @@
 import sys
 
-from ostler.book.cli import main
+from ostler.cli import main
 
-sys.exit(main())
+sys.exit(main(["book", *sys.argv[1:]]))
