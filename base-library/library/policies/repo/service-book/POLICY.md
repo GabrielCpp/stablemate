@@ -45,5 +45,5 @@ all of:
 - `ostler book run <module>` is green on the story's code.
 
 A service with no book gets a book first, from the okf-book workflow
-(`workhorse-okf-book run python_book`) or by hand. The `ostler-book` skill carries
+(`workhorse-okf-book run`) or by hand. The `ostler-book` skill carries
 where the book lives, how its branch lands, the format and the bar.

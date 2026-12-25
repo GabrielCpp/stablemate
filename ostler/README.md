@@ -375,8 +375,8 @@ A decision in a feature's folder explains that feature, and `search` gives its a
 that still lists its elements in `service.py` loads as before.
 
 `book.services` in `agents.yml` lists the services of a repository, such as `services: [api, web, infra]`. `check` then refuses
-a book the list does not name, `system --check` refuses a listed service with no book, and `okf-book` catches the listed
-books up in that order. With no list, the books on disk are the services.
+a book the list does not name, `system --check` refuses a listed service with no book, and `okf-book` keeps the listed
+books in that order. With no list, the books on disk are the services.
 
 `ostler book migrate <module>` sorts an older book that way. Alone it prints the moves it proposes, a line per definition
 or file with its new place, and changes nothing. Correct the lines that are wrong, then give the file back with `--plan`. The
