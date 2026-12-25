@@ -142,6 +142,16 @@ def test_each_case_is_asked_with_the_value_it_names(tmp_path: Path) -> None:
     assert player.report.findings == []
 
 
+def test_a_play_that_asks_for_no_call_works_out_the_cases_of_none(tmp_path: Path) -> None:
+    broken = {**FILES, "desk/notes.py": FILES["desk/notes.py"].replace("match self.filed:", "match self.nothing_by_this_name:")}
+    assert broken != FILES
+
+    player = played(tmp_path, "AJourneyAlone", lambda _: 201, broken)
+
+    assert player.sent == []
+    assert player.report.findings == []
+
+
 def test_an_app_that_ignores_what_a_case_sends_is_a_finding(tmp_path: Path) -> None:
     player = played(tmp_path, "AddNote", lambda _: 201)
 

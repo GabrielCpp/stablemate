@@ -15,13 +15,15 @@ def play_layered_operations(probes: Any) -> None:
     """Auto-play playable cases, Validate single-field bounds, and role refusals for format >= 1 operations."""
     if probes.book.service.format < 1:
         return
-    reader = probes.player.judge.outcomes.reader
-    routes = Routes(reader, probes.library.siblings(probes.book.repository))
     layered_ops = [
         op for op in probes.book.of(words.Operation)
         if asking.layered(op) and not issubclass(op, (words.Heard, words.Tick))
         and (not probes.only or op.__name__ in probes.only)
     ]
+    if not layered_ops:
+        return
+    reader = probes.player.judge.outcomes.reader
+    routes = Routes(reader, probes.library.siblings(probes.book.repository))
     for op in layered_ops:
         CaseRequests(probes, op, routes).play()
         _play_validation_bounds(probes, op, reader)
