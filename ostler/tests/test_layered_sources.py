@@ -245,3 +245,13 @@ def test_check_with_no_book_named_reads_every_book_of_the_repository(desk, capsy
 def test_run_refuses_words_of_the_older_books(desk, capsys):
     assert desk.run("run", "--journey", "Guest") == 2
     assert "Name its entries with --only" in capsys.readouterr().err
+
+
+def test_a_layered_book_plays_on_its_own_stack_only(desk, capsys):
+    assert desk.run("run", "--env", "staging") == 2
+    assert "plays on its own empty stack" in capsys.readouterr().err
+
+
+def test_a_command_of_the_older_books_is_refused_by_name(desk, capsys):
+    assert main(["cases", "services.acme.small"]) == 2
+    assert "has no `cases`" in capsys.readouterr().err

@@ -40,6 +40,8 @@ def run(root: Path, args: argparse.Namespace) -> int:
     """Plays the book on a copy of the stack that starts empty and is taken down after."""
     if any(getattr(args, flag, None) for flag in ("journey", "cells", "parity")):
         return refused(f"{args.service} holds no journeys and no cells. Name its entries with --only")
+    if getattr(args, "env", None):
+        return refused(f"{args.service} plays on its own empty stack, never on `{args.env}`. Leave --env out")
     folder = folder_of(root, args.service)
     if check(root, args):
         return 1
@@ -136,7 +138,7 @@ def every(args: argparse.Namespace, root: Path) -> int | None:
 
 def main(args: argparse.Namespace, root: str) -> int | None:
     """The exit code of a command on a layered book, or None when the older forms answer."""
-    module = getattr(args, "service", None)
+    module = getattr(args, "service", None) or (args.target if args.command == "cases" else None)
     if not module:
         return every(args, Path(root))
     if args.command in ELSEWHERE or not is_layered(folder_of(Path(root), module)):
