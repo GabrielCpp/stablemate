@@ -16,7 +16,7 @@ from workhorse._vendor.stablemate_core import config
 
 from workhorse_workflows.coder.qa import base
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
-from workhorse_workflows.coder.qa.value import BookDecisions, BookPlan, BookPlay, DependentPlays, StackTarget
+from workhorse_workflows.coder.qa.value import BookDecisions, BookPlan, BookPlay, BookReadings, DependentPlays, StackTarget
 
 LOG = logging.getLogger(__name__)
 SERVICE = "from ostler.servicebook import Service\n\nservice = Service(name={name!r}, about='x', entries=(), format=1)\n"
@@ -102,8 +102,12 @@ def test_each_book_is_played_on_the_copy_of_its_service(target: StackTarget, tmp
         reached.append((service, copy))
         return DependentPlays()
 
-    monkeypatch.setattr(base, "book_plan", lambda _log, name, *_a, **_k: BookPlan(service=name, only=["Call"]))
-    monkeypatch.setattr(base, "book_decisions", lambda *_a, **_k: BookDecisions())
+    def read_books(_log: Any, services: list[str], *_a: Any, **_k: Any) -> BookReadings:
+        return BookReadings(
+            decisions={name: BookDecisions() for name in services}, plans={name: BookPlan(service=name, only=["Call"]) for name in services}
+        )
+
+    monkeypatch.setattr(base, "read_books", read_books)
     monkeypatch.setattr(base, "book_run", book_run)
     monkeypatch.setattr(base, "play_dependents", play_dependents)
 

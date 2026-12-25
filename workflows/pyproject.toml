@@ -120,6 +120,7 @@ include = ["src", "tests", "README.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["one_process: ask the books through the real shared process"]
 # `tests/` on the import path, so `from _fakes import StubRunner` resolves from every
 # suite. Stated rather than inherited: the nested suites are packages (`tests/coder/`
 # has an `__init__.py`), so what pytest prepends for them is `tests/` — but only once

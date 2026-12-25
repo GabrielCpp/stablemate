@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from ostler.book.cellselect import PLAYED, UNREACHED
@@ -16,13 +17,12 @@ from ostler.servicebook.loading import is_new_form
 from workhorse_workflows.coder.qa.apps import book_modules, module_name, service_app
 from workhorse_workflows.coder.qa.nodes import BOOK_OUT, CELLS_OUT, play_tool, story_reading
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.qa.value import BookDecisions, FlagDifference, FlagDifferences
+from workhorse_workflows.coder.qa.value import BookDecisions, BookPlay, FlagDifference, FlagDifferences
 from workhorse_workflows.kit import find_book_root
 
 GAP_HEADING = re.compile(r"^## Inputs an? .*decides? on\b")
 GAP_LINE = re.compile(r"^- (?P<screen>[^:]+): .+ at (?P<path>\S+):\d+$")
 UNUSABLE_EXIT = 2
-TOOL_SECONDS = 600.0
 
 
 def _section(text: str, heading: str | re.Pattern[str]) -> list[str]:
@@ -91,6 +91,7 @@ def book_decisions(
     story_id: str = "",
     repo_dir: str = "",
     workspace: str = "",
+    ask: Callable[..., BookPlay] | None = None,
 ) -> BookDecisions:
     """List the cells of the decisions the story's change touched with `ostler book cells`, keep each module's listing in the spec dir for the play, and name the inputs of the touched screens that `ostler book missing` says no condition reads. A book of the three-layer form keeps no listing: its cells are the cases of the calls the selection already plays. A command the tool cannot answer leaves that service with no cells and no gap."""
     sa = service_app(repo_dir, workspace, service)
@@ -109,7 +110,7 @@ def book_decisions(
     changed = changed_paths(logger, app, base, story)
     for module in modules:
         argv = [sys.executable, "-m", "ostler.book", "cells", module, "--app", app, *(["--since", base] if base else []), *(["--story", story] if story else [])]
-        done = play_tool(argv, sa.cwd, TOOL_SECONDS, whole=True)
+        done = (ask or play_tool)(argv, sa.cwd, whole=True)
         logger.info("book cells of %s exited %d", module, done.exit_code)
         if done.exit_code:
             logger.warning("the cells of %s are not selected: %s", module, done.output)
@@ -124,7 +125,7 @@ def book_decisions(
             listing.parent.mkdir(parents=True, exist_ok=True)
             listing.write_text(text, encoding="utf-8")
             held.cells[module] = str(listing)
-        missing = play_tool([sys.executable, "-m", "ostler.book", "missing", module, "--app", app], sa.cwd, TOOL_SECONDS, whole=True)
+        missing = (ask or play_tool)([sys.executable, "-m", "ostler.book", "missing", module, "--app", app], sa.cwd, whole=True)
         logger.info("book missing of %s exited %d", module, missing.exit_code)
         if missing.exit_code == UNUSABLE_EXIT:
             logger.warning("the inputs of %s are not judged: %s", module, missing.output)

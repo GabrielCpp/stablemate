@@ -8,18 +8,17 @@ from typing import Any, ClassVar, Literal
 from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed, dry_run
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app, unproven_changes
+from workhorse_workflows.coder.qa.asking import read_books
 from workhorse_workflows.coder.qa.base import play_base
 from workhorse_workflows.coder.qa.check import hold_tests, read_check
 from workhorse_workflows.coder.review.comments import record_repair
-from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text
+from workhorse_workflows.coder.qa.decisions import gaps_text
 from workhorse_workflows.coder.qa.dependents import play_dependents
 from workhorse_workflows.coder.qa.nodes import (
     AFFECTED_USAGE_EXIT,
     BOOK_OUT,
     ENVIRONMENT_EXIT,
     OUTSIDE_SYSTEM,
-    book_check,
-    book_plan,
     book_scope,
     commit_service_book,
     covered_services,
@@ -167,27 +166,29 @@ class Qa(Workflow):
             return ended
         packages = {name: sa.package if (sa := service_app(self.repo_dir, self.workspace, name)) else find_book_package(self.repo_dir) for name in services}
         labels = {name: module_name(package, name) for name, package in packages.items()}
-        checks = {name: self.call(book_check, name, story=self.ctx.story_id or self.ctx.story_slug) for name in services}
-        if red := [gate(f"ostler book check {labels[name]}", book.output) for name, book in checks.items() if book.exit_code]:
+        read = self.call(read_books, list(services), self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
+        if red := [gate(f"ostler book check {labels[name]}", book.output) for name, book in read.checks.items() if book.exit_code]:
             return self._end(work, "refix", red)
         for name, label in labels.items():
-            held = self.call(book_decisions, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
+            held = read.decisions[name]
             decided.append(held)
             if held.gaps:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
                 return self._end(work, "refix", [gate(f"ostler book missing {label}", gaps_text(held))])
-            plan = self.call(book_plan, name, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
+            plan = read.plans[name]
             plans.append(plan)
             if plan.exit_code == AFFECTED_USAGE_EXIT or plan.uncovered:
                 self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
                 text = uncovered_text(name, plan) if plan.exit_code != AFFECTED_USAGE_EXIT else plan.output
                 return self._end(work, "refix", [gate(f"ostler book affected {label}", text)])
+        for place, (name, label) in enumerate(labels.items()):
+            held, plan = decided[place], plans[place]
             scope = self.call(book_scope, name, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
             owed = [*(plan.owed_reasons if plan.plan == "whole" else []), *([", ".join(scope.shared)] if scope.shared else [])]
             if plan.plan == "whole" and not owed:
                 owed = ["the selection could not narrow the story's change"]
             if owed:
-                plans[-1] = plan = plan.model_copy(update={"owed": owed_summary(owed), "owed_reasons": owed})
+                plans[place] = plan = plan.model_copy(update={"owed": owed_summary(owed), "owed_reasons": owed})
                 self.logger.info("owed to the scheduled whole play for %s: %s", name, plan.owed)
             selected, direct_calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
             direct_titles = list(dict.fromkeys([*selected, *scope.journeys]))
@@ -210,7 +211,7 @@ class Qa(Workflow):
                 return self._red(work, f"ostler book run {label}", play.output, [f"{name}: {title}" for title in play.timeouts])
             calling = self.call(play_dependents, name, plan.dependents, target.copy_of(name).lease, out_dir, list(services), self.ctx.spec_dir)
             if calling.owed:
-                plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
+                plans[place] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
             if calling.exit_code:
                 return self._red(work, f"the books that reach {label}", calling.output, list(calling.timeouts))
         self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)

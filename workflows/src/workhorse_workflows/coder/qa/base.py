@@ -6,9 +6,9 @@ import re
 import shutil
 from pathlib import Path
 
-from workhorse_workflows.coder.qa.decisions import book_decisions
+from workhorse_workflows.coder.qa.asking import read_books
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
-from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, CELLS_OUT, book_plan, book_run
+from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, CELLS_OUT, book_run
 from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT, why_refused
 from workhorse_workflows.coder.review.verdict import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
@@ -58,13 +58,14 @@ def play_base(
     reds: list[BaseRed] = []
     unjudged: list[str] = []
     stopped: list[str] = []
+    read = read_books(logger, services, spec_dir, story_slug, story_id, repo_dir, workspace, checked=False)
     for name in services:
-        plan = book_plan(logger, name, spec_dir, story_slug=story_slug, story_id=story_id, repo_dir=repo_dir, workspace=workspace)
+        plan = read.plans[name]
         if plan.exit_code == AFFECTED_USAGE_EXIT:
             stopped.append(f"{name}: the selection refused the unedited book: {why_refused(plan.output)}")
             continue
         titles, calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
-        cells = book_decisions(logger, name, spec_dir, story_slug=story_slug, story_id=story_id, repo_dir=repo_dir, workspace=workspace).cells
+        cells = read.decisions[name].cells
         if not titles and not calls and not cells:
             continue
         folder = out / name

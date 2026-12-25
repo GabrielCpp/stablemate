@@ -126,11 +126,11 @@ def play_tool(
             exit_code=ENVIRONMENT_EXIT,
             output=f"the command did not end within {minutes} minutes\n{printed}".strip(),
         )
-    return BookPlay(
-        exit_code=done.returncode,
-        output=done.stdout + done.stderr if whole else _tail(done.stdout + done.stderr),
-        timeouts=_timeouts(done.stdout),
-    )
+    return said(done.returncode, done.stdout, done.stderr, whole)
+
+
+def said(code: int, out: str, err: str, whole: bool = False) -> BookPlay:
+    return BookPlay(exit_code=code, output=out + err if whole else _tail(out + err), timeouts=_timeouts(out))
 
 
 def _check_argv(module: str, app: str, *flags: str) -> list[str]:
@@ -166,13 +166,13 @@ def _entries(report: str) -> set[str]:
 
 
 def _touched(
-    logger: logging.Logger, repo_dir: str, workspace: str, since: Callable[[ServiceApp], tuple[str, str]]
+    logger: logging.Logger, repo_dir: str, workspace: str, since: Callable[[ServiceApp], tuple[str, str]], known: list[str]
 ) -> list[str]:
     root = find_book_root(repo_dir)
     touched: list[str] = []
     for name in booked_services(repo_dir, workspace):
         sa = service_app(repo_dir, workspace, name)
-        if sa is None:
+        if sa is None or name in known:
             continue
         base, story = since(sa)
         if not base:
@@ -230,7 +230,7 @@ def covered_services(
             seen[sa.app] = story_reading(logger, sa.app, story_slug, story_id, start)
         return seen[sa.app]
 
-    covered += [name for name in _touched(logger, repo_dir, workspace, since) if name not in covered]
+    covered += _touched(logger, repo_dir, workspace, since, covered)
     logger.info(
         "%d of %d story service(s) have an executable book, %d more reached by the diff",
         declared, len(services or []), len(covered) - declared,
@@ -239,7 +239,7 @@ def covered_services(
 
 
 @blueprint.node
-def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspace: str = "", story: str = "") -> BookPlay:
+def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspace: str = "", story: str = "", ask: Callable[..., BookPlay] | None = None) -> BookPlay:
     """Build everything each module of the service's book declares, with no stack, and return the first red exit code and output tail. With a story, a stamped book is red too while a claim the story changed is unread."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
@@ -247,12 +247,12 @@ def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspa
         return BookPlay(exit_code=2, output=NO_HOLDER.format(name=service))
     play = BookPlay(exit_code=0, output="")
     for module in book_modules(root, sa.package, service):
-        play = play_tool(_check_argv(module, str(sa.app)), sa.cwd)
+        play = (ask or play_tool)(_check_argv(module, str(sa.app)), sa.cwd)
         logger.info("book check of %s exited %d", module, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
         stamped = keeps_stamps(root, module) and _commits_of(logger, str(sa.app), story, "")
-        if stamped and (read := play_tool(_stale_argv(module, str(sa.app), story=story), sa.cwd)).exit_code:
+        if stamped and (read := (ask or play_tool)(_stale_argv(module, str(sa.app), story=story), sa.cwd)).exit_code:
             return BookPlay(exit_code=read.exit_code, output=f"{module}: `ostler book stale {module} --story {story}` still lists claims to read:\n{read.output}")
     return play
 
@@ -456,7 +456,7 @@ def book_plan(
     story_slug: str = "",
     story_id: str = "",
     repo_dir: str = "",
-    workspace: str = "",
+    workspace: str = "", ask: Callable[..., BookPlay] | None = None,
 ) -> BookPlan:
     """Select what to play for one service from the story's diff of the code and of the book with `ostler book affected`, merged over the modules of the book. Nothing needs a running app."""
     root = find_book_root(repo_dir)
@@ -499,7 +499,7 @@ def book_plan(
         folder = out / module if multi else out
         for stale in folder.glob("*-affected.json") if multi else [folder / f"{leaf}-affected.json"]:
             stale.unlink(missing_ok=True)
-        play = play_tool(_affected_argv(module, app, since, str(folder), story), sa.cwd)
+        play = (ask or play_tool)(_affected_argv(module, app, since, str(folder), story), sa.cwd)
         logger.info("book affected of %s exited %d", module, play.exit_code)
         outputs.append(f"{module}:\n{play.output}" if multi else play.output)
         if play.exit_code == 2:
@@ -796,6 +796,7 @@ __all__ = [
     "shared_book_paths",
     "stamp_books_verified",
     "play_tool",
+    "said",
     "story_base_of",
     "story_reading",
     "write_qa_plan",
