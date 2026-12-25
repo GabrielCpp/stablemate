@@ -91,7 +91,7 @@ class KeepBooks(Workflow):
             "app": str(self.app),
             "book_root": str(self.root),
             "folder": folder,
-            "stack": f"{Path(folder).parent.as_posix()}/stack",
+            "stack": f"{books.package_folder(books.service_package(self.app))}/stack",
             "old_book": notes_of(records),
             "scope": "the whole book" if written_whole(records) else "each file of the book you changed or added, and the code its lines in `SOURCES` name",
             "audits": str(records / AUDITS),

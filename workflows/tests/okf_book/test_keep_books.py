@@ -98,6 +98,17 @@ def test_a_book_opened_twice_keeps_its_first_notes(tmp_path: Path, monkeypatch: 
     assert later["red"] == "half written"
 
 
+def test_a_nested_service_has_its_own_folder_and_the_stack_of_its_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = repository(tmp_path)
+    _ = book_says(monkeypatch)
+    flow, runner = keeper(tmp_path, repo, monkeypatch, writes(repo, status="blocked"))
+
+    _ = walk(flow, flow.open([WorkItem(id="shop.web")]))
+
+    said = runner.args_of(OWNER)[0]
+    assert (said["folder"], said["stack"]) == ("services/shop/web", "services/stack")
+
+
 def test_each_red_goes_back_to_the_same_session_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = repository(tmp_path)
     _ = book_says(monkeypatch, check=[(1, "a word is unknown")], run=[(3, "the stack did not start"), (1, "the list is empty")])
