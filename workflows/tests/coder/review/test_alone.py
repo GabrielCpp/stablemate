@@ -53,8 +53,9 @@ def _last(text: str) -> str:
 
 
 def test_a_branch_with_no_story_is_read_and_its_comments_are_kept_in_a_file(
-    topic: Path, git: Git, stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+    topic: Path, git: Git, stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level("INFO")
     defect = _defect(topic, breaks="rule", number=0) | {"rule": "The product page: an export holds every link."}
     remark = {"target": "acme/cli.py", "issue": "the name is vague", "category": "Style", "cause": "one letter"}
     agent = _BranchAgent(topic, READ | {"defects": [defect], "remarks": [remark]}, leaves={TEST_FILE: TEST_TEXT})
@@ -70,6 +71,7 @@ def test_a_branch_with_no_story_is_read_and_its_comments_are_kept_in_a_file(
     assert TEST_FILE in git(topic, "show", "--stat", "--format=", "HEAD").stdout
     assert "Story:" not in git(topic, "log", "-1", "--format=%b").stdout
     assert stack.released == 1
+    assert any("the rule 0 fails" in line and "review.md" in line for line in caplog.messages)
 
 
 def test_a_story_reviewed_alone_leaves_the_record_of_its_own_review_as_it_was(

@@ -262,7 +262,10 @@ class Review(Workflow):
         self._release()
         record = self.call(read_check, self._records, criteria)
         shown = "; ".join(defect.issue for defect in record.defects)
-        self.call(close_comments, self.ctx.spec_dir, self._key, f"finished. A failing test shows each defect: {shown}." if shown else "finished, with no defect.")
+        ending = f"finished. A failing test shows each defect: {shown}." if shown else "finished, with no defect."
+        path = self._comments().path
+        self.call(close_comments, self.ctx.spec_dir, self._key, ending)
+        self.logger.info("the review is %s\nIts comments: %s", ending, path, extra={"activity": True})
         return Done(Outcome(
             status="refix" if record.defects else "passed",
             cases=[defect_case(work, defect) for defect in record.defects],
