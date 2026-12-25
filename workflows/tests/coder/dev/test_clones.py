@@ -129,7 +129,7 @@ def test_a_pair_between_test_files_asks_for_a_shared_test_helper(
 
     (finding,) = check_copies(logger, [str(code_repo)], library_dirs=(str(library),)).findings
 
-    assert "testing-design rule 14" in finding.repair
+    assert "testing rule 14" in finding.repair
     assert "code-structure rule 2.12" not in finding.repair
 
 

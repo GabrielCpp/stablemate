@@ -6,5 +6,5 @@
      add`, giving `--repo`, `--area`, the test, what it showed and how often it failed on each
      side. Take back what you changed for it, name the record in `notes`, and go on. That one
      test no longer holds the gate. Every other test still does.
-   - **It passes there.** The race is this story's{% if has_skill("testing-races") %}: load {{ skill_command("testing-races") }}, and rerun nothing until it is fixed{% else %}. Rerun nothing until it is fixed{% endif %}.
+   - **It passes there.** The race is this story's{% if has_skill("testing") %}: load {{ skill_command("testing") }}, and rerun nothing until it is fixed{% else %}. Rerun nothing until it is fixed{% endif %}.
    Remove the worktree when you are done.

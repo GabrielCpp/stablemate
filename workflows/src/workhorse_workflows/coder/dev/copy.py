@@ -37,7 +37,7 @@ CROSS_BUILD_REPAIR = (
 )
 TEST_REPAIR = (
     "move the repeated setup to one shared test helper both test files use, in this change "
-    "(testing-design rule 14). When the two change for different reasons, add a "
+    "(testing rule 14). When the two change for different reasons, add a "
     f"[[check-clones.coincidence]] entry to {COINCIDENCE_CONFIG} naming both files and two "
     "different reasons instead."
 )
