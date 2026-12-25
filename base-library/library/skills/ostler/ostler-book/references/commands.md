@@ -5,7 +5,7 @@ Every command takes a book's module, such as `services.acme.notes`. `--app` name
 | Command | What it answers | Exit |
 | --- | --- | --- |
 | `ostler book check [module] [--app ROOT]` | Each thing the book leaves unsaid or says wrong. With `--app`, also each line of `SOURCES` whose code moved. With no module, every book of the repository. | 0 when it prints no finding, else 1 |
-| `ostler book run <module> [--only NAME]... [--copy NAME] [--out DIR]` | Plays the entries on a copy of the stack that starts empty and is taken down after. | 0 green, 1 not green, 3 could not judge |
+| `ostler book run <module> [--only NAME]... [--copy NAME] [--out DIR]` | Plays the entries on a copy of the stack that starts empty and is taken down after. With `--only`, the other entries only fill the app. | 0 green, 1 not green, 3 could not judge |
 | `ostler book look <module> [--only PAGE]... [--copy NAME]` | Takes a picture and the measures of each case of each web page into `look/`, and names each file that is new or changed. | 0 taken, 1 a page is not what the book says, 3 could not judge |
 | `ostler book missing <module> --app ROOT [--under FOLDER]...` | Each committed source file no line of `SOURCES` names, reaches or leaves out. | 0 when there is none |
 | `ostler book stale <module> --app ROOT [--since COMMIT] [--story ID]` | Each file of the book whose code moved since it was read, and each new source file. `--since` and `--story` keep to what that work changed. | 0 when current |
