@@ -11,7 +11,7 @@ Load this skill when you are writing or maintaining the repo's **prose entry sur
 `<package>/docs/*.md` files both link to.
 
 This skill does **not** cover the service book under `services/**`. That is a Python model
-ostler plays against the running app. For anything under `services/` load [[ostler-book]]. If
+ostler plays against the running app. For anything under `services/` load [[ostler]]. If
 you are about to create a file there, you are in the wrong skill.
 
 ## The four surfaces, and who pays for them
@@ -24,7 +24,7 @@ The whole discipline follows from *when* each file is read:
 | `AGENTS.md` (nested) | the agent | every turn *touching that subtree* | free elsewhere — this is the budget lever |
 | `README.md` | a human deciding whether/how to use the package | on demand | also the PyPI landing page when published |
 | `<package>/docs/*.md` | whoever follows a link | on demand | unbounded; where long-form belongs |
-| `services/**` | ostler + agents via `ostler book` queries | queried | **not yours** — see [[ostler-book]] |
+| `services/**` | ostler + agents via `ostler book` queries | queried | **not yours** — see [[ostler]] |
 
 `AGENTS.md` is not documentation. It is a standing instruction loaded into every request,
 so every line it carries is a line the agent re-reads forever. Treat it as a budget.
@@ -66,7 +66,7 @@ trimmed on the next pass.
 | relevant only while doing a **task** (writing docs, reviewing, testing, releasing) | a skill — loaded on demand |
 | an explanation of how or why the system works | `README.md` |
 | long-form reference, design rationale, or an ops procedure | `<package>/docs/<TOPIC>.md` |
-| the behavioral spec of a surface, command, or endpoint | `services/**` via [[ostler-book]] |
+| the behavioral spec of a surface, command, or endpoint | `services/**` via [[ostler]] |
 
 The nested `AGENTS.md` is a **context-budget tool**, not filing. Pushing a rule down one
 directory makes it cost nothing on every turn that never goes there. When a root section
@@ -196,7 +196,7 @@ grep -nE '^(hooks|test|check-public):' Makefile
 wc -c AGENTS.md $(grep -oP '(?<=^@)\S+' AGENTS.md)
 
 # 3. Nothing under services/ was hand-written by this change.
-git diff --name-only | grep '^services/' && echo "see [[ostler-book]]"
+git diff --name-only | grep '^services/' && echo "see [[ostler]]"
 ```
 
 Then read the file top to bottom once and ask the admission question of every line. Anything
@@ -204,13 +204,13 @@ that fails it goes to its place in the placement table, or goes away.
 
 ## When to reach for the neighbors
 
-- **A service's behaviour, or anything under `services/**`** → [[ostler-book]].
-- **The planning-graph CLI, epics, stories** → [[ostler-cli]].
+- **A service's behaviour, or anything under `services/**`** → [[ostler]].
+- **The planning-graph CLI, epics, stories** → [[ostler]].
 - **How the material is written, once you know where it goes** — the context pointer and
   what makes it fire, the information hierarchy and the disclosure move down it, completion
-  criteria, leading words, the pruning tests → [[farrier-skills-writing]]. This skill decides
+  criteria, leading words, the pruning tests → [[farrier]]. This skill decides
   *placement*; that one decides *wording*, for an `AGENTS.md` and a skill alike.
 - **Changing a skill, prompt, or pack in the agent library itself** — including this skill —
-  → [[farrier-agent-library]]. Generated adapter copies under `.claude/`, `.codex/` and
+  → [[farrier]]. Generated adapter copies under `.claude/`, `.codex/` and
   `.github/` carry a `do_not_edit` metadata key: edit the library source and re-install
   instead.

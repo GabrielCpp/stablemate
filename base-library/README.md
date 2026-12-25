@@ -13,7 +13,7 @@ farrier install                                   # renders it into a repo
 
 | Path | Contents |
 |---|---|
-| `library/skills/{farrier,groom,ostler,saddlebag,workhorse}/` | the skills documenting the toolchain |
+| `library/skills/stablemate/` | the skills documenting the toolchain, one per tool |
 | `library/skills/method/` | ways of working that hold in any repo: grill, review, diagnose |
 | `library/skills/docs/` | how each kind of page is written and kept: a design, a story, a milestone, a README, a view. A pack names each one, because some hold in any repo and some belong to a tool |
 | `library/skills/{architecture,testing,ui}/` | the cross-language contracts |

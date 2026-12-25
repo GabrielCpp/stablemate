@@ -107,7 +107,7 @@ When tending a live process, the attendant owns every workflow construct (prompt
 gate, tool, stage order) for the run's life without asking permission. The operator retains
 three items: unit definition and acceptance, spending past the run's ceiling, and editing
 output directly. Never edit live run state. Land fixes in the workflow source (for workhorse
-runs, read via `groom-telemetry`, commit, and trigger `reload` via `workhorse-operate` at
+runs, read via `groom`, commit, and trigger `reload` via `workhorse` at
 the next boundary).
 
 When a fix needs a resource the running process holds, compare tax price against lost run

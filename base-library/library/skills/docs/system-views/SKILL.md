@@ -13,7 +13,7 @@ line. The books are replayed against the live apps, so a view is as true as its 
 pinned element says something else, `ostler book pages --stale` lists the view.
 
 A view is a page of the product book, `products/<product>/<slug>.md` in the artifacts folder, or
-`product/<slug>.md` beside `services/` in a repository that keeps its book. The [[ostler-book]]
+`product/<slug>.md` beside `services/` in a repository that keeps its book. The [[ostler]]
 skill owns the page format and the books themselves.
 
 ```
@@ -111,7 +111,7 @@ lands and never refuses on them. A repository that keeps its own book has no lan
 | `says something else:` with the changed lines under it | Change each node, edge or sentence that rests on a changed line. A changed line the page shows nowhere changes nothing in the page. |
 | `is gone` | Find where it went with `ostler book search`. Pin the element that replaced it, or remove what rested on it. |
 | `was never stamped` | Read the element with `explain` and check the page against it. |
-| `is in a book that does not load:` with the error | Repair the book first, following [[ostler-book]]. The view is judged once its books load. |
+| `is in a book that does not load:` with the error | Repair the book first, following [[ostler]]. The view is judged once its books load. |
 
 Stamp once every line is read against the page. A stamp says the page was compared with what its
 pins say now, so it comes last. The refresh is done when `ostler book pages --stale` prints no

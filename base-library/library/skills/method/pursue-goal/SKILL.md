@@ -148,7 +148,7 @@ In Delivery mode, skip steps 3 to 5. Write the acceptance harness as the first t
 dependency-ordered vertical slices under `## Open tracks`, then jump to step 6.
 
 In Improve mode, read recorded evidence before paying for any run: runs, transcripts,
-benchmark results, diffs, and telemetry (`groom-telemetry` for workhorse runs). Transcripts
+benchmark results, diffs, and telemetry (`groom` for workhorse runs). Transcripts
 come first because they show where the process stalled or was misled. Bills show only cost.
 Scan oversized records with a script that counts losses per dimension and names visits to
 read.

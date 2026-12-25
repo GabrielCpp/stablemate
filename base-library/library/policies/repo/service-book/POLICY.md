@@ -1,6 +1,6 @@
 ---
 name: service-book
-description: "The standing rule for a repository that keeps a service book under services/: the book is read before the code for any what, why or how-do-I-reach-it question, through `ostler book search`, `explain` and `decisions` rather than grep, and a story is not done until the book states its behaviour, the decisions it settled are files beside the book, `ostler book check` passes and the book plays green on the story's code. A service that has no book yet gets one, written with the ostler-book skill."
+description: "The standing rule for a repository that keeps a service book under services/: the book is read before the code for any what, why or how-do-I-reach-it question, through `ostler book search`, `explain` and `decisions` rather than grep, and a story is not done until the book states its behaviour, the decisions it settled are files beside the book, `ostler book check` passes and the book plays green on the story's code. A service that has no book yet gets one, written with the ostler skill."
 ---
 
 ## The book comes first
@@ -51,5 +51,5 @@ all of:
 - `ostler book run <module>` is green on the story's code.
 
 A service with no book gets a book first, from the okf-book workflow
-(`workhorse-okf-book run`) or by hand. The `ostler-book` skill carries
+(`workhorse-okf-book run`) or by hand. The `ostler` skill carries
 where the book lives, how its branch lands, the format and the bar.

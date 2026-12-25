@@ -66,7 +66,7 @@ is lost to the next reader. A file is not.
   plan this grill stress-tested with what was at stake. The reader is the next agent about to
   propose the same path. Where the file goes:
 
-  - Where `ostler` is installed, the decisions live in its books. Load [[ostler-book]] and
+  - Where `ostler` is installed, the decisions live in its books. Load [[ostler]] and
     follow its filing reference before you write. It picks the file, finds the folder on this
     machine and says what each header line takes.
   - A plan that lives in a document with its own record, such as a milestone folder, files

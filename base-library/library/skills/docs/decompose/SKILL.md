@@ -53,7 +53,7 @@ product page for what the product does, and restates none of it.
 Run `ostler path manual <slug>` from the code repository. The product's folder is the one
 above the `manuals/` it prints. The design goes in `features/<feature>/` there, at any
 depth, and its manual in `manuals/`. Each page opens with the product page's header, which
-[[ostler-book]] states, and its `status:` says whether the design is approved. The rest of
+[[ostler]] states, and its `status:` says whether the design is approved. The rest of
 this skill applies as written with these differences:
 
 - The front page is the `index.md` of the design's folder, in place of a system page.

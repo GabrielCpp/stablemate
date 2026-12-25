@@ -1,26 +1,13 @@
 description: >
-  Stablemate toolchain skills. For workhorse: writing workflow
-  nodes, writing the prompt a turn dispatches, writing the milestone folder the Author
-  workflow consumes, and operating a live run (find it through groom, then reload,
-  switch or answer it). For farrier: setup, library maintenance, and how to write
-  a document an agent reads. For ostler: the planning-graph CLI and Python API, the executable service book for HTTP and gRPC services,
-  the views drawn across service books, and how to write a repo's README and AGENTS.md. For groom:
-  the operator-gate dashboard and the telemetry store behind it. For saddlebag:
-  signing in and running commands with secrets the agent never sees.
-# The `stablemate/` segment is the library namespace and is stripped from the
-# installed name; the skill names themselves no longer repeat it. Each one says
-# which tool it is about — `ostler`, `groom`, `farrier-setup`,
-# `workhorse-engine`. The installed name already
-# carries the consuming repo's prefix, so `stablemate-ostler` named this repo
-# twice, and every other repo got `<repo>-stablemate-ostler` — a name that reads
-# as "about stablemate" when the skill is about ostler.
+  Stablemate toolchain skills, one per tool under library/skills/stablemate/:
+  farrier (setup, packs, libraries, hooks, commit checks, and skill writing),
+  groom (telemetry, transcripts, operator gates, and dispatch),
+  ostler (planning graph, QA plans, local stacks, and service books),
+  saddlebag (secrets without exposing them),
+  workhorse (launching and operating live runs), and
+  paddock (benchmarking workflows).
 skills:
-  - farrier/*
-  - groom/*
-  - ostler/*
-  - saddlebag/*
-  - workhorse/*
-  - paddock/*
+  - stablemate/*
   - method/change-review
   - docs/repo-docs
   - docs/system-views

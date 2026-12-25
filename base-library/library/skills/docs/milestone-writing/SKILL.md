@@ -1,6 +1,6 @@
 ---
 name: milestone-writing
-description: "Writing the milestone folder the workhorse Author workflow reads: milestone.md, one page per product area, one file per journey, mockup, grill and artifact, and the ready gate. Load when creating, converting, splitting, reviewing or grilling a milestone, or judging if one is ready for Author."
+description: "Write, review, or live-author milestone folders into epics and stories: milestone.md, areas, journeys, mockups, and the ready gate. Load when creating, splitting, grilling, or authoring a milestone."
 tags: [planning, docs]
 applyTo: "**/products/*/milestones/*/**/*.md"
 ---
@@ -204,7 +204,7 @@ delivered, close its records with `ostler backlog prune`.
 | Labels, screen states, counts, timings, exact wording | the manual, the mockup, the design page |
 | How a part works, its files and its stores | the system design book, which `ostler path systems` prints |
 | The design of a format or an artifact the product makes | the product's `features/<feature>/`, as [[decompose]] says |
-| A rule that still binds after the release | a product page, filed as [[ostler-book]] says |
+| A rule that still binds after the release | a product page, filed as [[ostler]] says |
 | Epics, stories, an order of work | Author |
 | Plans, reviews and evidence of one story | the story's `spec/` folder |
 
@@ -268,3 +268,8 @@ milestone back to `proposed` and run the session order from step 4. Then sort it
 - **In between.** Finish it or stop it first. Its owner decides, one at a time.
 
 An epic that serves a non-goal goes with its stories.
+
+
+## Authoring epics and stories in conversation
+
+When splitting an approved milestone into epics and stories live with its owner instead of running Author, read [references/author-session.md](references/author-session.md) and [references/mockups.md](references/mockups.md).
