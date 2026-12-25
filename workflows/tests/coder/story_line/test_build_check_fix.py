@@ -81,15 +81,12 @@ def test_a_book_refix_reaches_the_builder_and_the_books_play_again(
 
 
 def test_qa_is_handed_the_work(
-    epic: Callable[..., Path],
+    booked: Path,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = _booked_epic(epic, write, git)
-    sub = _Sub(repo).install(monkeypatch)
+    sub = _Sub(booked).install(monkeypatch)
 
     drive_flow(Coder(), env(), _Agent())
 

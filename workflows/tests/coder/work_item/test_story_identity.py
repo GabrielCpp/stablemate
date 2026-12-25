@@ -78,7 +78,7 @@ def test_changed_files_without_an_id_still_greps_the_slug(
 
 def test_the_dev_prompt_commits_with_the_minted_story_identity() -> None:
     prompt = (
-        Path(coder.__file__).parent / "dev/prompts/_dev-rules.md"
+        Path(coder.__file__).parent / "dev/prompts/dev-build.md"
     ).read_text(encoding="utf-8")
 
     assert "`Story: {{ workhorse_var('story_id') }}`" in prompt

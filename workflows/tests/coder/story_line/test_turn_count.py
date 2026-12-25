@@ -19,7 +19,7 @@ from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.work_item import work
 from coder.dev.conftest import CheckSetStandIn, CopyStandIn, check_set, copies
 from coder.qa.test_flow import JUDGED, TEST_FILE, TEST_TEXT, _Book, _defect, _Stack, affected_report, book, stack
-from coder.story_line.stubs import _Sub, _booked_epic
+from coder.story_line.stubs import _Sub
 
 __all__ = ["book", "check_set", "copies", "stack"]
 
@@ -68,20 +68,17 @@ class _Pair:
 def test_a_story_takes_a_build_and_a_check_and_one_fix_only_for_a_defect(
     defect: bool,
     turns: list[str],
-    epic: Callable[..., Path],
+    booked: Path,
     book: Callable[..., _Book],
     stack: _Stack,
     check_set: CheckSetStandIn,
     copies: CopyStandIn,
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = _booked_epic(epic, write, git)
     book(plans={"services.app": affected_report(only=["ListThings"])})
-    _Sub(repo).install(monkeypatch)
+    _Sub(booked).install(monkeypatch)
     monkeypatch.setattr(coder_main, "Dev", Dev)
     monkeypatch.setattr(coder_main, "Qa", Qa)
     agent = _Pair(defect, turns)

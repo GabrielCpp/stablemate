@@ -11,7 +11,7 @@ from _epics import epics_root
 from _milestones import write_launch_milestone
 
 
-from coder.story_line.stubs import EPIC, STORY_MD, story_id
+from coder.story_line.stubs import EPIC, STORY_MD, _booked_epic, story_id
 
 
 @pytest.fixture(autouse=True)
@@ -47,6 +47,16 @@ def epic(
         return repo
 
     return _epic
+
+
+@pytest.fixture
+def booked(
+    epic: Callable[..., Path],
+    write: Callable[[Path, str], Path],
+    git: Callable[..., subprocess.CompletedProcess],
+) -> Path:
+    """The repo of an epic of one story whose service has an executable book."""
+    return _booked_epic(epic, write, git)
 
 
 @pytest.fixture
