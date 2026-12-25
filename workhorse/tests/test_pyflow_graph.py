@@ -578,7 +578,7 @@ def test_dot_draws_a_state_as_the_chain_of_steps_it_runs():
     assert "subgraph cluster_f0__start {" in dot
     assert 'f0__start__0 [label="measure' in dot
     assert 'f0__start__1 [label="AGENT record.md\\nNEW session each time", shape=note' in dot
-    assert "f0__start__0 -> f0__start__1 [style=invis]" in dot
+    assert "f0__start__0 -> f0__start__1;" in dot
     assert "gray40" not in dot
     assert "f0__start__1 -> f0__finish__0 [ltail=cluster_f0__start, lhead=cluster_f0__finish]" in dot
     assert "f0____start -> f0__start__0 [lhead=cluster_f0__start]" in dot

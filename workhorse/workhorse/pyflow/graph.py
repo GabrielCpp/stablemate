@@ -7,9 +7,11 @@ import textwrap
 from collections import deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
 from workhorse.pyflow.errors import WorkflowDefinitionError
+from workhorse.pyflow.guards import Guard, call_guards
 from workhorse.pyflow.prompts import dotted_name, prompt_literals, prompt_title, text_title
 from workhorse.pyflow.registry import Registry
 from workhorse.pyflow.turn_session import TurnSession, turn_session
@@ -44,6 +46,7 @@ class Step:
     text: str = ""
     session: TurnSession | None = None
     turns: tuple[Step, ...] = ()
+    guards: tuple[Guard, ...] = ()
 
     @property
     def file(self) -> str:
@@ -73,21 +76,18 @@ class StateNode:
     @property
     def handoffs(self) -> tuple[str, ...]:
         """Sub-workflows reached through `self.handoff(...)`."""
-        return tuple(s.name for s in self.steps if s.kind == "handoff")
+        return tuple(dict.fromkeys(s.name for s in self.steps if s.kind == "handoff"))
 
     @property
     def calls(self) -> tuple[str, ...]:
         """Blueprint nodes reached through `self.call(...)`, in source order."""
-        return tuple(step.name for step in self.steps if step.kind == "call")
+        return tuple(dict.fromkeys(step.name for step in self.steps if step.kind == "call"))
 
     @property
     def prompts(self) -> tuple[str, ...]:
         """Literal prompt paths passed to `self.agent(...)`, in source order."""
-        return tuple(
-            step.name
-            for step in self.steps
-            if step.kind == "agent" and not step.dynamic and not step.inline
-        )
+        turns = (s for s in self.steps if s.kind == "agent" and not s.dynamic and not s.inline)
+        return tuple(dict.fromkeys(s.name for s in turns))
 
 
 @dataclass(frozen=True)
@@ -245,16 +245,21 @@ def _scan(
     workflow_dir: Path | None = None,
     owner: str = "",
     bound: dict[str, str] | None = None,
+    outer: tuple[Guard, ...] | None = None,
 ) -> None:
     """Record every seam this body reaches, following its private helpers and the functions it passes `self` to.
 
-    `bound` holds the string literals the caller passed to the helper this body belongs to.
+    `bound` holds the string literals the caller passed to the helper this body belongs to, and
+    `outer` the sides of the `if`s that call sits under. A state's own body has neither.
     """
     bound = bound or {}
+    guards = call_guards(tree, returns_end=outer is None)
     calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
     for node in sorted(calls, key=lambda call: (call.lineno, call.col_offset)):
         if node in found.consumed:
             continue
+        held = (outer or ()) + guards.get(node, ())
+        step = partial(Step, guards=held)
         inner, reason = _unwrap_because(node)
         if inner is not None:
             found.consumed.add(inner)
@@ -270,22 +275,22 @@ def _scan(
         elif dotted == "self.call":
             ident = _first_ident(node)
             if ident:
-                found.steps.append(Step("call", ident, _doc_summary(names, node.args[0])))
+                found.steps.append(step("call", ident, _doc_summary(names, node.args[0])))
         elif dotted == "self.agent":
             label = _keyword_literal(node, "label")
             session = turn_session(cls, node, tree, names)
             if label is not None:
                 body = _first_literal(node) or ""
                 found.steps.append(
-                    Step("agent", label, text_title(body), inline=True, text=body, session=session)
+                    step("agent", label, text_title(body), inline=True, text=body, session=session)
                 )
                 continue
             prompts = prompt_literals(cls, node, tree)
             for prompt in prompts:
-                found.steps.append(Step("agent", prompt, prompt_title(prompt, workflow_dir), session=session))
+                found.steps.append(step("agent", prompt, prompt_title(prompt, workflow_dir), session=session))
             if not prompts and node.args:
                 found.steps.append(
-                    Step("agent", "?", _unparse(node.args[0]), dynamic=True, session=session)
+                    step("agent", "?", _unparse(node.args[0]), dynamic=True, session=session)
                 )
         elif dotted == "self.pipeline":
             if owner:
@@ -296,14 +301,13 @@ def _scan(
         elif dotted == "self.handoff":
             child = _first_ident(node)
             if child:
-                found.steps.append(Step("handoff", child))
+                found.steps.append(step("handoff", child))
         else:
             fn, me = _helper(cls, node, dotted, names)
             helper = _source_tree(fn, me) if tail not in seen else None
             if helper is not None:
-                seen.add(tail)
                 passed = _literal_args(fn, node, 0 if dotted.startswith("self.") else 1, bound)
-                _scan(cls, helper, found, seen, _names(fn), workflow_dir, owner=owner, bound=passed)
+                _scan(cls, helper, found, seen | {tail}, _names(fn), workflow_dir, owner=owner, bound=passed, outer=held)
 
 
 def _helper(

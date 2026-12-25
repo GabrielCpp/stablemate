@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from jinja2 import Environment, TemplateSyntaxError
@@ -60,7 +61,7 @@ def _inline_problems(graph: FlowGraph, where: str) -> list[str]:
     steps = [
         (node.name, step)
         for node in graph.states
-        for step in node.steps
+        for step in dict.fromkeys(replace(step, guards=()) for step in node.steps)
         if step.kind == "agent" and step.inline
     ]
     counts = Counter(step.name for _, step in steps)

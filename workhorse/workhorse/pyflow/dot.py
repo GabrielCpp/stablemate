@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 import textwrap
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from itertools import takewhile
 
 from workhorse.pyflow.graph import Edge, FlowGraph, StateNode, Step
 from workhorse.pyflow.turn_session import Use
@@ -42,6 +44,8 @@ _SESSION_LEGEND: list[tuple[Use, str]] = [
     ("either", "creates NAME, then reuses it when the turn comes back"),
 ]
 
+_WAY_OUT = 'label="leaves", shape=plaintext, style="", fontsize=9'
+
 _LEGEND = [
     "  subgraph cluster_legend {",
     '    label="legend";',
@@ -55,10 +59,10 @@ _LEGEND = [
     "style=dashed, color=darkorange];",
     '    legend_e -> legend_f [label="done: the flow ends", color=darkgoldenrod];',
     '    subgraph cluster_legend_state {',
-    '      label="a state: what it runs, top to bottom";',
+    '      label="a state: what it runs, along its arrows";',
     '      style="rounded,filled"; fillcolor=lightblue; color=steelblue;',
     '      node [style="filled"];',
-    f'      legend_call [label="a node call\\nits docstring", {_STEP_STYLE["call"]}];',
+    f'      legend_call [label="a node call\\nits docstring;\\ndrawn once, at its first use", {_STEP_STYLE["call"]}];',
     *(
         f'      legend_agent_{use} [label="AGENT prompt.md\\n{meaning}", '
         f'{_STEP_STYLE["agent"]}, fillcolor="{_SESSION_FILL[use]}"];'
@@ -67,18 +71,26 @@ _LEGEND = [
     f'      legend_handoff [label="SUB-WORKFLOW with its own diagram\\nrun to its END, then back here;\\nlists the agent turns inside it", '
     f'{_STEP_STYLE["handoff"]}];',
     f"      legend_call -> {' -> '.join(f'legend_agent_{use}' for use, _ in _SESSION_LEGEND)} -> legend_handoff [style=invis];",
+    '      legend_if [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];',
+    '      legend_then [label="one side of an if", shape=plaintext, style=""]; legend_else [label="the other side", shape=plaintext, style=""];',
+    '      legend_if -> legend_then [label="[condition]", fontsize=9]; legend_if -> legend_else [label="[else]", fontsize=9];',
     '      legend_name [label="One session name is one conversation,\\nin every state and every diagram that shows it.", shape=plaintext, style=""];',
-    "      legend_handoff -> legend_name [style=invis];",
+    "      legend_handoff -> legend_name [style=invis]; legend_name -> legend_if [style=invis];",
     "    }",
     "  }",
 ]
+
+
+_Bubbles = list[tuple[str, Step]]
+_Tails = list[tuple[str, str]]
 
 
 def to_dot(graphs: Sequence[FlowGraph], name: str | None = None) -> str:
     """Render `graphs` to a Graphviz DOT document."""
     lines: list[str] = [f"digraph {_sanitize(name or 'workflow')} {{", _HEADER.rstrip("\n"), ""]
     labels = {graph.workflow: graph.label for graph in graphs}
-    for index, graph in enumerate(graphs):
+    for index, whole in enumerate(graphs):
+        graph = replace(whole, states=tuple(replace(node, steps=_once(node.steps)) for node in whole.states))
         if index:
             lines.append("")
         _emit_flow(graph, lines, prefix=f"f{index}__", labels=labels)
@@ -86,6 +98,14 @@ def to_dot(graphs: Sequence[FlowGraph], name: str | None = None) -> str:
     lines.extend(_LEGEND)
     lines.append("}")
     return "\n".join(lines) + "\n"
+
+
+def _once(steps: Sequence[Step]) -> tuple[Step, ...]:
+    """The steps with a node call the state repeats kept at its first place. Every agent turn and handoff stays."""
+    kept: dict[tuple[object, ...], Step] = {}
+    for step in steps:
+        kept.setdefault((step.name,) if step.kind == "call" else (step.name, step.guards), step)
+    return tuple(kept.values())
 
 
 def _emit_flow(
@@ -123,8 +143,10 @@ def _cluster(prefix: str, node: StateNode) -> str:
 
 
 def _entry(prefix: str, node: StateNode) -> str:
-    """The DOT node an edge into this state points at: its first bubble, else itself."""
-    return f"{_id(prefix, node.name)}__0" if node.steps else _id(prefix, node.name)
+    """The DOT node an edge into this state points at: its first bubble or choice, else itself."""
+    if not node.steps:
+        return _id(prefix, node.name)
+    return f"{_id(prefix, node.name)}__{'if0' if node.steps[0].guards else '0'}"
 
 
 def _exit(prefix: str, node: StateNode) -> str:
@@ -177,9 +199,65 @@ def _emit_state(
             parts = [step.file, step.summary]
         label = _wrapped([part for part in parts if part])
         lines.append(f'      {step_id} [label="{label}", {_step_style(step)}];')
-    for tail, head in zip(ids, ids[1:], strict=False):
-        lines.append(f"      {tail} -> {head} [style=invis];")
+    choices = _Choices(f"{_id(prefix, node.name)}__", lines)
+    choices.leave(choices.follow(list(zip(ids, steps, strict=True)), 0, []))
     lines.append("    }")
+
+
+@dataclass
+class _Choices:
+    """Draws the order a state's bubbles run in, with a diamond where an `if` picks between them."""
+
+    prefix: str
+    lines: list[str]
+    drawn: int = 0
+    left: int = 0
+
+    def follow(self, steps: _Bubbles, depth: int, tails: _Tails) -> _Tails:
+        """Join `steps` one after the other onto `tails`, and answer what the next bubble joins onto."""
+        while steps:
+            step_id, step = steps[0]
+            if len(step.guards) <= depth:
+                self._join(tails, step_id)
+                tails, steps = [(step_id, "")], steps[1:]
+                continue
+            at = step.guards[depth].at
+            held = list(takewhile(lambda one: len(one[1].guards) > depth and one[1].guards[depth].at == at, steps))
+            tails, steps = self._choice(held, depth, tails), steps[len(held) :]
+        return tails
+
+    def _choice(self, steps: _Bubbles, depth: int, tails: _Tails) -> _Tails:
+        """One diamond, with the bubbles of each side of its `if` under the condition that picks them."""
+        guard = steps[0][1].guards[depth]
+        diamond = f"{self.prefix}if{self.drawn}"
+        self.drawn += 1
+        self.lines.append(f'      {diamond} [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];')
+        self._join(tails, diamond)
+        after: _Tails = []
+        for holds, text, ends in (
+            (True, f"[{guard.condition}]", guard.ends_if_true),
+            (False, "[else]", guard.ends_if_false),
+        ):
+            side = [one for one in steps if one[1].guards[depth].holds is holds]
+            left = self.follow(side, depth + 1, [(diamond, text)])
+            if ends:
+                self.leave(left)
+            after += [] if ends else left
+        return after
+
+    def leave(self, tails: _Tails) -> None:
+        """Mark each side of an `if` that runs nothing more and leaves the state."""
+        for tail, text in tails:
+            if text:
+                mark = f"{self.prefix}out{self.left}"
+                self.left += 1
+                self.lines.append(f"      {mark} [{_WAY_OUT}];")
+                self._join([(tail, text)], mark)
+
+    def _join(self, tails: _Tails, head: str) -> None:
+        for tail, text in tails:
+            label = f' [label="{_wrapped([text])}", fontsize=9]' if text else ""
+            self.lines.append(f"      {tail} -> {head}{label};")
 
 
 def _step_style(step: Step) -> str:

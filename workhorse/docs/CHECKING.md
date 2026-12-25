@@ -144,8 +144,12 @@ dot -Tsvg wf.dot -o wf.svg                  # render (needs graphviz)
 
 A workflow is rendered from its states, one dashed cluster per flow, each with its own
 `START` (green circle) and `END` (gold double circle). A state is a rounded blue box
-holding one bubble per step its body runs, stacked top to bottom in source order with no
-arrow between them:
+holding one bubble per step its body runs. Arrows join the bubbles in the notation of a UML
+activity diagram. A diamond is an `if`, a `match` case, an `except` or a conditional
+expression. Each arrow out of it carries the condition that takes it, in brackets, and only
+one of them is taken. `leaves` marks a side that runs nothing more and ends the state. A node
+call a state repeats is drawn once, at its first use. An agent turn and a handoff are drawn
+at every use:
 
 | Bubble | What it is | Caption |
 |---|---|---|
