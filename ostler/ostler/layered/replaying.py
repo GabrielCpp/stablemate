@@ -19,7 +19,7 @@ def pieces(path):
     for file in folder.files(path):
         if file.name == "service.py":
             continue
-        for node in ast.parse(file.read_text()).body:
+        for node in folder.tree(file.read_text()).body:
             if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
                 out[node.name] = node
             elif isinstance(node, ast.Assign):

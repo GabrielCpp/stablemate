@@ -164,6 +164,7 @@ CASES = {
     "one name in two files": (with_file(CRUD, "values/feed.py", "class Note(Record): id = Field(int)\n")),
     "book with no service": (CRUD.replace("#== service.py", "#== front.py")),
     "folder a book does not have": (with_file(CRUD, "helpers/x.py", "x = 1\n")),
+    "rule with examples nobody can read": replaced(joined("crud"), "@rule(", "@rule(((" + repr("a" * 3100) + ",), " + repr("a" * 3100) + "), "),
     "rule that never ends on a value it allows": replaced(
         replaced(joined("maps"), "size: Island.size):\n    \"\"\"Water", "size: Field(int, least=1)):\n    \"\"\"Water"),
         'for d in draws[:size * size]',
@@ -227,5 +228,6 @@ REASONS = {
     "one name in two files": "Note stands in values/feed.py and in values/note.py. A name stands onc",
     "book with no service": "book has no service.py. That file imports every entry, and a book open",
     "folder a book does not have": "helpers/x.py stands in no folder of a book. Those are values, rules, p",
+    "rule with examples nobody can read": "letters, and 3000 is the most. Cut each to the smallest sample",
     "rule that never ends on a value it allows": "in its place is not done after 2 seconds. State the least and the most",
 }

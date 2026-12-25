@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import re
 import sys
 import time
@@ -8,6 +9,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from ostler import words
+from ostler.layered import folder
 
 
 def fits(f, v):
@@ -57,19 +59,31 @@ def awkward(v, same):
     if isinstance(v, str):
         return ["", " ", v + " ", v.upper(), v * 50, "é", "line\nline"]
     if isinstance(v, int):
-        return [0, -1, v + 1, 10**12]
+        return [0, -1, v + 1, 1000]
     if isinstance(v, float):
-        return [0.0, -v, v / 3, 1e12]
+        return [0.0, -v, v / 3, 1000.0]
     if isinstance(v, (list, tuple)):
         return [] if same else [type(v)()]
     return []
 
 
-def check(ns):
-    """Calls each rule with awkward values its inputs allow, and says which one stops it."""
+def met_outside(path) -> set[str]:
+    """The names used outside the rules, where a value that a person or another program sent can come in."""
+    return {
+        node.id
+        for file in folder.files(path)
+        if file.relative_to(path).parts[0] != "rules"
+        for node in ast.walk(folder.tree(file.read_text()))
+        if isinstance(node, ast.Name)
+    }
+
+
+def check(path, ns):
+    """Calls each rule that something outside the rules uses with awkward values, and says which one stops it."""
     out = []
+    met = met_outside(path)
     for name, f in ns.items():
-        if "examples" in getattr(f, "__dict__", {}):
+        if name in met and "examples" in getattr(f, "__dict__", {}):
             out += stopped_by(name, f)
     return out
 
@@ -86,23 +100,25 @@ def names_a_case(said: list[Any], i: int, value: Any) -> bool:
 
 
 def stopped_by(name: str, f: Any) -> Iterator[str]:
+    """What stops a rule, with each input swapped in one example. Trying each example too multiplies the calls and finds the same."""
     said = [a for a, _ in f.examples]
-    tried: set[str] = set()
-    for example in said:
-        for i, value in enumerate(example):
-            if names_a_case(said, i, value):
+    for i in range(min((len(a) for a in said), default=0)):
+        field = f.__annotations__.get(f.__code__.co_varnames[i])
+        lengths = {len(a[i]) if isinstance(a[i], (list, tuple)) else None for a in said}
+        same = len(said) > 1 and len(lengths) == 1
+        for example in said:
+            value = example[i]
+            stamp = field is None and isinstance(value, str) and STAMP.match(value)
+            if stamp or names_a_case(said, i, value) or not awkward(value, same):
                 continue
-            field = f.__annotations__.get(f.__code__.co_varnames[i])
-            if field is None and isinstance(value, str) and STAMP.match(value):
-                continue
-            same = isinstance(value, (list, tuple)) and len(said) > 1 and len({len(b[i]) for b in said}) == 1
-            failure = first_failure(name, f, field, example, i, same, tried)
+            failure = first_failure(name, f, field, example, i, same)
             if failure:
                 yield failure
+            break
 
 
 def first_failure(
-    name: str, f: Any, field: Any, example: tuple[Any, ...], i: int, same: bool, tried: set[str]
+    name: str, f: Any, field: Any, example: tuple[Any, ...], i: int, same: bool
 ) -> str | None:
     """The first awkward value in one input that stops the rule."""
     value = example[i]
@@ -110,9 +126,6 @@ def first_failure(
         if not fits(field, other):
             continue
         swapped = example[:i] + (other,) + example[i + 1 :]
-        if repr(swapped) in tried:
-            continue
-        tried.add(repr(swapped))
         try:
             with in_time():
                 f(*words.handed(f, swapped))

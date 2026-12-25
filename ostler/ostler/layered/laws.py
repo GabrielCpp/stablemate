@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -208,7 +207,7 @@ def check(path: str | Path, ns: dict[str, Any]) -> list[str]:
     out = [
         finding
         for file in folder.files(path)
-        for finding in unrepeatable_moves(ast.parse(file.read_text()), ns)
+        for finding in unrepeatable_moves(folder.tree(file.read_text()), ns)
     ]
     for entry in ns.values():
         if isinstance(entry, type) and issubclass(entry, words.Entry):

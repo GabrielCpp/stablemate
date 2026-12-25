@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ostler import words
+from ostler.layered import folder
 from ostler.layered import walking
 
 
@@ -57,7 +58,7 @@ def calls(core: Any, ns: dict[str, Any]) -> Iterator[tuple[Any, dict[str, ast.ex
 def written_run(core: Any) -> ast.FunctionDef:
     path, first = core.run.__code__.co_filename, core.run.__code__.co_firstlineno
     with open(path, encoding="utf-8") as file:
-        tree = ast.parse(file.read())
+        tree = folder.tree(file.read())
     return next(each for each in ast.walk(tree) if isinstance(each, ast.FunctionDef) and each.lineno == first)
 
 

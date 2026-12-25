@@ -110,7 +110,7 @@ def named_in(tree: ast.AST) -> Counter[str]:
 
 
 def unused_rules(path: str | Path, ns: dict[str, Any]) -> Iterator[str]:
-    body = [node for file in folder.files(path) for node in ast.parse(file.read_text()).body]
+    body = [node for file in folder.files(path) for node in folder.tree(file.read_text()).body]
     tree = ast.Module(body, [])
     rules = {
         node.name: node

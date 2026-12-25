@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import importlib
 import importlib.machinery
 import importlib.util
@@ -74,9 +75,29 @@ def modules(path):
     return out
 
 
+@functools.lru_cache(maxsize=None)
+def tree(text: str) -> ast.Module:
+    """A file of the book, parsed once however many looks read it. No look may change it."""
+    return ast.parse(text)
+
+
+LONGEST_SAMPLES = 3000
+
+
+def long_samples(texts: dict[str, str]) -> Iterator[str]:
+    """The rules whose examples are too long for a person to read."""
+    for at, text in texts.items():
+        for node in tree(text).body:
+            if not (isinstance(node, ast.FunctionDef) and node.decorator_list):
+                continue
+            size = sum(len(ast.get_source_segment(text, one) or "") for one in node.decorator_list)
+            if size > LONGEST_SAMPLES:
+                yield f"{at} gives {node.name} examples of {size} letters, and {LONGEST_SAMPLES} is the most. Cut each to the smallest sample that shows its case, and give a sample that rules share its own file in rules/"
+
+
 def own(text):
     """The names a file defines at its top level."""
-    for node in ast.parse(text).body:
+    for node in tree(text).body:
         if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
             yield node.name, node
         elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
@@ -137,6 +158,7 @@ def check(path, ns):
     yield from forbidden_imports(texts, asked)
     yield from misplaced_files(ns, came, texts, asked)
     yield from unlisted(ns, came, service[0])
+    yield from long_samples(texts)
     yield from unused_files(came, texts, asked)
 
 
@@ -150,7 +172,7 @@ def imported_file(at: str, node: ast.ImportFrom) -> str:
 def forbidden_imports(texts: dict[str, str], asked: dict[tuple[str, str], set[str]]) -> Iterator[str]:
     """Notes in asked who takes what from where, and gives the imports a folder may not make."""
     for at, text in texts.items():
-        for node in ast.walk(ast.parse(text)):
+        for node in ast.walk(tree(text)):
             if not (isinstance(node, ast.ImportFrom) and node.level):
                 continue
             there = imported_file(at, node)
@@ -218,6 +240,6 @@ def unused_files(
     while new:
         new = {there for (there, _), by in asked.items() if by & met} - met
         met |= new
-    told = {n.value for t in texts.values() for n in ast.walk(ast.parse(t)) if isinstance(n, ast.Constant)}
+    told = {n.value for t in texts.values() for n in ast.walk(tree(t)) if isinstance(n, ast.Constant)}
     for at in sorted(a for a in set(texts) - met if not any(n in told for n, f in came.items() if f == a)):
         yield f"nothing in the book uses {at}"

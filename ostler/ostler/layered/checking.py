@@ -51,7 +51,7 @@ def findings(path):
         loose = list(folder.check(path, ns))
         if loose:
             return loose
-        found = [*effects.report(path, ns)[1], *_chained(ns), *awkward.check(ns), *_met_again(ns)]
+        found = [*effects.report(path, ns)[1], *_chained(ns), *awkward.check(path, ns), *_met_again(ns)]
     except Exception as error:
         return [f"{_spot(path, error)}{type(error).__name__}: {error}"]
     return list(dict.fromkeys(found))
@@ -60,7 +60,7 @@ def findings(path):
 def named_files(path):
     """Every file beside the Python that an item of the book names, with the file that names it."""
     for at in folder.files(path):
-        for each in ast.walk(ast.parse(at.read_text(encoding="utf-8"))):
+        for each in ast.walk(folder.tree(at.read_text(encoding="utf-8"))):
             said = each.value if isinstance(each, ast.Constant) else None
             if isinstance(said, str) and said.startswith(("captures/", "look/")) and len(said.split()) == 1:
                 yield at.relative_to(path).as_posix(), said
