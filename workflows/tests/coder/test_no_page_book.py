@@ -39,6 +39,6 @@ def test_a_coder_file_names_no_markdown_book_token(path: Path) -> None:
     assert not hits, "\n".join(hits)
 
 
-def test_the_sweep_covers_a_qa_prompt_and_a_kit_module() -> None:
-    assert any(p.parent.name == "prompts" and p.parent.parent.name == "qa" for p in FILES)
+def test_the_sweep_covers_a_prompt_and_a_kit_module() -> None:
+    assert any(p.parent.name == "prompts" and p.parent.parent.name == "review" for p in FILES)
     assert any(p.name == "runner.py" and p.parent.name == "qa" for p in FILES)

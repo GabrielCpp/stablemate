@@ -1,90 +1,78 @@
 """A story's own review range: its first commit, and the repos that hold its work."""
 from __future__ import annotations
 
+import logging
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
-from jinja2 import Environment, FileSystemLoader
-from workhorse.pyflow.engine import RunEnv
+import pytest
 
-from coder.review.scripted import READ, ScriptedAgent, candidate, read
-from coder.review.test_flow import commit, story_work
-from workhorse_workflows.coder.review import review as review_module
-from workhorse_workflows.coder.review.review import Review
+from workhorse_workflows.coder.review.nodes import resolve_review_target
+from workhorse_workflows.coder.review.value import RepoRange
 
-PROMPTS = Path(review_module.__file__).parent / "prompts"
-
-Drive = Callable[..., Any]
-Env = Callable[..., RunEnv]
-Git = Callable[..., Any]
+Git = Callable[..., subprocess.CompletedProcess[str]]
 Write = Callable[[Path, str], Path]
+Commit = Callable[[str, str], str]
 
 
-def test_a_story_is_read_from_its_own_first_commit(
-    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+@pytest.fixture
+def commit(topic_repos: dict[str, Path], git: Git, write: Write) -> Commit:
+    """Commit one new file of `api` under a story, and return the sha."""
+    api = topic_repos["api"]
+
+    def _commit(name: str, story: str) -> str:
+        write(api / name, f"package {name}\n")
+        git(api, "add", "-A")
+        git(api, "commit", "-qm", f"feat(api): add {name}\n\nStory: {story}")
+        return git(api, "rev-parse", "HEAD").stdout.strip()
+
+    return _commit
+
+
+@pytest.fixture
+def ranges(ambient: dict[str, str]) -> Callable[[str], list[RepoRange]]:
+    def _ranges(story: str) -> list[RepoRange]:
+        where = {name: ambient[name] for name in ("repo_dir", "workspace") if name in ambient}
+        return resolve_review_target(logging.getLogger("test"), story, **where).repos
+
+    return _ranges
+
+
+Ranges = Callable[[str], list[RepoRange]]
+
+
+def test_a_story_is_read_from_its_own_first_commit_in_the_repos_that_hold_its_work(
+    story: str, commit: Commit, ranges: Ranges
 ) -> None:
-    api = workspace["api"]
-    git(api, "reset", "-q", "--hard", "main")
-    commit(git, write, api, "other", "OTHER-1")
-    commit(git, write, api, "mine", story)
-    agent = ScriptedAgent({READ: [read()]})
+    before = commit("other", "OTHER-1")
+    commit("mine", story)
 
-    drive_as(Review(work=story_work(story)), env(), agent)
+    [found] = ranges(story)
 
-    [first] = agent.args_for(READ)
-    assert [(Path(r["path"]).name, r["base"] != "main") for r in first["repos"]] == [("api", True)], first
+    assert Path(found.path).name == "api", found
+    assert found.base == before, found
 
 
-def test_a_repo_with_no_commit_of_the_story_and_a_clean_tree_is_left_out(
-    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
-) -> None:
-    api = workspace["api"]
-    git(api, "reset", "-q", "--hard", "main")
-    commit(git, write, api, "mine", story)
-    agent = ScriptedAgent({READ: [read()]})
+def test_a_story_built_before_others_is_read_without_their_commits(story: str, commit: Commit, ranges: Ranges) -> None:
+    first = commit("mine", story)
+    commit("other", "OTHER-1")
+    last = commit("again", story)
 
-    drive_as(Review(work=story_work(story)), env(), agent)
+    [found] = ranges(story)
 
-    [first] = agent.args_for(READ)
-    assert [Path(r["path"]).name for r in first["repos"]] == ["api"], first
-
-
-def test_a_story_built_before_others_is_read_without_their_commits(
-    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
-) -> None:
-    api = workspace["api"]
-    git(api, "reset", "-q", "--hard", "main")
-    commit(git, write, api, "mine", story)
-    first_own = git(api, "rev-parse", "HEAD").stdout.strip()
-    commit(git, write, api, "other", "OTHER-1")
-    other = git(api, "rev-parse", "HEAD").stdout.strip()
-    commit(git, write, api, "again", story)
-    last_own = git(api, "rev-parse", "HEAD").stdout.strip()
-    agent = ScriptedAgent({READ: [read()]})
-
-    drive_as(Review(work=story_work(story)), env(), agent)
-
-    [args] = agent.args_for(READ)
-    [target] = args["repos"]
-    assert target["commits"] == [first_own, last_own], target
-    prompt = Environment(loader=FileSystemLoader(PROMPTS)).get_template("_review-target.md").render(repos=[target])
-    assert first_own in prompt and last_own in prompt and other not in prompt
+    assert found.commits == [first, last], found
 
 
 def test_a_range_with_no_other_story_is_read_whole(
-    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+    topic_repos: dict[str, Path], story: str, commit: Commit, ranges: Ranges, git: Git
 ) -> None:
-    api = workspace["api"]
-    git(api, "reset", "-q", "--hard", "main")
-    commit(git, write, api, "mine", story)
-    git(api, "commit", "-q", "--allow-empty", "-m", "chore(api): carry no story")
-    agent = ScriptedAgent({READ: [read()]})
+    commit("mine", story)
+    git(topic_repos["api"], "commit", "-q", "--allow-empty", "-m", "chore(api): carry no story")
 
-    drive_as(Review(work=story_work(story)), env(), agent)
+    [found] = ranges(story)
 
-    [args] = agent.args_for(READ)
-    assert [r["commits"] for r in args["repos"]] == [[]], args
+    assert found.commits == [], found
 
 
 SKILL = "---\nname: demo\nmetadata:\n  generated_by: farrier\n---\n\nFollow the library.\n"
@@ -92,10 +80,9 @@ AGENT_CONFIG = "agents:\n  claude: true\nlocalInstructions:\n  - text: Aggregate
 
 
 def test_the_agent_files_farrier_wrote_are_named_as_not_the_change(
-    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+    topic_repos: dict[str, Path], story: str, commit: Commit, ranges: Ranges, write: Write
 ) -> None:
-    api = workspace["api"]
-    git(api, "reset", "-q", "--hard", "main")
+    api = topic_repos["api"]
     write(api / "agents.yml", AGENT_CONFIG)
     write(api / "docs/AGENTS.md", "Written by hand.\n")
     write(api / "AGENTS.md", "Aggregated from the library.\n")
@@ -103,33 +90,24 @@ def test_the_agent_files_farrier_wrote_are_named_as_not_the_change(
     write(api / ".agents/skills/demo/rules/lint.yml", "id: demo\n")
     (api / ".claude/skills").mkdir(parents=True)
     (api / ".claude/skills/demo").symlink_to("../../.agents/skills/demo")
-    git(api, "add", "-A")
-    commit(git, write, api, "mine", story)
-    flagged = candidate() | {"target": f"{api}/.agents/skills/demo/SKILL.md:7"}
-    agent = ScriptedAgent({READ: [read(flagged)]})
+    commit("mine", story)
 
-    report = drive_as(Review(work=story_work(story)), env(), agent)
+    [found] = ranges(story)
 
-    [first] = agent.args_for(READ)
-    assert first["repos"][0]["generated"] == [
+    assert found.generated == [
         ".agents/skills/demo/SKILL.md",
         ".agents/skills/demo/rules/lint.yml",
         ".claude/skills/demo",
         "AGENTS.md",
     ]
-    assert (report.status, report.cases, report.remarks) == ("clean", [], [])
 
 
 def test_a_repo_that_changed_only_agent_files_is_not_reviewed(
-    workspace: dict[str, Path], story: str, env: Env, drive_as: Drive, git: Git, write: Write
+    topic_repos: dict[str, Path], story: str, ranges: Ranges, git: Git, write: Write
 ) -> None:
-    api = workspace["api"]
-    git(api, "reset", "-q", "--hard", "main")
+    api = topic_repos["api"]
     write(api / ".agents/skills/demo/SKILL.md", SKILL)
     git(api, "add", "-A")
     git(api, "commit", "-qm", f"chore(api): refresh the agent files\n\nStory: {story}")
-    agent = ScriptedAgent({})
 
-    report = drive_as(Review(work=story_work(story)), env(), agent)
-
-    assert report.status == "clean" and not agent.args_for(READ)
+    assert ranges(story) == []

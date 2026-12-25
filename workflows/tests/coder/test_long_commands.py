@@ -12,9 +12,7 @@ from workhorse_workflows.coder.role.turn_limit import owner_profile
 PROMPTS = (
     "dev/prompts/dev-build.md",
     "dev/prompts/dev-follow-up.md",
-    "review/prompts/review-read.md",
-    "review/prompts/review-verify.md",
-    "qa/prompts/qa-check.md",
+    "review/prompts/review.md",
 )
 
 

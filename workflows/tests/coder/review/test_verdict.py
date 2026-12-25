@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from workhorse_workflows.coder.qa import base as book_base
-from workhorse_workflows.coder.qa.review import missing_criteria, missing_reds, regression_findings, unmet_findings
+from workhorse_workflows.coder.review.verdict import missing_criteria, missing_reds, regression_findings, unmet_findings
 from workhorse_workflows.coder.qa.value import BaseRed, BaseVerdict, ReviewVerdict
 from workhorse_workflows.coder.work_item.story import criteria_texts, story_criteria
 

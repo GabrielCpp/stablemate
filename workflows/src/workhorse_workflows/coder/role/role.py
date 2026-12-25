@@ -24,7 +24,7 @@ LIBRARY_SUBDIR = Path("library") / "prompts" / "coder"
 
 ROLES: dict[str, str] = {
     "dev-build": "build one story in one conversation: the plan, the code, its tests and the book",
-    "qa-check": "judge a finished story once, and leave a failing test for each defect",
+    "review": "judge the change of a story, and leave a failing test for each defect",
     "ship": "repair a red CI run",
 }
 

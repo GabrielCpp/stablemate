@@ -12,8 +12,9 @@ from workhorse.pyflow import NodeNotRunError
 
 from workhorse_workflows.coder.dev.conversation import brief_path, holds_brief, record_brief, story_chain
 from workhorse_workflows.coder.dev.dev import Dev
-from workhorse_workflows.coder.qa import qa as qa_module
 from workhorse_workflows.coder.qa.qa import Qa
+from workhorse_workflows.coder.review import review as review_module
+from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.work_item import Item, Work
 from workhorse_workflows.coder.qa.stack import stack_target
 from workhorse_workflows.coder.qa.nodes import covered_services
@@ -70,16 +71,15 @@ def spy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Spy:
             run_dir=tmp_path,
         )
 
-    monkeypatch.setattr(Qa, "reset_session", fake_reset)
-    monkeypatch.setattr(Qa, "logger", property(lambda _: logging.getLogger("test")))
-    monkeypatch.setattr(Qa, "_require_engine", fake_require_engine)
-    monkeypatch.setattr(Qa, "_dirs", lambda _: [])
-    monkeypatch.setattr(qa_module, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
+    monkeypatch.setattr(Review, "reset_session", fake_reset)
+    monkeypatch.setattr(Review, "logger", property(lambda _: logging.getLogger("test")))
+    monkeypatch.setattr(Review, "_require_engine", fake_require_engine)
+    monkeypatch.setattr(review_module, "release_copy", lambda _log, *_a, **_k: StackTornDown(torn_down="skipped"))
     return seen
 
 
-def _qa() -> Qa:
-    flow = Qa(work=Work(item=Item(id=STORY, kind="story")))
+def _review() -> Review:
+    flow = Review(work=Work(item=Item(id=STORY, kind="story")))
     flow._ctx = SimpleNamespace(story_slug=STORY, story_id="", story_path="", spec_dir="", story_services=[], worktree="")
     return flow
 
@@ -98,7 +98,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
         story_slug=STORY, story_id="", story_path=str(story_md), spec_dir=str(spec_dir),
         story_services=[], worktree="",
     )
-    for flow_cls in (Qa,):
+    for flow_cls in (Review,):
         monkeypatch.setattr(
             flow_cls,
             "seed_session",
@@ -110,7 +110,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
             lambda _self, node, *a, **k: ctx,
         )
 
-    flow = _qa()
+    flow = _review()
     flow.setup()
     assert story_chain(flow.ctx.story_slug) == f"story:{STORY}"
 
@@ -119,7 +119,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
 
 def test_no_lane_takes_a_session_id_as_a_parameter(spy: _Spy) -> None:
     """A `Workflow` field is settable from outside with `--params`, and a lane pointed at a conversation from outside answers out of that conversation's memory rather than from the tree in front of it."""
-    for flow_cls in (Qa, Dev):
+    for flow_cls in (Qa, Review, Dev):
         assert "session_id" not in flow_cls.model_fields
 
 
@@ -127,8 +127,8 @@ def test_no_lane_takes_a_session_id_as_a_parameter(spy: _Spy) -> None:
 
 def test_the_checker_never_reads_in_the_builder_s_conversation(spy: _Spy) -> None:
     """The checker judges what it finds, so nothing the builder said may reach it."""
-    assert _qa()._session == f"qa-check:{STORY}"
-    assert _qa()._session != story_chain(STORY)
+    assert _review()._session == f"review:{STORY}"
+    assert _review()._session != story_chain(STORY)
 
 
 def _brief(folder: Path) -> Path:

@@ -1,4 +1,4 @@
-"""What one story costs in agent turns, with the real build and the real check."""
+"""What one story costs in agent turns, with the real build, the real check and the real review."""
 from __future__ import annotations
 
 import subprocess
@@ -14,6 +14,7 @@ from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.launch.command import workflow
 from workhorse_workflows.coder.qa import qa as qa_flow
 from workhorse_workflows.coder.qa.qa import Qa
+from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.story_line import story_line as coder_main
 from workhorse_workflows.coder.work_item import work
@@ -40,7 +41,7 @@ class _Pair:
         assert self.turns == self.expected[: len(self.turns)], ctx.as_dict()["report"]
         root = Path(node.cwd)
         spec = Path(ctx.as_dict()["spec_dir"])
-        return f"(scripted) {node.prompt}", self._check(root) if stem == "qa-check" else self._build(root, spec)
+        return f"(scripted) {node.prompt}", self._check(root) if stem == "review" else self._build(root, spec)
 
     def _build(self, root: Path, spec: Path) -> dict[str, Any]:
         spec.mkdir(parents=True, exist_ok=True)
@@ -62,10 +63,10 @@ class _Pair:
 
 @pytest.mark.parametrize(
     ("defect", "turns"),
-    [(False, ["dev-build", "qa-check"]), (True, ["dev-build", "qa-check", "dev-build"])],
+    [(False, ["dev-build", "review"]), (True, ["dev-build", "review", "dev-build"])],
     ids=["clean", "one-defect"],
 )
-def test_a_story_takes_a_build_and_a_check_and_one_fix_only_for_a_defect(
+def test_a_story_takes_a_build_and_a_review_and_one_fix_only_for_a_defect(
     defect: bool,
     turns: list[str],
     booked: Path,
@@ -81,6 +82,7 @@ def test_a_story_takes_a_build_and_a_check_and_one_fix_only_for_a_defect(
     _Sub(booked).install(monkeypatch)
     monkeypatch.setattr(coder_main, "Dev", Dev)
     monkeypatch.setattr(coder_main, "Qa", Qa)
+    monkeypatch.setattr(coder_main, "Review", Review)
     agent = _Pair(defect, turns)
     stood_in = {name: getattr(qa_flow, name) for name in ("stack_target", "ensure_stack", "hold_copy", "release_copy")}
     nodes = workflow.override(check_copies=copies.node, resolve_check_set=check_set.node, **stood_in)

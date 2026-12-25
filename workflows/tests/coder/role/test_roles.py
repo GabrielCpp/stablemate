@@ -25,8 +25,6 @@ MECHANICS = {
     "dev-follow-up",
     "resolve-operator",
     "resolve-replay",
-    "review-read",
-    "review-verify",
 }
 
 
@@ -39,7 +37,7 @@ def _flow(name: str, repo_dir: Path, library_dirs: tuple[str, ...] = ()) -> obje
 
 def test_the_sweep_found_prompt_directories():
     """The guard against a glob that silently matches nothing after another move."""
-    assert len(PROMPT_DIRS) >= 6, [d.parent.name for d in PROMPT_DIRS]
+    assert len(PROMPT_DIRS) >= 5, [d.parent.name for d in PROMPT_DIRS]
 
 
 def test_every_role_has_an_envelope_the_workflow_ships():
@@ -124,11 +122,11 @@ def test_with_no_layers_the_envelope_renders_alone(tmp_path):
 
 def test_the_envelope_is_the_calling_flows_own_copy(tmp_path):
     """The same role, two flows, two files — which is the whole point of taking `flow`."""
-    assert roles.turn(_flow("qa", tmp_path), "qa-check", returns=BuildResult).prompt == (
-        "qa/prompts/qa-check.md"
+    assert roles.turn(_flow("review", tmp_path), "review", returns=BuildResult).prompt == (
+        "review/prompts/review.md"
     )
-    assert roles.turn(_flow("dev", tmp_path), "qa-check", returns=BuildResult).prompt == (
-        "dev/prompts/qa-check.md"
+    assert roles.turn(_flow("dev", tmp_path), "review", returns=BuildResult).prompt == (
+        "dev/prompts/review.md"
     )
 
 
@@ -167,12 +165,12 @@ def test_one_repo_override_serves_every_flows_copy(tmp_path):
     (repo / "go").mkdir()
     (repo / "go" / "plan.md").write_text("the repo's own")
     (repo / "agents.yml").write_text(
-        yaml.safe_dump({"prompts": {"qa-check": "go/plan.md"}})
+        yaml.safe_dump({"prompts": {"review": "go/plan.md"}})
     )
 
-    for name in ("qa", "dev"):
-        turn = roles.turn(_flow(name, repo), "qa-check", returns=BuildResult)
-        assert turn.prompt == f"{name}/prompts/qa-check.md"
+    for name in ("review", "dev"):
+        turn = roles.turn(_flow(name, repo), "review", returns=BuildResult)
+        assert turn.prompt == f"{name}/prompts/review.md"
         body = Path(turn.args["_body_dir"]) / Path(turn.args["body_template"]).name
         assert body.read_text() == "the repo's own"
 

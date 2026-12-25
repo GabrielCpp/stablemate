@@ -53,7 +53,7 @@ def owner_options(session: str, turn_s: float, dirs: list[str]) -> dict[str, Any
         "timeout": turn_s,
         "deadline": turn_s,
         "silence": SILENCE_S,
-        "profile": owner_profile("qa"),
+        "profile": owner_profile("review"),
         "session": session,
         "add_dirs": dirs,
     }

@@ -1,1 +1,1 @@
-"""`review`: the reading of one item's unread commits, in fresh sessions."""
+"""`review`: a fresh session that judges one story and proves each defect with a failing test."""

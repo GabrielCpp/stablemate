@@ -1,8 +1,6 @@
-"""The review flow's nodes: its target, the checkout it must leave alone and its report."""
+"""The review flow's nodes: the change to read, and the decisions the story wrote."""
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 from pathlib import Path
 
@@ -11,13 +9,11 @@ from ostler.book.decisions import parse
 from ostler.book.sources import story_commits
 from workhorse.pyflow import WorkflowFailed
 
-from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.run_branch.story_base import story_base, without_other_stories
-from workhorse_workflows.coder.review.value import CheckoutState, RepoRange, ReviewOutcome, ReviewTarget
+from workhorse_workflows.coder.review.value import RepoRange, ReviewTarget
 from workhorse_workflows.kit import (
     branch_exists,
-    current_branch,
     find_book_root,
     head_sha,
     open_repo,
@@ -25,21 +21,12 @@ from workhorse_workflows.kit import (
 )
 from workhorse_workflows.kit.agent_files import changed_paths, generated_paths
 
-REPORT_MD = "review.md"
-REPORT_JSON = "review.json"
-
-
 def _stub_target(*_args: object, **_kwargs: object) -> ReviewTarget:
     """`resolve_review_target` under `--dry-run`: one repository with a change to read."""
     return ReviewTarget(
         repos=[RepoRange(path="/dry-run/repo", base="main", head="0" * 40, dirty=False)],
         workspace_paths=["/dry-run/repo"],
     )
-
-
-def _stub_state(*_args: object, **_kwargs: object) -> CheckoutState:
-    """`checkout_state` under `--dry-run`: one repository, unchanged between calls."""
-    return CheckoutState(states={"/dry-run/repo": "dry-run"})
 
 
 def _porcelain(path: str) -> str:
@@ -145,56 +132,4 @@ def written_decisions(logger: logging.Logger, story_id: str, repo_dir: str = "")
     return [str(p) for p in pages]
 
 
-def _digest(path: str, porcelain: str | None = None) -> str:
-    """One hash over a repo's head, branch, status, diff against HEAD and untracked file contents."""
-    repo = open_repo(path)
-    status = _porcelain(path) if porcelain is None else porcelain
-    digest = hashlib.sha256()
-    for part in (head_sha(path), current_branch(path), status, repo.git.diff("HEAD")):
-        digest.update(part.encode())
-        digest.update(b"\0")
-    for name in sorted(repo.untracked_files):
-        digest.update(name.encode())
-        digest.update(b"\0")
-        try:
-            digest.update((Path(path) / name).read_bytes())
-        except OSError:
-            digest.update(b"unreadable")
-        digest.update(b"\0")
-    return digest.hexdigest()
-
-
-@blueprint.node(stub=_stub_state)
-def checkout_state(logger: logging.Logger, paths: list[str]) -> CheckoutState:
-    """A digest of each repository's head, branch and working tree, read and never changed."""
-    porcelain = {path: _porcelain(path) for path in paths}
-    states = {path: _digest(path, porcelain[path]) for path in paths}
-    logger.info("read the checkout of %d repo(s)", len(states))
-    return CheckoutState(states=states, porcelain=porcelain)
-
-
-def _save(folder: str, report: ReviewOutcome) -> Path:
-    """`review.json` under `folder`, written as the report holds it."""
-    root = Path(folder)
-    root.mkdir(parents=True, exist_ok=True)
-    path = root / REPORT_JSON
-    path.write_text(json.dumps(report.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
-    return path
-
-
-@blueprint.node
-def write_review_report(logger: logging.Logger, report: ReviewOutcome, run_dir: str) -> ReviewOutcome:
-    """Write `review.md` and `review.json` under the run directory."""
-    path = _save(run_dir, report)
-    path.with_name(REPORT_MD).write_text(render(report), encoding="utf-8")
-    logger.info("wrote the review report to %s", path.with_name(REPORT_MD))
-    return report
-
-
-__all__ = [
-    "REPORT_JSON",
-    "REPORT_MD",
-    "checkout_state",
-    "resolve_review_target",
-    "write_review_report",
-]
+__all__ = ["resolve_review_target", "written_decisions"]

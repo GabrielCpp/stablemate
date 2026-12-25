@@ -10,7 +10,7 @@ from typing import Any
 from workhorse import inbox
 from workhorse.templates import render
 
-from coder.qa.test_flow import JUDGED, STORY, _Agent, _Book, _flow, _Stack, book, lane, stack
+from coder.qa.test_flow import JUDGED, STORY, _Agent, _Book, _review, _Stack, book, lane, stack
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.value import RuleConflict
 from workhorse_workflows.coder.role import role
@@ -33,7 +33,7 @@ def test_a_conflict_the_checker_reports_reaches_the_operator_and_the_story_passe
     lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., Any], drive_flow: Callable[..., Any], tmp_path: Path
 ) -> None:
     book()
-    result = drive_flow(_flow(), env(), _Agent(lane, JUDGED | {"conflicts": [CONFLICT]}))
+    result = drive_flow(_review(), env(), _Agent(lane, JUDGED | {"conflicts": [CONFLICT]}))
 
     assert result.status == "passed", result
     [message] = _messages(tmp_path)
@@ -76,11 +76,11 @@ def test_the_checker_is_handed_the_decisions_the_story_wrote_and_no_other(
     git(lane, "commit", "-qm", "docs: decisions")
     agent = _Agent(lane)
 
-    drive_flow(_flow(), env(), agent)
+    drive_flow(_review(), env(), agent)
 
     assert agent.args[0]["written_decisions"] == [str(mine)], agent.args[0]["written_decisions"]
     coder = Path(role.__file__).resolve().parent.parent
     asked = agent.args[0]
-    assert "approve nothing" in render("qa/prompts/qa-check.md", asked, coder)
-    assert "another planned story delivers" in render("qa/prompts/qa-check.md", asked, coder)
-    assert "approve nothing" not in render("qa/prompts/qa-check.md", asked | {"written_decisions": []}, coder)
+    assert "approve nothing" in render("review/prompts/review.md", asked, coder)
+    assert "another planned story delivers" in render("review/prompts/review.md", asked, coder)
+    assert "approve nothing" not in render("review/prompts/review.md", asked | {"written_decisions": []}, coder)

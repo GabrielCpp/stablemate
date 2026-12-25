@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import hashlib
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from workhorse.worklist import WorkItem
 
 STORY = "story"
@@ -19,6 +19,12 @@ class Work(BaseModel):
     item: Item
     note: str = ""
     problems: list[str] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_story_id(cls, value: Any) -> Any:
+        """Read a bare story id as the work on that story, so a person can start a subflow with it."""
+        return {"item": {"id": value, "kind": STORY}} if isinstance(value, str) and value else value
 
     def told(self, note: str) -> Work:
         """This work with `note` as its one text for the subflow."""

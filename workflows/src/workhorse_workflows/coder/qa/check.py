@@ -205,6 +205,15 @@ def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
     return all("\n" + "\n".join(run) + "\n" in now for run in runs if run)
 
 
+def _red_head(defect: QaDefect) -> str:
+    return f"`{defect.test}`, run by `{defect.command}` in `{defect.repo}`:"
+
+
+def red_test(defect: QaDefect, held: RecordProof) -> bool:
+    """Whether the defect's test is one of those `hold_tests` saw fail."""
+    return any(red.startswith(_red_head(defect)) for red in held.red)
+
+
 @blueprint.node
 def hold_tests(logger: logging.Logger, record: CheckRecord, stack: StackTarget) -> RecordProof:
     """Compare the checker's tests with the commit that wrote them, and run each one again."""
@@ -218,7 +227,7 @@ def hold_tests(logger: logging.Logger, record: CheckRecord, stack: StackTarget) 
     for defect in record.defects:
         code, output = _ran(defect, defect.repo, stack)
         if code or any(mark in output for mark in NOTHING_RAN):
-            red.append(f"`{defect.test}`, run by `{defect.command}` in `{defect.repo}`:\n\n{output[-OUTPUT_TAIL:]}")
+            red.append(f"{_red_head(defect)}\n\n{output[-OUTPUT_TAIL:]}")
     logger.info("%d of the checker's %d test(s) are red, %d file(s) changed", len(red), len(record.defects), len(changed))
     return RecordProof(changed=changed, red=red)
 
@@ -252,6 +261,7 @@ __all__ = [
     "open_check",
     "prove_tests",
     "read_check",
+    "red_test",
     "remark_item",
     "without_generated",
     "stored_check",

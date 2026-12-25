@@ -11,7 +11,7 @@ from workhorse.runner.spec import AgentNode
 from workhorse_workflows import coder
 
 SEARCHING = {
-    "qa-check": "qa/prompts/qa-check.md",
+    "review": "review/prompts/review.md",
     "resolve-operator": "resolve/prompts/resolve-operator.md",
 }
 
@@ -50,13 +50,13 @@ def test_a_turn_lists_the_pages_and_reads_each(prompt: str) -> None:
     assert "/business/" not in text
 
 
-@pytest.mark.parametrize("prompt", ["qa/prompts/qa-check.md", "resolve/prompts/resolve-operator.md"])
+@pytest.mark.parametrize("prompt", ["review/prompts/review.md", "resolve/prompts/resolve-operator.md"])
 def test_a_judging_turn_states_the_order_of_authority(prompt: str) -> None:
     assert "company, team, product, service decision, story" in _flat(prompt, book_root="/book")
 
 
 def test_the_checker_reports_a_conflict_between_levels() -> None:
-    text = _flat("qa/prompts/qa-check.md")
+    text = _flat("review/prompts/review.md")
     assert "give the pair one entry in `conflicts`, settle neither side" in text
 
 
@@ -83,9 +83,9 @@ def test_the_resolver_marks_a_product_page_that_may_belong_to_the_team_book() ->
 
 
 def test_the_checker_reports_a_criterion_that_contradicts_a_page() -> None:
-    assert "contradicts a company, team or product page" in _render("qa/prompts/qa-check.md")
+    assert "contradicts a company, team or product page" in _render("review/prompts/review.md")
 
 
 def test_the_checker_never_cites_a_step_that_observed_nothing() -> None:
-    text = _render("qa/prompts/qa-check.md")
+    text = _render("review/prompts/review.md")
     assert "model, app and result cells are empty observed nothing" in text

@@ -10,7 +10,7 @@ from workhorse_workflows.coder.role import role
 
 CODER = Path(role.__file__).resolve().parent.parent
 PROMPTS = (
-    "qa/prompts/qa-check.md",
+    "review/prompts/review.md",
     "dev/prompts/dev-build.md",
 )
 

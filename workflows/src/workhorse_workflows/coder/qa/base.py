@@ -10,7 +10,7 @@ from workhorse_workflows.coder.qa.decisions import book_decisions
 from workhorse_workflows.coder.qa.dependents import BASE_FILE, DEPENDENTS_OUT, play_dependents
 from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, CELLS_OUT, book_plan, book_run
 from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT, why_refused
-from workhorse_workflows.coder.qa.review import by_criterion, by_flag, by_red, red_label
+from workhorse_workflows.coder.review.verdict import by_criterion, by_flag, by_red, red_label
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.value import (
     BasePlay,

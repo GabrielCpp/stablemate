@@ -135,12 +135,15 @@ class _Sub:
         self.calls: list[str] = []
         self.seen: list[_StubFlow] = []
         self.checks: list[Outcome] = []
+        self.reviews: list[Outcome] = []
+        self.reviewed: set[str] = set()
         self.run_dir = Path()
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> _Sub:
         for name, reply in (
             ("Dev", self._dev),
             ("Qa", self._qa),
+            ("Review", self._review),
             ("Resolve", lambda _child: self.resolve_text),
         ):
             monkeypatch.setattr(coder_main, name, self._flow(name, reply))
@@ -209,8 +212,13 @@ class _Sub:
         tree = self._tree(child)
         self.dirty_at_qa = _dirty(tree).splitlines()
         status = self.qa_statuses.pop(0) if self.qa_statuses else self.qa_status
-        self._leave_behind(tree, story_of(child.work.item))
-        return self.checks.pop(0) if self.checks else Outcome(status=status)
+        story = story_of(child.work.item)
+        self._leave_behind(tree, story)
+        return self.checks.pop(0) if self.checks else Outcome(status=status, checked=story in self.reviewed)
+
+    def _review(self, child: _StubFlow) -> Outcome:
+        self.reviewed.add(story_of(child.work.item))
+        return self.reviews.pop(0) if self.reviews else Outcome(status="passed", checked=True)
 
     def _join(self, child: _StubFlow) -> Joined:
         return Joined(reds=self.join_reds.pop(0) if self.join_reds else [])

@@ -13,7 +13,7 @@ from workhorse_workflows import coder
 OWNER_PROMPTS = {
     "dev-build": "dev/prompts/dev-build.md",
     "dev-follow-up": "dev/prompts/dev-follow-up.md",
-    "qa-check": "qa/prompts/qa-check.md",
+    "review": "review/prompts/review.md",
     "ship": "ship/prompts/ship.md",
 }
 

@@ -12,10 +12,10 @@ import pytest
 from workhorse.pyflow.engine import RunEnv
 from workhorse.templates import render
 
-from coder.qa.test_flow import JUDGED, TEST_FILE, TEST_TEXT, _Agent, _Book, _defect, _flow, _spec_dir, _Stack, book, lane, stack, stack_lease
+from coder.qa.test_flow import JUDGED, TEST_FILE, TEST_TEXT, _Agent, _Book, _defect, _flow, _review, _spec_dir, _Stack, book, lane, stack, stack_lease
 from workhorse_workflows.coder.qa import nodes as book_nodes
 from workhorse_workflows.coder.qa.decisions import book_decisions, parse_cells, parse_flag_differences, parse_gaps, read_flag_differences
-from workhorse_workflows.coder.qa.review import flag_findings, missing_flags, review_gaps
+from workhorse_workflows.coder.review.verdict import flag_findings, missing_flags, review_gaps
 from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.qa.value import FlagDifference, FlagVerdict, QaCheckResult
 
@@ -82,6 +82,11 @@ class _DecidedLane:
     def drive(self, agent: _Agent) -> Any:
         return self.drive_flow(_flow(), self.env(), agent)
 
+    def judge(self, agent: _Agent) -> Any:
+        """Play the story, then have it reviewed."""
+        assert self.drive(agent).status == "passed"
+        return self.drive_flow(_review(), self.env(), agent)
+
 
 @pytest.fixture
 def decided(
@@ -136,7 +141,7 @@ def test_a_gap_on_a_screen_and_file_the_story_left_alone_holds_nothing(decided: 
     result = decided.drive(agent)
 
     assert result.status == "passed", result
-    assert len(scripted.argv["missing"]) == 1 and agent.counts() == {"qa-check": 1}
+    assert len(scripted.argv["missing"]) == 1 and agent.calls == []
 
 
 def test_the_cells_are_listed_in_the_plan_and_played_with_parity(decided: _DecidedLane) -> None:
@@ -171,7 +176,7 @@ def test_a_red_parity_play_goes_back_to_the_developer(decided: _DecidedLane) -> 
 def _judged(decided: _DecidedLane, *replies: dict[str, Any], leaves: dict[str, str] | None = None) -> tuple[Any, _Agent]:
     decided.book(cells=CELLS, missing=("",), run=(0, 0), reports={2: PARITY})
     agent = _Agent(decided.repo, *replies, leaves=leaves)
-    return decided.drive(agent), agent
+    return decided.judge(agent), agent
 
 
 def test_the_declared_differences_reach_the_checker_and_a_claimed_one_passes(decided: _DecidedLane) -> None:
@@ -183,7 +188,7 @@ def test_the_declared_differences_reach_the_checker_and_a_claimed_one_passes(dec
     assert "claimed" in (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
 
 
-def test_a_difference_judged_harm_goes_back_to_the_developer_unstamped(decided: _DecidedLane) -> None:
+def test_a_difference_judged_harm_goes_back_to_the_developer(decided: _DecidedLane) -> None:
     defect = _defect(decided.repo, "flag difference", 1, "acme/todo.ts:12")
     result, _ = _judged(decided, JUDGED | {"flag_verdicts": [HARM], "defects": [defect]}, leaves={TEST_FILE: TEST_TEXT})
 
@@ -204,7 +209,7 @@ def test_a_run_with_no_declared_difference_asks_the_checker_for_none(decided: _D
     decided.book(cells=CELLS, missing=("",), run=(0, 0))
     agent = _Agent(decided.repo)
 
-    result = decided.drive(agent)
+    result = decided.judge(agent)
 
     assert result.status == "passed", result
     assert agent.args[0]["flag_differences"] == []
@@ -217,7 +222,7 @@ def test_the_base_play_plays_the_cells_so_an_old_fault_in_one_is_known_before_th
     claimed = {"red": 1, "verdict": "book", "evidence": "the book sent no address"}
     agent = _Agent(decided.repo, JUDGED | {"base_verdicts": [claimed]})
 
-    decided.drive(agent)
+    decided.judge(agent)
 
     second = scripted.argv["run"][1]
     out = _spec_dir() / "qa" / "base" / "api" / "cells" / "services.api"
@@ -257,8 +262,8 @@ def test_the_check_prompt_lists_the_differences_and_their_verdicts(tmp_path: Pat
     coder = Path(role.__file__).resolve().parent.parent
     held = [{"service": "services.api", "line": DIFFERENCE, "report": "r.md"}]
 
-    check = render("qa/prompts/qa-check.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"], "flag_differences": held}, coder)
-    bare = render("qa/prompts/qa-check.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"]}, coder)
+    check = render("review/prompts/review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"], "flag_differences": held}, coder)
+    bare = render("review/prompts/review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"]}, coder)
 
     assert f"1. `services.api`: {DIFFERENCE}" in check
     assert "`flag_verdicts`" in check and "`claimed`" in check and "`harm`" in check

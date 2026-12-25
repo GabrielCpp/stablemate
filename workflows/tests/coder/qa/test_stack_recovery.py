@@ -1,4 +1,4 @@
-"""Operator stack recovery in the book lane before the checker's turn."""
+"""Operator stack recovery in the book lane before the plays."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -14,7 +14,7 @@ from coder.qa.test_flow import _Agent, _Book, _flow, _Stack, book, lane, stack
 __all__ = ["book", "lane", "stack"]
 
 
-def test_a_stack_repaired_by_the_operator_is_brought_up_before_the_checker_starts(
+def test_a_stack_repaired_by_the_operator_is_brought_up_before_the_books_play(
     lane: Path,
     book: Callable[..., _Book],
     stack: _Stack,
@@ -23,7 +23,7 @@ def test_a_stack_repaired_by_the_operator_is_brought_up_before_the_checker_start
     resolve: _Resolve,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Once the operator repairs SSO or Docker and answers, the lane must bring the stack up before the checker runs."""
+    """Once the operator repairs SSO or Docker and answers, the lane must bring the stack up before the books play."""
     stack.ready = "no"
     book()
     agent = _Agent(lane)
@@ -39,7 +39,7 @@ def test_a_stack_repaired_by_the_operator_is_brought_up_before_the_checker_start
 
     assert result.status == "passed", result
     assert stack.ensured == 2, stack.ensured
-    assert agent.counts() == {"qa-check": 1}, agent.counts()
+    assert agent.calls == [], agent.calls
 
 
 def test_play_re_ensures_stack_when_hold_copy_reports_copy_is_gone(

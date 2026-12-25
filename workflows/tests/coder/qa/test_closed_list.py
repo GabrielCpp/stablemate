@@ -18,7 +18,7 @@ def repaired(based: _BasedLane) -> _BasedLane:
     """The lane after a first pass sent its story back and the builder repaired it."""
     based.book()
     agent = _unmet(based.repo)
-    result = based.drive(agent)
+    result = based.judge(agent)
     assert result.status == "refix", result
     agent.build("fixed.txt")
     return based
@@ -61,7 +61,7 @@ def test_a_play_still_red_after_the_repair_goes_back_to_the_developer(repaired: 
     assert "ostler book run services.api" in result.problems[0], result.problems
 
 
-def test_changed_criteria_have_the_story_checked_again(repaired: _BasedLane) -> None:
+def test_changed_criteria_have_the_story_reviewed_again(repaired: _BasedLane) -> None:
     """The kept check judged other promises, so nobody has judged the new ones."""
     story = next(_spec_dir().parent.glob("story.md"))
     story.write_text(story.read_text(encoding="utf-8").replace("- the thing is fast", "- the thing is small"), encoding="utf-8")
@@ -71,5 +71,5 @@ def test_changed_criteria_have_the_story_checked_again(repaired: _BasedLane) -> 
     result = repaired.drive(agent)
 
     assert result.status == "passed", result
-    assert agent.calls == ["qa-check"], agent.calls
-    assert agent.args[0]["criteria"] == ["the thing exists", "the thing is small"], agent.args[0]["criteria"]
+    assert not result.checked, result
+    assert agent.calls == [], agent.calls

@@ -24,7 +24,7 @@ def test_coder_has_no_commit_delivery() -> None:
         Coder.model_validate({"branch": "ACME-3"})
 
 
-def test_every_handoff_passes_turn_minutes() -> None:
+def test_every_handoff_to_a_flow_with_agent_turns_passes_turn_minutes() -> None:
     tree = ast.parse(Path(coder_main.__file__).read_text(encoding="utf-8"))
     handoffs = [
         node
@@ -36,11 +36,14 @@ def test_every_handoff_passes_turn_minutes() -> None:
 
     assert handoffs
     inherited = "turn_minutes" in Coder.injects
+    taking: set[str] = set()
     for call in handoffs:
         child = getattr(coder_main, ast.unparse(call.args[0]))
         passed = "turn_minutes" in {k.arg for k in call.keywords}
-        takes = "turn_minutes" in child.model_fields
-        assert passed or (inherited and takes), ast.unparse(call)
+        if "turn_minutes" in child.model_fields:
+            taking.add(child.__name__)
+            assert passed or inherited, ast.unparse(call)
+    assert {"Dev", "Review"} <= taking, taking
 
 
 @pytest.mark.parametrize("value", [0, -1, 1.5, "abc"])

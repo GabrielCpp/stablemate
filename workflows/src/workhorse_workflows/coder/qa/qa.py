@@ -1,25 +1,23 @@
-"""The run plays a story's service books against its code, then one fresh checker checks the story."""
+"""The run plays a story's service books against its code, and the tests its checker left."""
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import PositiveInt
-from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFailed, dry_run
+from workhorse.pyflow import Continue, Done, Workflow, WorkflowFailed, dry_run
 
-from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
-from workhorse_workflows.coder.qa.base import play_base, read_base_play, write_qa_review
-from workhorse_workflows.coder.qa.check import close_check, defect_case, hold_tests, open_check, prove_tests, read_check, remark_item, without_generated
-from workhorse_workflows.coder.qa.conflicts import tell_conflicts
-from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
+from workhorse_workflows.coder.qa.apps import module_name, service_app, unproven_changes
+from workhorse_workflows.coder.qa.base import play_base
+from workhorse_workflows.coder.qa.check import hold_tests, read_check
+from workhorse_workflows.coder.review.comments import record_repair
+from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text
 from workhorse_workflows.coder.qa.dependents import play_dependents
 from workhorse_workflows.coder.qa.nodes import (
     AFFECTED_USAGE_EXIT,
     BOOK_OUT,
     ENVIRONMENT_EXIT,
     OUTSIDE_SYSTEM,
-    PLAN_FILE,
     book_check,
     book_plan,
     book_scope,
@@ -33,21 +31,14 @@ from workhorse_workflows.coder.qa.nodes import (
 from workhorse_workflows.coder.qa.limit import note_overrun
 from workhorse_workflows.coder.qa.replay import replay
 from workhorse_workflows.coder.qa.reports import changed_tests_text, gate, overran_again_text, overran_text, uncovered_text, unnarrowed_text, unproven_text, unselected_text
-from workhorse_workflows.coder.qa.review import judged_findings, review_gaps, unshown_text
-from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.review.nodes import resolve_review_target, written_decisions
-from workhorse_workflows.coder.role import role
 from workhorse_workflows.coder.resolve.resolve import Resolve
-from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES, cut_notes, owner_options, turn_seconds
-from workhorse_workflows.coder.dev.plan import resolve_impl_context
-from workhorse_workflows.coder.qa.value import BaseRed, BookDecisions, BookPlan, CheckRecord, QaCheckResult
+from workhorse_workflows.coder.qa.value import BookDecisions, BookPlan, CheckRecord
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
-from workhorse_workflows.coder.work_item import Item, Outcome, Work, epic_of, labels_of, story_folder, story_of
+from workhorse_workflows.coder.work_item import Outcome, Work, epic_of, labels_of, story_folder, story_of
 from workhorse_workflows.coder.work_item.story import prepare_story, story_criteria
 from workhorse_workflows.coder.work_item.value import StoryPaths
-from workhorse_workflows.kit import book_args, find_book_package
-from workhorse_workflows.kit.leased_env import scoped_envs
+from workhorse_workflows.kit import find_book_package
 from workhorse_workflows.kit.qa.runner import copy_lease
 
 
@@ -58,7 +49,6 @@ class Qa(Workflow):
     work: Work
     target_env: Literal["local", "dev"] = "local"
     operator_mode: Literal["auto", "human", "operator"] = "auto"
-    turn_minutes: PositiveInt = TURN_MINUTES
 
     injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
     ENGINE_WORKTREE: ClassVar[bool] = False
@@ -75,10 +65,6 @@ class Qa(Workflow):
         """Which work item this run is on: what the run's activity line shows."""
         return labels_of(self.work.item)
 
-    @property
-    def _session(self) -> str:
-        return f"qa-check:{self.ctx.story_slug}"
-
     def _lease(self) -> str:
         """The stack copy this run holds: one per run dir, the same across a resume."""
         return copy_lease("qa", hashlib.sha256(str(self.run_dir).encode()).hexdigest()[:12])
@@ -94,10 +80,6 @@ class Qa(Workflow):
     def _epic(self) -> str:
         return self.ctx.story_epic or epic_of(self.work.item)
 
-    def _dirs(self) -> list[str]:
-        """The repos this story's plan touches: every agent turn's `add_dirs`."""
-        return list(self.output(resolve_impl_context).affected_repo_paths)
-
     def _release(self) -> None:
         """Tear down this run's stack copy: the next pass proves changed code, so it builds a new one."""
         self.call(release_copy, self.output(stack_target))
@@ -109,16 +91,15 @@ class Qa(Workflow):
         stack = self.call(ensure_stack, target)
         if stack.ready == "no":
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
-            return Continue(stack, self.operator, question=question, state=state, value=work, carry=carry)
+            return Continue(stack, self.operator, question=question, state=state, value=work, carry=carry).because("the stack is not up: ask")
         return None
 
-    def _end(self, work: Work, status: Literal["passed", "refix"], problems: list[str] | None = None, cases: list[Item] | None = None) -> Done:
-        """End the pass: release the stack copy, and say what is red, what the operator answered and what the checker remarked."""
+    def _end(self, work: Work, status: Literal["passed", "refix"], problems: list[str] | None = None) -> Done:
+        """End the pass: release the stack copy, and say what is red, what the operator answered and whether the story was reviewed."""
         self._release()
         record = self.call(read_check, self.ctx.spec_dir, self._criteria())
-        remarks = [remark_item(self.work, remark) for remark in record.remarks]
         told = [gate("the operator's answer", work.note)] if status == "refix" and work.note else []
-        return Done(Outcome(status=status, problems=[*(problems or []), *told], cases=cases or [], remarks=remarks, checked=record.closed))
+        return Done(Outcome(status=status, problems=[*(problems or []), *told], checked=record.closed)).because("the pass ends: passed, or back to dev")
 
     def operator(
         self, question: str, state: str, value: Work, carry: dict[str, Any] | None = None,
@@ -126,7 +107,7 @@ class Qa(Workflow):
     ) -> Continue:
         """Ask through resolve, then enter the state again with the answer as the work's note."""
         answer = self.handoff(Resolve, ask=value.told(question), operator_mode=mode)
-        return Continue(None, getattr(self, state), work=value.told(answer), **(carry or {}))
+        return Continue(None, getattr(self, state), work=value.told(answer), **(carry or {})).because("answered: back to the state that asked")
 
     def start(self, work: Work | None = None) -> Continue | Done:
         """Find the story's covered services, bring a stack copy up for them, and play the old books once. A story that changed product files no book covers goes to the operator, never past the proof."""
@@ -137,62 +118,41 @@ class Qa(Workflow):
             unproven = self.call(unproven_changes, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id).paths
             if unproven and work is None:
                 question = gate("the books this story needs", unproven_text(unproven))
-                return Continue(covered, self.operator, question=question, state="start", value=self.work, mode="operator")
+                return Continue(covered, self.operator, question=question, state="start", value=self.work, mode="operator").because("changed files no book covers: ask")
             self.logger.info("no service of %s has an executable book, and %s", self.ctx.story_slug, "the operator accepted it" if unproven else "it changed no product file")
-            return Done(Outcome(status="passed"))
+            return Done(Outcome(status="passed")).because("no book to play")
         work = work or self.work
         self.call(snapshot_worktree_state)
-        self.call(resolve_impl_context, self.ctx.spec_dir)
         self.call(story_base_of, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id, services=covered.services)
         target = self.call(stack_target, self.ctx.story_slug, self._lease(), services=list(covered.services))
         stack = self.call(ensure_stack, target)
         if stack.ready == "no":
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
-            return Continue(stack, self.operator, question=question, state="start", value=work)
+            return Continue(stack, self.operator, question=question, state="start", value=work).because("the stack is not up: ask")
         self.call(play_base, list(covered.services), target, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
-        return Continue(stack, self.play, work=work)
-
-    def _check_args(self) -> dict[str, Any]:
-        """What the checker reads about the story and its services."""
-        return {
-            "story_path": self.ctx.story_path,
-            "spec_dir": self.ctx.spec_dir,
-            "story_slug": self.ctx.story_slug,
-            "story_id": self.ctx.story_id,
-            "epic": self._epic(),
-            **book_args(self.repo_dir),
-            "target_env": self.target_env,
-            "services": self.output(covered_services).services,
-            "story_base": self.output(story_base_of).base,
-            "service_apps": service_apps(self.repo_dir, self.workspace, self.output(covered_services).services, self.output(story_base_of).bases),
-            "base_reds": [red.model_dump() for red in self._base_reds()],
-            "criteria": self._criteria(),
-        }
-
-    def _base_reds(self) -> list[BaseRed]:
-        """The plays of the books as they stood at story start that the story's app failed."""
-        return self.call(read_base_play, self.ctx.spec_dir).reds
+        return Continue(stack, self.play, work=work).because("the stack is up")
 
     def _red(self, work: Work, name: str, output: str, stopped: list[str]) -> Continue | Done:
         """Hand a red play to the builder, or to the operator when a journey outlived its own limit again after a repair."""
         again = self.call(note_overrun, self.ctx.spec_dir, stopped, list(self.output(covered_services).services)).again if stopped else []
         if again:
             question = gate(name, overran_again_text(again, output))
-            return Continue(None, self.operator, question=question, state="play", value=work)
+            return Continue(None, self.operator, question=question, state="play", value=work).because("over its time twice: ask")
         return self._end(work, "refix", [gate(name, overran_text(stopped, output))])
 
     def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | Done | None:
         """Run the checker's tests again. A changed test goes to the resolver, which accepts the change or restores the test, and a red one to the builder."""
         held = self.call(hold_tests, record, self.output(stack_target))
+        self.call(record_repair, self.ctx.spec_dir, record, held)
         if set(held.changed) - set(accepted):
             question = gate("the checker's tests", changed_tests_text(held.changed, record))
-            return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed})
+            return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed}).because("the checker's test was changed: ask")
         if held.red:
             return self._end(work, "refix", [gate("the checker's tests", text) for text in held.red])
         return None
 
     def play(self, work: Work, accepted: list[str] | None = None) -> Continue | Done:
-        """Check every covered service's book, then play what `ostler book affected` selects from the story's diff. Anything red ends the pass for the builder. All green goes to the checker, or to the stamp when the story was already checked and its tests hold."""
+        """Check every covered service's book, then play what `ostler book affected` selects from the story's diff. Anything red ends the pass for the builder. All green goes to the stamp."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
         out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
@@ -245,7 +205,7 @@ class Qa(Workflow):
             self.call(write_qa_plan, self.ctx.spec_dir, plans, exits, decided)
             if play.exit_code == ENVIRONMENT_EXIT:
                 question = gate(f"ostler book run {label}", play.output)
-                return Continue(play, self.operator, question=question, state="play", value=work)
+                return Continue(play, self.operator, question=question, state="play", value=work).because("the play could not run: ask")
             if play.exit_code:
                 return self._red(work, f"ostler book run {label}", play.output, [f"{name}: {title}" for title in play.timeouts])
             calling = self.call(play_dependents, name, plan.dependents, target.copy_of(name).lease, out_dir, list(services), self.ctx.spec_dir)
@@ -260,60 +220,7 @@ class Qa(Workflow):
             text = unnarrowed_text(owed_reasons) if owed_reasons else unselected_text(total, plans)
             return self._end(work, "refix", [gate("the story's plays", text)])
         ready = work.facing([]).told("")
-        if checked.closed:
-            return Continue(None, self.stamp, work=ready)
-        return Continue(None, self.check, work=ready, change_read=list(dict.fromkeys(plan.read for plan in plans if plan.read)))
-
-    @churn_detector(max=2)
-    def check(self, work: Work, change_read: list[str] | None = None) -> Continue | Done:
-        """Run one fresh turn that checks the story and leaves a failing test for each defect, then prove those tests on the builder's code."""
-        criteria = self._criteria()
-        reds = self._base_reds()
-        flags = self.call(read_flag_differences, self.ctx.spec_dir).differences
-        services = list(self.output(covered_services).services)
-        target = self.output(stack_target)
-        spec = Path(self.ctx.spec_dir)
-        carry = {"change_read": change_read}
-        if parked := self._hold_or_ensure(work, "check", carry):
-            return parked
-        change = self.call(resolve_review_target, self.ctx.story_id, self.ctx.story_path, self.ctx.spec_dir, self.ctx.story_slug)
-        self.call(open_check, self.ctx.spec_dir, criteria)
-        if not (work.problems or work.note):
-            self.reset_session(self._session)
-        self.logger.info("checking %d criteria of %s", len(criteria), self.ctx.story_slug, extra={"activity": True})
-        turn = role.turn(self, "qa-check", returns=QaCheckResult)
-        try:
-            with scoped_envs(target.env):
-                result: QaCheckResult = self.agent(
-                    turn.prompt, returns=turn.returns, **owner_options(self._session, turn_seconds(self.turn_minutes), self._dirs()),
-                    args=turn.args | self._check_args() | {
-                        "flag_differences": [flag.model_dump() for flag in flags],
-                        "written_decisions": self.call(written_decisions, self.ctx.story_id),
-                        "repos": [repo.model_dump() for repo in change.repos],
-                        "change_read": change_read or [], "qa_plan": str(spec / PLAN_FILE),
-                        "play_reports": str(spec / BOOK_OUT), "copies": [held.model_dump() for held in target.copies],
-                        "report": "\n\n".join(work.problems), "operator_context": work.note,
-                    },
-                )
-        except AgentTimeout as exc:
-            return Continue(None, self.operator, question=cut_notes("The check", exc), state="check", value=work, carry=carry)
-        if result.blocked:
-            return Continue(result, self.operator, question=result.notes, state="check", value=work, carry=carry)
-        if gaps := review_gaps(result, len(criteria), len(reds), len(flags)):
-            return Continue(result, self.check, work=work.facing([gate("the check", gaps)]), **carry)
-        result = without_generated(result, change.repos)
-        proof = self.call(prove_tests, self.ctx.spec_dir, result, services, target, self.ctx.story_slug, self.ctx.story_id, self._preexisting())
-        if proof.refused:
-            return Continue(result, self.check, work=work.facing([gate("the check", proof.refused)]), **carry)
-        if result.conflicts:
-            self.call(tell_conflicts, str(self.run_dir), self.ctx.story_slug, result.conflicts)
-        self.call(write_qa_review, self.ctx.spec_dir, criteria, result.verdicts, reds, result.base_verdicts, flags, result.flag_verdicts)
-        if unshown := unshown_text(judged_findings(result, criteria, reds, flags, self.ctx.story_path), proof.record.defects):
-            return Continue(result, self.operator, question=gate("the check", unshown), state="check", value=work.facing([]), carry=carry, mode="operator")
-        self.call(close_check, self.ctx.spec_dir)
-        if proof.record.defects:
-            return self._end(work, "refix", cases=[defect_case(work, defect) for defect in proof.record.defects])
-        return Continue(None, self.stamp, work=work.facing([]))
+        return Continue(None, self.stamp, work=ready).because("every play is green")
 
     def stamp(self, work: Work) -> Continue | Done:
         """Record the commit each book was judged at, commit the books, and pass."""

@@ -1,4 +1,4 @@
-"""The story line's one loop: build every case, play them, read the new code for the missing ones."""
+"""The story line's one loop: build the story, play it, have it reviewed once, and repair what is red."""
 from __future__ import annotations
 
 import subprocess
@@ -22,62 +22,31 @@ from coder.story_line.stubs import EPIC, OutcomeStatus, _Agent, _StubFlow, _Sub,
 from _epics import epics_root
 
 
-def test_a_red_play_files_each_case_against_the_item_and_sends_the_story_back_to_its_builder(
+def test_a_review_files_each_case_against_the_item_and_sends_the_story_back_to_its_builder(
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """QA's red cases land on the worklist as cases of the story, and the builder is handed them."""
+    """The defects a review proved land on the worklist as cases of the story, and the builder is handed them."""
     repo = epic()
 
     class _Refixing(_Sub):
-        def _qa(self, child: _StubFlow) -> Outcome:
-            if self.calls.count("Qa") != 1:
-                return Outcome(status="passed")
+        def _review(self, child: _StubFlow) -> Outcome:
+            super()._review(child)
             found = case(child.work, "acme/src/links.py:12", "relative url accepted")
-            return Outcome(status="refix", cases=[found])
+            return Outcome(status="refix", cases=[found], checked=True)
 
     sub = _Refixing(repo).install(monkeypatch)
     run_env = env()
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls.count("Dev") == 2, sub.calls
-    assert sub.calls.count("Qa") == 2, sub.calls
+    assert sub.calls == ["Dev", "Qa", "Review", "Dev", "Qa"], sub.calls
     filed = work.worklist(run_env.writer.run_dir).items(CASE)
     assert [d.payload["summary"] for d in filed] == ["acme/src/links.py:12: relative url accepted"], filed
     assert all(d.id.startswith(f"{story_of(sub.calls_to('Qa')[0].work.item)}") for d in filed)
     assert sub.calls_to("Dev")[1].work.problems == [f"{filed[0].id}: acme/src/links.py:12: relative url accepted"]
-
-
-def test_a_book_refix_reaches_the_builder_and_the_books_play_again(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A claim the service book proves false goes back to the builder, and the books judge the code that answers it."""
-    repo = _booked_epic(epic, write, git)
-
-    class _Refixing(_Sub):
-        def _qa(self, child: _StubFlow) -> Outcome:
-            outcome = super()._qa(child)
-            if outcome.status == "refix":
-                return Outcome(status="refix", cases=[case(child.work, "acme/services/api", "the claim fails")])
-            return outcome
-
-    sub = _Refixing(repo, qa_statuses=["refix", "passed"]).install(monkeypatch)
-    run_env = env()
-
-    drive_flow(Coder(), run_env, _Agent())
-
-    assert sub.calls.count("Qa") == 2, sub.calls
-    assert sub.calls.count("Dev") == 2, sub.calls
-    filed = work.worklist(run_env.writer.run_dir).items(CASE)
-    assert [d.payload["summary"] for d in filed] == ["acme/services/api: the claim fails"], filed
 
 
 def test_qa_is_handed_the_work(
@@ -107,7 +76,7 @@ def test_a_refix_goes_back_to_dev_and_is_played_again(
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Dev", "Qa", "Dev", "Qa"], sub.calls
+    assert sub.calls == ["Dev", "Qa", "Dev", "Qa", "Review"], sub.calls
 
 
 def test_an_item_with_no_open_finding_commits_without_a_second_dev_turn(
@@ -145,7 +114,7 @@ def _line(item: str, n: int) -> str:
     return f"{item}/case-{n}: src/links.py:{n}: case {n} is missed Rule: rule {n} Source: criterion {n}"
 
 
-FOUND = ["Dev", "Qa", "Dev", "Qa"]
+FOUND = ["Dev", "Qa", "Review", "Dev", "Qa"]
 
 
 @pytest.mark.parametrize("step", range(1, len(FOUND) + 1), ids=[f"{n}-{name}" for n, name in enumerate(FOUND, 1)])
@@ -160,7 +129,7 @@ def test_a_run_killed_at_any_step_resumes_on_that_step_with_every_case_found(
     repo = epic()
     found = Outcome(status="refix", cases=[_case("STORY-1", 1), _case("STORY-1", 2)], checked=True)
     killed = _Sub(repo, killed_at=step).install(monkeypatch)
-    killed.checks = [found]
+    killed.reviews = [found]
     run_env = env()
     run_dir = run_env.writer.run_dir
 
@@ -169,7 +138,10 @@ def test_a_run_killed_at_any_step_resumes_on_that_step_with_every_case_found(
 
     resume = read_resume(parse_checkpoint((run_dir / ArtifactWriter.CHECKPOINT_FILE).read_text()))
     sub = _Sub(repo).install(monkeypatch)
-    sub.checks = [found] if step <= FOUND.index("Qa") + 1 else []
+    if step <= FOUND.index("Review") + 1:
+        sub.reviews = [found]
+    else:
+        sub.reviewed.add("STORY-1")
     drive_flow(Coder(**resume.inputs), env(run_dir=run_dir), _Agent(), resume)
 
     assert killed.calls == FOUND[:step]
@@ -188,12 +160,12 @@ def test_a_red_gate_goes_back_to_the_builder_as_a_problem_and_files_no_case(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sub = _Sub(epic()).install(monkeypatch)
-    sub.checks = [Outcome(status="refix", problems=["the play is red"]), Outcome(status="passed", checked=True)]
+    sub.checks = [Outcome(status="refix", problems=["the play is red"])]
     run_env = env()
 
     drive_flow(Coder(), run_env, _Agent())
 
-    assert sub.calls == ["Dev", "Qa", "Dev", "Qa"], sub.calls
+    assert sub.calls == ["Dev", "Qa", "Dev", "Qa", "Review"], sub.calls
     assert sub.calls_to("Dev")[1].work.problems == ["the play is red"]
     assert work.worklist(run_env.writer.run_dir).items(CASE) == []
 
@@ -205,8 +177,9 @@ def test_a_gate_red_after_the_fix_joins_the_checkers_cases(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sub = _Sub(epic()).install(monkeypatch)
+    sub.reviews = [Outcome(status="refix", cases=[_case("STORY-1", 1)], checked=True)]
     sub.checks = [
-        Outcome(status="refix", cases=[_case("STORY-1", 1)], checked=True),
+        Outcome(status="passed"),
         Outcome(status="refix", problems=["the checker's test is red"], checked=True),
         Outcome(status="passed", checked=True),
     ]
@@ -228,7 +201,8 @@ def test_gates_that_stay_red_ask_the_operator_after_two_repairs(
 ) -> None:
     first = [Outcome(status="refix", cases=[_case("STORY-1", 1)], checked=True)] if checked else []
     sub = _Sub(epic(), resolve_text="pin the clock").install(monkeypatch)
-    sub.checks = [*first, *[Outcome(status="refix", problems=[f"red {n}"], checked=checked) for n in (1, 2, 3)]]
+    sub.reviews = list(first)
+    sub.checks = [*[Outcome(status="passed") for _ in first], *[Outcome(status="refix", problems=[f"red {n}"], checked=checked) for n in (1, 2, 3)]]
 
     drive_flow(Coder(), env(), _Agent())
 
@@ -236,53 +210,9 @@ def test_gates_that_stay_red_ask_the_operator_after_two_repairs(
     assert sub.calls[:asked_at].count("Dev") == len(first) + 3, sub.calls
     [asked] = sub.calls_to("Resolve")
     assert asked.ask.note.startswith(f"{'fix' if checked else 'build'} was entered"), asked.ask
-    assert asked.ask.problems[-1] == "red 3", asked.ask
-    assert sub.calls_to("Dev")[-1].work.note == "pin the clock"
-
-
-def test_every_later_coding_turn_holds_the_cases_of_every_earlier_one(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic()
-
-    class _Red(_Sub):
-        def _qa(self, child: _StubFlow) -> Outcome:
-            n = self.calls.count("Qa")
-            return Outcome(status="refix", cases=[_case("STORY-1", n)]) if n < 3 else Outcome(status="passed")
-
-    sub = _Red(repo).install(monkeypatch)
-
-    drive_flow(Coder(), env(), _Agent())
-
-    assert [len(d.work.problems) for d in sub.calls_to("Dev")] == [0, 1, 2]
-
-
-def test_a_story_that_spends_its_coding_turns_asks_the_operator_with_every_case(
-    epic: Callable[..., Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo = epic()
-
-    class _Red(_Sub):
-        def _qa(self, child: _StubFlow) -> Outcome:
-            n = self.calls.count("Qa")
-            return Outcome(status="refix", cases=[_case("STORY-1", n)]) if n < 4 else Outcome(status="passed")
-
-    sub = _Red(repo, resolve_text="keep one parser").install(monkeypatch)
-
-    drive_flow(Coder(), env(), _Agent())
-
-    [asked] = sub.calls_to("Resolve")
-    assert sub.calls[: sub.calls.index("Resolve")].count("Dev") == 3, sub.calls
     assert asked.operator_mode == "operator"
-    assert asked.ask.note.startswith("build was entered 3 times for STORY-1"), asked.ask
-    assert asked.ask.problems == [_line("STORY-1", n) for n in (1, 2, 3)], asked.ask
-    assert sub.calls_to("Dev")[3].work.note == "keep one parser"
+    assert asked.ask.problems == [*([_line("STORY-1", 1)] if checked else []), "red 3"], asked.ask
+    assert sub.calls_to("Dev")[-1].work.note == "pin the clock"
 
 
 def test_each_story_has_its_own_coding_turns(

@@ -223,7 +223,7 @@ class QaRemark(Finding):
 
 @dry_run(status="judged")
 class QaCheckResult(CoderResult):
-    """`qa/prompts/qa-check.md`: the checker's verdicts, defects and remarks on one finished story."""
+    """`review/prompts/review.md`: the checker's verdicts, defects and remarks on one finished story."""
 
     status: Literal["judged", "blocked"] = Field(
         description="`judged` when every entry of every list has its verdict. `blocked` only when the app could not be reached or read, with what you saw in `notes`."

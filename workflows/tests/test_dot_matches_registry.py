@@ -7,10 +7,15 @@ import pytest
 
 import workhorse_workflows
 from workhorse.pyflow.dot import to_dot
-from workhorse.pyflow.graph import FlowGraph, registry_graphs
+from workhorse.pyflow.graph import FlowGraph, registry_graphs, state_graph
 from workhorse.pyflow.registry import Registry
+from workhorse.pyflow.workflow import Workflow
 from workhorse_workflows.author.start.command import workflow as author_workflow
+from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.launch.command import workflow as coder_workflow
+from workhorse_workflows.coder.qa.qa import Qa
+from workhorse_workflows.coder.review.review import Review
+from workhorse_workflows.coder.story_line.story_line import Coder
 
 DOCS = Path(workhorse_workflows.__file__).parent.parent.parent / "docs"
 
@@ -35,3 +40,9 @@ def test_every_tracked_diagram_draws_a_live_flow(registry: Registry) -> None:
     live = {f"{graph.workflow}.dot" for graph in registry_graphs(registry)}
     tracked = {path.name for path in (DOCS / registry.name).glob("*.dot")}
     assert tracked <= live, f"{sorted(tracked - live)} draw no flow: {REDRAW}"
+
+
+@pytest.mark.parametrize("flow", [Coder, Dev, Qa, Review])
+def test_every_arrow_of_a_story_says_why_it_is_taken(flow: type[Workflow]) -> None:
+    unsaid = [f"{state.name} -> {edge.target or 'END'}" for state in state_graph(flow).states for edge in state.edges if not edge.reason]
+    assert unsaid == []

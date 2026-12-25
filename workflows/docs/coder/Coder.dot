@@ -23,20 +23,15 @@ digraph Coder {
       label="check"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__check__0 [label="SUB-WORKFLOW Qa\nAGENT qa-check.md: CREATES session\nqa-check:…, REUSES it when the turn\ncomes back", shape=box, fillcolor=plum];
+      f0__check__0 [label="SUB-WORKFLOW Qa", shape=box, fillcolor=plum];
       f0__check__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__check__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
-      f0__check__3 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];
       f0__check__0 -> f0__check__1;
       f0__check__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__check__1 -> f0__check__if0;
       f0__check__if0 -> f0__check__2 [label="[not state.clean]", fontsize=9];
-      f0__check__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__check__2 -> f0__check__if1;
-      f0__check__if0 -> f0__check__if1 [label="[else]", fontsize=9];
-      f0__check__if1 -> f0__check__3 [label="[outcome.remarks]", fontsize=9];
       f0__check__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
-      f0__check__if1 -> f0__check__out0 [label="[else]", fontsize=9];
+      f0__check__if0 -> f0__check__out0 [label="[else]", fontsize=9];
     }
     subgraph cluster_f0__close {
       label="close"; fontsize=12;
@@ -108,6 +103,25 @@ digraph Coder {
       f0__operator__0 [label="SUB-WORKFLOW Resolve\nAGENT resolve-operator.md: NEW\nsession each time", shape=box, fillcolor=plum];
     }
     f0__pick [label="pick"];
+    subgraph cluster_f0__review {
+      label="review"; fontsize=12;
+      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
+      node [style="filled", fontsize=10];
+      f0__review__0 [label="SUB-WORKFLOW Review\nAGENT review.md: CREATES session\nreview:…, REUSES it when the turn\ncomes back", shape=box, fillcolor=plum];
+      f0__review__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
+      f0__review__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
+      f0__review__3 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];
+      f0__review__0 -> f0__review__1;
+      f0__review__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__review__1 -> f0__review__if0;
+      f0__review__if0 -> f0__review__2 [label="[not state.clean]", fontsize=9];
+      f0__review__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__review__2 -> f0__review__if1;
+      f0__review__if0 -> f0__review__if1 [label="[else]", fontsize=9];
+      f0__review__if1 -> f0__review__3 [label="[outcome.remarks]", fontsize=9];
+      f0__review__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__review__if1 -> f0__review__out0 [label="[else]", fontsize=9];
+    }
     subgraph cluster_f0__ship {
       label="ship"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
@@ -141,25 +155,28 @@ digraph Coder {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__build__1 -> f0__check__0 [tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__check];
-    f0__build__1 -> f0__operator__0 [ltail=cluster_f0__build, lhead=cluster_f0__operator];
-    f0__check__3 -> f0__close__0 [tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__close];
-    f0__check__3 -> f0__fix__0 [label="the check proved a defect", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__fix];
-    f0__check__3 -> f0__build__0 [label="a play is red before the check", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__build];
-    f0__close__3 -> f0__pick [ltail=cluster_f0__close];
-    f0__fix__1 -> f0__check__0 [tooltip="work", ltail=cluster_f0__fix, lhead=cluster_f0__check];
-    f0__fix__1 -> f0__operator__0 [ltail=cluster_f0__fix, lhead=cluster_f0__operator];
-    f0__join__2 -> f0__ship__if0 [ltail=cluster_f0__join, lhead=cluster_f0__ship];
-    f0__join__2 -> f0__fix__0 [tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__fix];
-    f0__open__4 -> f0__open__0 [tooltip="work", style=dashed, color=darkorange];
-    f0__open__4 -> f0__build__0 [tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__build];
-    f0__operator__0 -> f0__build__0 [ltail=cluster_f0__operator, lhead=cluster_f0__build];
-    f0__operator__0 -> f0__fix__0 [ltail=cluster_f0__operator, lhead=cluster_f0__fix];
-    f0__pick -> f0__open__0 [tooltip="work", lhead=cluster_f0__open];
-    f0__pick -> f0__join__if0 [lhead=cluster_f0__join];
-    f0__ship__1 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__ship];
+    f0__build__1 -> f0__check__0 [label="its own checks pass", tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__check];
+    f0__build__1 -> f0__operator__0 [label="entered too many times", ltail=cluster_f0__build, lhead=cluster_f0__operator];
+    f0__check__2 -> f0__close__0 [label="green, and reviewed before", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__close];
+    f0__check__2 -> f0__review__0 [label="green, and never reviewed", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__review];
+    f0__check__2 -> f0__fix__0 [label="a play or a reviewer's test is red", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__fix];
+    f0__check__2 -> f0__build__0 [label="a play is red before the review", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__build];
+    f0__close__3 -> f0__pick [label="the story is closed", ltail=cluster_f0__close];
+    f0__fix__1 -> f0__check__0 [label="its own checks pass", tooltip="work", ltail=cluster_f0__fix, lhead=cluster_f0__check];
+    f0__fix__1 -> f0__operator__0 [label="entered too many times", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
+    f0__join__2 -> f0__ship__if0 [label="no story was opened / green on the\nnew base", ltail=cluster_f0__join, lhead=cluster_f0__ship];
+    f0__join__2 -> f0__fix__0 [label="a journey is red on the new base", tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__fix];
+    f0__open__4 -> f0__open__0 [label="the branch is held: ask", tooltip="work", style=dashed, color=darkorange];
+    f0__open__4 -> f0__build__0 [label="the branch is ready", tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__build];
+    f0__operator__0 -> f0__build__0 [label="answered: back to the state that\nasked", ltail=cluster_f0__operator, lhead=cluster_f0__build];
+    f0__operator__0 -> f0__fix__0 [label="answered: back to the state that\nasked", ltail=cluster_f0__operator, lhead=cluster_f0__fix];
+    f0__pick -> f0__open__0 [label="a story is left", tooltip="work", lhead=cluster_f0__open];
+    f0__pick -> f0__join__if0 [label="no story is left", lhead=cluster_f0__join];
+    f0__review__3 -> f0__close__0 [label="no defect", tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__close];
+    f0__review__3 -> f0__fix__0 [label="a failing test shows a defect", tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__fix];
+    f0__ship__1 -> f0____end [label="nothing to deliver / the pull\nrequests are open and green", color=darkgoldenrod, ltail=cluster_f0__ship];
     f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];
-    f0__start__4 -> f0__pick [ltail=cluster_f0__start];
+    f0__start__4 -> f0__pick [label="the stories are filed", ltail=cluster_f0__start];
   }
 
   subgraph cluster_legend {

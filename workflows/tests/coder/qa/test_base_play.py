@@ -11,7 +11,7 @@ import pytest
 from workhorse.pyflow.engine import RunEnv
 from workhorse.templates import render
 
-from coder.qa.test_flow import API_CHANGED, JUDGED, TEST_FILE, TEST_TEXT, _Agent, _Book, _defect, _flow, _spec_dir, _Stack, book, lane, stack
+from coder.qa.test_flow import API_CHANGED, JUDGED, TEST_FILE, TEST_TEXT, _Agent, _Book, _defect, _flow, _review, _spec_dir, _Stack, book, lane, stack
 from workhorse_workflows.coder.qa.reports import why_refused
 from workhorse_workflows.coder.role import role
 
@@ -34,6 +34,11 @@ class _BasedLane:
     def drive(self, agent: _Agent) -> Any:
         return self.drive_flow(_flow(), self.env(), agent)
 
+    def judge(self, agent: _Agent) -> Any:
+        """Play the story, then have it reviewed."""
+        assert self.drive(agent).status == "passed"
+        return self.drive_flow(_review(), self.env(), agent)
+
 
 @pytest.fixture
 def based(
@@ -48,7 +53,7 @@ def test_the_first_visit_plays_the_book_as_it_stood_and_hands_the_checker_the_re
     scripted = based.book(run=(1, 0), reports={1: BASE_RED})
     agent = _Agent(based.repo, JUDGED | {"base_verdicts": [CLAIMED]})
 
-    result = based.drive(agent)
+    result = based.judge(agent)
 
     assert result.status == "passed", result
     base = _spec_dir() / "qa" / "base" / "api"
@@ -81,8 +86,8 @@ def test_a_play_the_book_stopped_halfway_keeps_the_reason_and_not_the_calls_that
     assert why_refused("run said exit 2\n") == "run said exit 2"
 
 
-def test_a_red_play_the_checker_judges_a_regression_goes_back_to_the_developer_unstamped(based: _BasedLane) -> None:
-    scripted = based.book(changed={"services.api": API_CHANGED}, run=(1, 0), reports={1: BASE_RED})
+def test_a_red_play_the_checker_judges_a_regression_goes_back_to_the_developer(based: _BasedLane) -> None:
+    based.book(changed={"services.api": API_CHANGED}, run=(1, 0), reports={1: BASE_RED})
     broke = {
         "red": 1,
         "verdict": "regression",
@@ -92,13 +97,12 @@ def test_a_red_play_the_checker_judges_a_regression_goes_back_to_the_developer_u
 
     reply = JUDGED | {"base_verdicts": [broke], "defects": [_defect(based.repo, "red play", 1, "acme/role.go:12")]}
 
-    result = based.drive(_Agent(based.repo, reply, leaves={TEST_FILE: TEST_TEXT}))
+    result = based.judge(_Agent(based.repo, reply, leaves={TEST_FILE: TEST_TEXT}))
 
     assert result.status == "refix", result
     [filed] = result.cases
     assert filed.payload["summary"].startswith("acme/role.go:12: "), filed
     assert filed.payload["rule"] == "red play 1", filed
-    assert scripted.argv["verified"] == []
     review = (_spec_dir() / "qa-review.md").read_text(encoding="utf-8")
     assert "regression" in review and "403" in review, review
 
@@ -107,7 +111,7 @@ def test_a_red_play_the_checker_left_unjudged_gets_one_more_turn(based: _BasedLa
     based.book(run=(1, 0), reports={1: BASE_RED})
     agent = _Agent(based.repo, JUDGED, JUDGED | {"base_verdicts": [CLAIMED]})
 
-    result = based.drive(agent)
+    result = based.judge(agent)
 
     assert result.status == "passed", result
     assert len(agent.args) == 2
@@ -120,7 +124,7 @@ def test_a_kept_base_play_is_read_back_and_not_played_again(based: _BasedLane) -
     scripted = based.book()
     agent = _Agent(based.repo, JUDGED | {"base_verdicts": [CLAIMED]})
 
-    result = based.drive(agent)
+    result = based.judge(agent)
 
     assert result.status == "passed", result
     assert len(scripted.argv["run"]) == 1, scripted.argv["run"]
@@ -131,7 +135,7 @@ def test_a_green_base_play_hands_the_checker_no_red_play(based: _BasedLane) -> N
     scripted = based.book()
     agent = _Agent(based.repo)
 
-    result = based.drive(agent)
+    result = based.judge(agent)
 
     assert result.status == "passed", result
     assert len(scripted.argv["run"]) == 2, scripted.argv["run"]
@@ -144,7 +148,7 @@ def test_the_check_prompt_renders_the_red_plays_of_the_books_as_they_stood(tmp_p
     coder = Path(role.__file__).resolve().parent.parent
     reds = [{"service": "api", "journey": "Onboard staff", "report": "r.md"}]
 
-    check = render("qa/prompts/qa-check.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"], "base_reds": reds}, coder)
+    check = render("review/prompts/review.md", {"_node_cwd": str(repo), "services": ["api"], "criteria": ["a"], "base_reds": reds}, coder)
 
     assert "1. `api`, journey `Onboard staff`: `r.md`" in check
     assert "Nobody checked that these steps passed before" in check and "cannot do now" not in check

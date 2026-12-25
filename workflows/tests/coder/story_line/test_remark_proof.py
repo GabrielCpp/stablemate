@@ -49,7 +49,7 @@ def test_a_remark_is_filed_as_debt_and_sends_nobody_back(
 ) -> None:
     repo = epic()
     sub = _Sub(repo).install(monkeypatch)
-    sub.checks = [Outcome(status="passed", remarks=[_remark(target)], checked=True)]
+    sub.reviews = [Outcome(status="passed", remarks=[_remark(target)], checked=True)]
 
     drive_flow(Coder(), env(), _Agent())
 
