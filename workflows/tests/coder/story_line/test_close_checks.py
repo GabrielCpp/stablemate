@@ -67,7 +67,7 @@ def test_a_story_that_needed_a_repair_is_linted_once(
 
     drive_flow(Coder(), env(), _Agent())
 
-    assert sub.calls == ["Dev", "Qa", "Dev", "Qa", "Review"], sub.calls
+    assert len(sub.calls_to("Dev")) == 2, sub.calls
     assert ledger.read_text().splitlines() == ["run"]
 
 

@@ -9,11 +9,12 @@ from typing import Any
 import pytest
 from workhorse.pyflow.engine import RunEnv
 
-from coder.qa.test_flow import WEB_CHANGED, _add_web_book, _Agent, _Book, _flow, _Stack, affected_report, book, lane, stack
+from coder.qa.test_flow import WEB_CHANGED, _add_web_book, _Agent, _Book, _flow, affected_report, book, lane, stack
 
 __all__ = ["book", "lane", "stack"]
 
 Drive = Callable[..., Any]
+pytestmark = pytest.mark.usefixtures("stack")
 
 
 @pytest.fixture
@@ -22,7 +23,6 @@ def two_services(
     git: Callable[..., subprocess.CompletedProcess[str]],
     write: Callable[[Path, str], Path],
     book: Callable[..., _Book],
-    stack: _Stack,
     env: Callable[..., RunEnv],
     drive_flow: Drive,
 ) -> Drive:
