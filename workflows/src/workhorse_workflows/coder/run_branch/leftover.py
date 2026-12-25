@@ -27,22 +27,23 @@ def untouched_since(root: Path, snapshot: tuple[str, ...]) -> set[str]:
     held = str(root.resolve())
     untouched: set[str] = set()
     for entry in snapshot:
-        rel, _, rest = str(entry).partition("\0")
+        rel, digested, rest = str(entry).partition("\0")
         recorded, _, owner = rest.partition("\0")
-        if not rel or not recorded or owner not in ("", held):
+        if not rel or not digested or owner not in ("", held):
             continue
         if digest(root, rel) == recorded:
             untouched.add(rel)
     return untouched
 
 
-def _dirty_entries(root: Path, owner: str = "", keep_missing: bool = False) -> list[str]:
-    """Each dirty path of *root* with its digest, and *owner* when the entry names its checkout; a deleted path is kept, with an empty digest, only when *keep_missing* is set."""
+def _dirty_entries(root: Path, owner: str = "") -> list[str]:
+    """Each path of *root* that no commit holds as it stands, staged or not, with its digest, and *owner* when the entry names its checkout. A deleted path has an empty digest."""
     repo = open_repo(root)
-    dirty = [item.a_path for item in repo.index.diff(None) if item.a_path]
+    changed = [*repo.index.diff(None), *(repo.index.diff("HEAD") if repo.head.is_valid() else [])]
+    dirty = [path for item in changed for path in (item.a_path, item.b_path) if path]
     dirty.extend(repo.untracked_files)
     suffix = f"\0{owner}" if owner else ""
-    return [f"{rel}\0{sha}{suffix}" for rel in sorted(set(dirty)) if (sha := digest(root, rel)) or keep_missing]
+    return [f"{rel}\0{digest(root, rel)}{suffix}" for rel in sorted(set(dirty))]
 
 
 @blueprint.node

@@ -13,6 +13,7 @@ PROMPTS = (
     "dev/prompts/dev-build.md",
     "dev/prompts/dev-follow-up.md",
     "review/prompts/review.md",
+    "review/prompts/review-branch.md",
 )
 
 

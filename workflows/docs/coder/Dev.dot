@@ -15,7 +15,7 @@ digraph Dev {
       label="build"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__build__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__build__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the change touched.", shape=box, fillcolor=white];
       f0__build__1 [label="declared_services\nEvery repo of the workspace and the\nservices it declares, for the\nplanner.", shape=box, fillcolor=white];
       f0__build__2 [label="AGENT dev-build.md\nBuild The Story\nCREATES session story:…", shape=note, fillcolor="palegreen"];
       f0__build__3 [label="AGENT dev-follow-up.md\nRepair The Story\nREUSES session story:…", shape=note, fillcolor="orange"];

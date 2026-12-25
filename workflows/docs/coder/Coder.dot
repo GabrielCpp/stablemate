@@ -107,7 +107,7 @@ digraph Coder {
       label="review"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__review__0 [label="SUB-WORKFLOW Review\nAGENT review.md: CREATES session\nreview:…, REUSES it when the turn\ncomes back", shape=box, fillcolor=plum];
+      f0__review__0 [label="SUB-WORKFLOW Review\nAGENT review.md: CREATES session\nreview:…, REUSES it when the turn\ncomes back\nAGENT review-branch.md: CREATES\nsession review:…, REUSES it when the\nturn comes back", shape=box, fillcolor=plum];
       f0__review__1 [label="check_repos_clean\nDid the agent commit its own work in\nevery repo the story touched? With\n*skip_artifacts*, the artifacts dir\ndoes not count, because workflow\nlanes write there.", shape=box, fillcolor=white];
       f0__review__2 [label="commit_leftovers\nCommit exactly the paths a passed\nstory left uncommitted, and nothing\nelse in the tree.", shape=box, fillcolor=white];
       f0__review__3 [label="file_remarks\nFile each remark as debt under an id\nits place and issue fix, and say how\nmany are new.", shape=box, fillcolor=white];

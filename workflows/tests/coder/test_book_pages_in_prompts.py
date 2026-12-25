@@ -12,6 +12,7 @@ from workhorse_workflows import coder
 
 SEARCHING = {
     "review": "review/prompts/review.md",
+    "review-branch": "review/prompts/review-branch.md",
     "resolve-operator": "resolve/prompts/resolve-operator.md",
 }
 

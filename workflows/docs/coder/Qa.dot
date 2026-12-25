@@ -112,7 +112,7 @@ digraph Qa {
       label="start"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__start__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__start__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the change touched.", shape=box, fillcolor=white];
       f0__start__1 [label="unproven_changes\nThe product files the story changed,\nor why they cannot be read; empty\nonly when its commits exist and\nchange none.", shape=box, fillcolor=white];
       f0__start__2 [label="snapshot_worktree_state\nRecord what was already dirty before\nthis story's first dev turn, in the\nbook root and each code repo of the\nrun, or in each of *roots*.", shape=box, fillcolor=white];
       f0__start__3 [label="story_base_of\nThe commit the story's own work\nstarted from in the code repository\nof the first covered service, or an\nempty base when none is found, with\nthe base of each service's\nrepository.", shape=box, fillcolor=white];

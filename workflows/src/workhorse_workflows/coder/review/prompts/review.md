@@ -4,8 +4,7 @@ agent: agent
 
 # coder/review — judge the change of a story, and leave a failing test for each defect
 
-You check one finished story that another session built. Its repository gates are green, and so is every play the
-workflow selected from its books. Give each criterion below one verdict, read the change, use the running app, and leave
+You check one finished story that another session built. Give each criterion below one verdict, read the change, use the running app, and leave
 one failing test for each defect. You repair nothing. The builder makes your tests pass and may not change them. The
 repair is proven by your tests alone, so a defect with no test is lost.
 
@@ -19,15 +18,10 @@ files on disk over your memory of an earlier turn.
 - Spec dir: `{{ workhorse_var('spec_dir') }}`
 - Docs root: `{{ workhorse_var('docs_root') }}`
 - Book root: `{{ workhorse_var('book_root') }}`
-- QA plan: `{{ workhorse_var('qa_plan') }}`. It lists the calls and journeys played for each covered service, the exit of each play, and the story's change as the selection read it.
+- QA plan: `{{ workhorse_var('qa_plan') }}`. A story QA never played has none. It lists the calls and journeys played for each covered service, the exit of each play, and the story's change as the selection read it.
 - Play reports: `{{ workhorse_var('play_reports') }}`. The report of each play is here.
 - Story base commit: `{{ workhorse_var('story_base') }}`
-{% if copies | length > 1 %}- Stack copies. Each runs the services named beside it, and no copy is the default. Put the `env` prefix of a copy before each command that needs its services. `<prefix> ostler env address <service>` says where a service answers.
-{% for held in copies %}  - `{{ held.lease }}` runs {% for name in held.services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %}. Prefix: `env{% for key, value in held.env.items() %} {{ key }}={{ value }}{% endfor %}`
-{% endfor %}{% else %}{% for held in copies %}- Stack copy: `{{ held.lease }}`. Run `ostler env address <service> --copy {{ held.lease }}` from the book root to learn where a service answers.
-{% endfor %}{% endif %}- Covered services:
-{% for name in services %}  - `{{ name }}`
-{% endfor %}
+{% include "review/prompts/_app.md" %}
 
 ## The criteria to judge
 
@@ -134,43 +128,21 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 
 ## Limits on extra checks
 
-- One check reads or exercises one item: one record, one request, one file or one test. Never a whole dataset, a whole table or a whole test suite.
-- Never play a whole book. Every `ostler book run` you start names `--only` or `--journey`.
-- Never reach a deployed environment, production included. A local copy of production data that runs on this machine is local. When a criterion names it, one bounded read-only check on it is allowed. Find it with `ostler env ls` from the book root.
-- Run each command under a limit of 5 minutes, for example with `timeout 300`.
-- Change no data you did not create in this turn. The files you leave are the tests of your defects, and nothing else.
+{% include "review/prompts/_limits.md" %}
 
 ## The change to read
 
-{% for repo in repos %}- `{{ repo.path }}`: `git diff {{ repo.base }}..{{ repo.head }}`{% if repo.commits %}, only the commits {% for sha in repo.commits %}`{{ sha }}` {% endfor %}{% endif %}
-{% if repo.generated %}  Leave these generated files unread, and report nothing about them:
-{% for path in repo.generated %}  - `{{ path }}`
-{% endfor %}{% endif %}{% endfor %}
-Read the diff and the code that calls it, one step out. Look for:
+{% include "review/prompts/_change.md" %}
 
-- a wrong result, a lost write, a race or a security hole;
-- a condition that is true in a state where the event it stands for did not happen;
-- something that worked before the story and no longer does: a flag that is off, an old path, a held value an option list no longer offers;
-- a broken rule of the books, of a decision or of the repository's own instructions;
-- a second copy of code the repository already has, and a test that cannot fail.
-
-Then use the running app as a person would, criterion by criterion. Then use each input the change reads as no careful
-caller would.
+Then use the running app, when a copy runs, as a person would, criterion by criterion. Then use each input the change
+reads as no careful caller would.
 
 ## Defects and remarks
 
 A defect is what one failing test of yours shows. Every `unmet`, `regression` and `harm` needs one, and so does anything
 else you call a defect.
 
-- Write the test in the repository's own style, in one of its test files or as a journey in a book's `proving/` folder.
-  Change no other file. Leave the files uncommitted. The workflow commits them.
-- The test states what the app must do. It fails today on an assertion, and passes once the app is right.
-- `command` runs that one test from the repository root. The workflow runs it again now and after the repair. It names
-  no stack copy, because the workflow sets the one of its `service`.
-- Copy into `failure` the assertion line it printed.
-
-What no test shows is an entry in `remarks`: a design concern, a duplicate, a doubt. It sends nothing back.
-A defect whose test passes becomes a remark.
+{% include "review/prompts/_tests.md" %}
 
 {% include "role/prompts/_long-commands.md" %}
 

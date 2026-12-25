@@ -16,6 +16,7 @@ from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.review import review as review_module
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.work_item import Item, Work
+from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.qa.stack import stack_target
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.qa.value import CoveredServices, StackTarget, StackTornDown
@@ -94,10 +95,7 @@ def test_every_lane_names_the_same_conversation_without_being_handed_anything(
     story_md = tmp_path / "story.md"
     story_md.write_text("# Story\n", encoding="utf-8")
     spec_dir = tmp_path / "specs" / STORY
-    ctx = SimpleNamespace(
-        story_slug=STORY, story_id="", story_path=str(story_md), spec_dir=str(spec_dir),
-        story_services=[], worktree="",
-    )
+    ctx = StoryPaths(story_slug=STORY, story_path=str(story_md), spec_dir=str(spec_dir))
     for flow_cls in (Review,):
         monkeypatch.setattr(
             flow_cls,

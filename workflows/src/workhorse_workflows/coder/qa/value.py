@@ -248,6 +248,7 @@ class QaCheckResult(CoderResult):
 class CheckRecord(CoderResult):
     """`check.json` in the spec dir: the commits a checker judged, the tests it wrote and what they show."""
 
+    run: str = ""
     criteria: list[str] = []
     built: dict[str, str] = {}
     checked: dict[str, str] = {}
@@ -262,6 +263,7 @@ class CheckProof(CoderResult):
 
     record: CheckRecord = CheckRecord()
     refused: str = ""
+    changed: list[str] = []
 
 
 class RecordProof(CoderResult):

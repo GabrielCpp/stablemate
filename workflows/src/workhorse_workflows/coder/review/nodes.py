@@ -10,15 +10,19 @@ from ostler.book.sources import story_commits
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder import blueprint
-from workhorse_workflows.coder.run_branch.story_base import story_base, without_other_stories
-from workhorse_workflows.coder.review.value import RepoRange, ReviewTarget
+from workhorse_workflows.coder.run_branch.story_base import named_start, story_base, without_other_stories
+from workhorse_workflows.coder.review.value import RepoRange, ReviewPaths, ReviewTarget
 from workhorse_workflows.kit import (
+    active_branch,
     branch_exists,
     find_book_root,
+    find_repo_root,
     head_sha,
     open_repo,
     resolve_workspace,
+    short_sha,
 )
+from workhorse_workflows.kit.paths import artifacts_root
 from workhorse_workflows.kit.agent_files import changed_paths, generated_paths
 
 def _stub_target(*_args: object, **_kwargs: object) -> ReviewTarget:
@@ -37,9 +41,9 @@ def _ahead(path: str, base: str) -> int:
     return int(open_repo(path).git.rev_list("--count", f"{base}..HEAD").strip())
 
 
-def _story_start(path: str, refs: tuple[str, ...]) -> tuple[str, bool]:
-    """Where the story's own work starts in a repo, and whether any commit there carries the story."""
-    start = story_base(Path(path), refs)
+def _story_start(path: str, refs: tuple[str, ...], named: str) -> tuple[str, bool]:
+    """Where the change starts in a repo, and whether any commit there carries the story."""
+    start = named or story_base(Path(path), refs)
     return start, any(story_commits(path, ref) for ref in refs)
 
 
@@ -50,6 +54,7 @@ def resolve_review_target(
     story_path: str = "",
     spec_dir: str = "",
     story_slug: str = "",
+    start: str = "",
     repo_dir: str = "",
     workspace: str = "",
 ) -> ReviewTarget:
@@ -57,15 +62,18 @@ def resolve_review_target(
     repos: list[RepoRange] = []
     readable: list[str] = []
     skipped: list[str] = []
+    started: list[str] = []
     found = False
     unreadable = False
-    refs = tuple(dict.fromkeys(r for r in (story_id, story_slug) if r))
+    story = tuple(dict.fromkeys(r for r in (story_id, story_slug) if r))
     for name, entry in resolve_workspace(workspace, repo_dir).items():
         path = entry["path"]
         if head_sha(path):
             readable.append(path)
         try:
-            ref, mine = _story_start(path, refs)
+            named = named_start(Path(path), start)
+            refs = () if named else story
+            ref, mine = _story_start(path, refs, named)
         except (GitError, ValueError) as exc:
             logger.info("%s could not be read for the story, so it is not reviewed: %s", name, exc)
             skipped.append(f"{name} was not reviewed: it could not be read for the story")
@@ -76,6 +84,8 @@ def resolve_review_target(
             skipped.append(f"{name} was not reviewed: it has no ref {ref}")
             continue
         found = True
+        if named:
+            started.append(path)
         try:
             ahead = _ahead(path, ref)
             dirty = bool(_porcelain(path).strip())
@@ -89,7 +99,7 @@ def resolve_review_target(
         if not ahead and not dirty:
             logger.info("%s holds nothing past %s", name, ref)
             continue
-        if not mine and not dirty:
+        if refs and not mine and not dirty:
             logger.info("%s holds no commit of the story and no change", name)
             continue
         if among and not own and not dirty:
@@ -119,17 +129,31 @@ def resolve_review_target(
         spec_dir=spec_dir,
         workspace_paths=readable,
         skipped=skipped,
+        started=started,
         unreadable=unreadable,
     )
 
 
 @blueprint.node
+def branch_folder(logger: logging.Logger, repo_dir: str = "") -> ReviewPaths:
+    """The folder that holds the reviews of the branch the run started on, under the artifacts folder."""
+    root = find_repo_root(repo_dir)
+    project = Path(open_repo(root).common_dir).resolve().parent.name
+    branch = active_branch(root) or short_sha(root)
+    folder = str(artifacts_root().resolve() / "reviews" / project / branch / "spec")
+    logger.info("the reviews of %s are kept in %s", branch, folder)
+    return ReviewPaths(spec_dir=folder, name=branch.replace("/", "-"))
+
+
+@blueprint.node
 def written_decisions(logger: logging.Logger, story_id: str, repo_dir: str = "") -> list[str]:
     """The decision files of the service books whose `story:` line names this story."""
+    if not story_id:
+        return []
     root = find_book_root(repo_dir)
     pages = [p for p in sorted(root.glob("services/**/decisions/*.md")) if story_id in parse(str(p)).story.split()]
     logger.info("the story wrote %d decision(s)", len(pages))
     return [str(p) for p in pages]
 
 
-__all__ = ["resolve_review_target", "written_decisions"]
+__all__ = ["branch_folder", "resolve_review_target", "written_decisions"]

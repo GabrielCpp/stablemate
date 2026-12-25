@@ -341,8 +341,8 @@ def _flow(work: Work | None = None, **kwargs: Any) -> Qa:
     return Qa(work=work or _work(), operator_mode="human", **kwargs)
 
 
-def _review(work: Work | None = None, **kwargs: Any) -> Review:
-    return Review(work=work or _work(), operator_mode="human", **kwargs)
+def _review(work: Work | None = None, delivery: bool = True, **kwargs: Any) -> Review:
+    return Review(work=work or _work(), operator_mode="human", delivery=delivery, **kwargs)
 
 
 def _defect(repo: Path, breaks: str = "criterion", number: int = 1, target: str = "acme/cli.py:10") -> dict[str, Any]:

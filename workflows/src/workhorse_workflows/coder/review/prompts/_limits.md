@@ -1,0 +1,5 @@
+- One check reads or exercises one item: one record, one request, one file or one test. Never a whole dataset, a whole table or a whole test suite.
+- Never play a whole book. Every `ostler book run` you start names `--only` or `--journey`.
+- Never reach a deployed environment, production included. A local copy of production data that runs on this machine is local. When a criterion names it, one bounded read-only check on it is allowed. Find it with `ostler env ls` from the book root.
+- Run each command under a limit of 5 minutes, for example with `timeout 300`.
+- Change no data you did not create in this turn. The files you leave are the tests of your defects, and nothing else.

@@ -50,16 +50,33 @@ def read_check(logger: logging.Logger, spec_dir: str, criteria: list[str]) -> Ch
     return held
 
 
+def _carried(held: CheckRecord | None, criteria: list[str]) -> list[QaDefect]:
+    """The defects of the last check, each criterion numbered as it stands now. A defect of a criterion the story dropped goes with it."""
+    if held is None:
+        return []
+    kept: list[QaDefect] = []
+    for defect in held.defects:
+        if defect.breaks != "criterion":
+            kept.append(defect)
+        elif 0 < defect.number <= len(held.criteria) and held.criteria[defect.number - 1] in criteria:
+            kept.append(defect.model_copy(update={"number": criteria.index(held.criteria[defect.number - 1]) + 1}))
+    return kept
+
+
 @blueprint.node
-def open_check(logger: logging.Logger, spec_dir: str, criteria: list[str], repo_dir: str = "", workspace: str = "") -> CheckRecord:
-    """Record the commit every repository of the workspace stood at before the checker's first turn. An open check of the same criteria keeps its commits."""
+def open_check(
+    logger: logging.Logger, spec_dir: str, criteria: list[str], run: str = "", repo_dir: str = "", workspace: str = ""
+) -> CheckRecord:
+    """Record the commit every repository of the workspace stood at before the checker's first turn, with the defects the last check proved. The open check of this run keeps its commits."""
     held = stored_check(spec_dir)
-    if held is not None and not held.closed and held.criteria == criteria:
+    if held is not None and not held.closed and held.criteria == criteria and held.run == run:
         return held
     members = [entry["path"] for entry in resolve_workspace(workspace, repo_dir).values()]
     roots = dict.fromkeys(str(Path(root).resolve()) for root in [*members, find_book_root(repo_dir)])
     logger.info("opening the check of %d repositories", len(roots))
-    return _save(spec_dir, CheckRecord(criteria=criteria, built={root: sha for root in roots if (sha := head_sha(root))}))
+    built = {root: sha for root in roots if (sha := head_sha(root))}
+    Path(spec_dir).mkdir(parents=True, exist_ok=True)
+    return _save(spec_dir, CheckRecord(run=run, criteria=criteria, built=built, defects=_carried(held, criteria)))
 
 
 def _sorted_changes(
@@ -113,6 +130,21 @@ def _root_of(repo: str, built: dict[str, str]) -> str:
     return next((root for root in built if repo in (root, Path(root).name) or str(Path(repo).resolve()) == root), "")
 
 
+def _still_red(defect: QaDefect, built: dict[str, str], stack: StackTarget) -> bool:
+    """Whether the test of a defect an earlier check proved fails today."""
+    if defect.repo not in built:
+        return False
+    code, output = _ran(defect, defect.repo, stack)
+    return code != 0 and defect.test.partition("::")[2] in output and not any(mark in output for mark in NOTHING_RAN)
+
+
+def _held_before(tests: dict[str, list[str]], preexisting: list[str], repo_dir: str) -> list[str]:
+    """The tests that changed during the check and already held changes no commit carries when it started."""
+    book = str(find_book_root(repo_dir).resolve())
+    dirty = {(owner or book, rel) for rel, _, owner in (f"{entry}\0\0".split("\0")[:3] for entry in preexisting)}
+    return [f"{root}/{rel}" for root, rels in tests.items() for rel in rels if (root, rel) in dirty]
+
+
 def _judged(defect: QaDefect, built: dict[str, str], tests: dict[str, list[str]], stack: StackTarget) -> tuple[QaDefect, str, bool]:
     """The defect with its repository settled, why its test is refused, and whether the test passes."""
     root = _root_of(defect.repo, built)
@@ -152,12 +184,19 @@ def prove_tests(
     repo_dir: str = "",
     workspace: str = "",
 ) -> CheckProof:
-    """Run each defect's test on the builder's code. A test that passes makes its defect a remark. A path that is no test, or a test that shows nothing, is refused and nothing is committed."""
+    """Run each defect's test on the builder's code, and keep a defect of an earlier check while its test fails. A test that passes makes its defect a remark. A path that is no test, or a test that shows nothing, is refused and nothing is committed."""
     record = stored_check(spec_dir)
     if record is None:
         raise RuntimeError(f"no check is open in {spec_dir}")
     tests, others = _sorted_changes(record.built, services, preexisting or [], repo_dir, workspace)
-    refused = [f"`{path}` is not a test, and the checker changes only tests. Restore it." for path in others]
+    refused = [
+        f"`{path}` is not a test, and the checker changes only tests. Restore it if you changed it. If you did not, report `blocked` and name it."
+        for path in others
+    ]
+    refused += [
+        f"`{path}` held changes no commit carries before this check started. Undo what you changed in it, and put your test in another file."
+        for path in _held_before(tests, preexisting or [], repo_dir)
+    ]
     defects: list[QaDefect] = []
     remarks = list(result.remarks)
     for defect in result.defects:
@@ -169,10 +208,14 @@ def prove_tests(
             remarks.append(_remark_of(settled))
         else:
             defects.append(settled)
+    listed = {(defect.repo, defect.test) for defect in defects}
+    defects += [
+        defect for defect in record.defects if (defect.repo, defect.test) not in listed and _still_red(defect, record.built, stack)
+    ]
     if refused:
-        return CheckProof(refused="\n\n".join(f"- {line}" for line in refused))
+        return CheckProof(refused="\n\n".join(f"- {line}" for line in refused), changed=others)
     for root, rels in tests.items():
-        message = commits.message("test", commits.scope_of(Path(root)), f"show what the check of {story_slug} found", story=story_id or story_slug)
+        message = commits.message("test", commits.scope_of(Path(root)), f"show what the check of {story_slug or 'the branch'} found", story=story_id)
         commit_paths(root, message, *rels, verify=False)
     logger.info("the check found %d defect(s) and %d remark(s)", len(defects), len(remarks))
     return CheckProof(

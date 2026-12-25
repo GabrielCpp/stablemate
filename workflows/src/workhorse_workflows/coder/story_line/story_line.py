@@ -224,7 +224,7 @@ class Coder(Workflow):
 
     def review(self, work: Work) -> Continue:
         """Have a fresh session judge the story once. Each defect it proved goes back to the builder. None closes the story."""
-        outcome: Outcome = self.handoff(Review, work=work)
+        outcome: Outcome = self.handoff(Review, work=work, delivery=True)
         self._commit_leftovers(work.item)
         if outcome.remarks:
             self.call(file_remarks, outcome.remarks, self._story.story_id)

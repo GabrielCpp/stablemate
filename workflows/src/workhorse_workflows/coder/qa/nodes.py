@@ -188,18 +188,18 @@ def _touched(
     return touched
 
 
-def _story_base(logger: logging.Logger, app: Path, story_slug: str, story_id: str) -> str:
+def _story_base(logger: logging.Logger, app: Path, story_slug: str, story_id: str, start: str = "") -> str:
     refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
     try:
-        return story_base(app, refs)
+        return story_base(app, refs, start)
     except (GitError, ValueError) as exc:
         logger.info("no story base: %s", exc)
         return ""
 
 
-def story_reading(logger: logging.Logger, app: Path, story_slug: str, story_id: str) -> tuple[str, str]:
+def story_reading(logger: logging.Logger, app: Path, story_slug: str, story_id: str, start: str = "") -> tuple[str, str]:
     """The commit the story started from in `app`, and the story's id when a commit carries its trailer, else empty."""
-    base = _story_base(logger, app, story_slug, story_id)
+    base = _story_base(logger, app, story_slug, story_id, start)
     return base, _story_with_commits(logger, str(app), story_id or story_slug, base) if base else ""
 
 
@@ -218,16 +218,16 @@ def covered_services(
     story_slug: str = "",
     story_id: str = "",
     workspace: str = "",
+    start: str = "",
 ) -> CoveredServices:
-    """The story's services that have an executable book under the book root, then every other service with a book whose app source the story's commits changed."""
+    """The story's services that have an executable book under the book root, then every other service with a book whose app source the change touched."""
     covered = match_booked(booked_services(repo_dir, workspace), services)
     declared = len(covered)
     seen: dict[Path, tuple[str, str]] = {}
 
     def since(sa: ServiceApp) -> tuple[str, str]:
         if sa.app not in seen:
-            base = _story_base(logger, sa.app, story_slug, story_id)
-            seen[sa.app] = (base, _story_with_commits(logger, str(sa.app), story_id or story_slug, base) if base else "")
+            seen[sa.app] = story_reading(logger, sa.app, story_slug, story_id, start)
         return seen[sa.app]
 
     covered += [name for name in _touched(logger, repo_dir, workspace, since) if name not in covered]
@@ -396,8 +396,7 @@ def book_scope(
 @blueprint.node
 def story_base_of(
     logger: logging.Logger,
-    story_slug: str = "",
-    story_id: str = "",
+    story_slug: str = "", story_id: str = "", start: str = "",
     repo_dir: str = "",
     workspace: str = "",
     services: list[str] | None = None,
@@ -408,8 +407,8 @@ def story_base_of(
     for name in names:
         sa = service_app(repo_dir, workspace, name)
         if sa is not None:
-            bases[name] = _story_base(logger, sa.app, story_slug, story_id)
-    base = next(iter(bases.values()), "") if bases else _story_base(logger, find_repo_root(repo_dir), story_slug, story_id)
+            bases[name] = _story_base(logger, sa.app, story_slug, story_id, start)
+    base = next(iter(bases.values()), "") if bases else _story_base(logger, find_repo_root(repo_dir), story_slug, story_id, start)
     return StoryBase(base=base, bases=bases)
 
 

@@ -14,6 +14,7 @@ OWNER_PROMPTS = {
     "dev-build": "dev/prompts/dev-build.md",
     "dev-follow-up": "dev/prompts/dev-follow-up.md",
     "review": "review/prompts/review.md",
+    "review-branch": "review/prompts/review-branch.md",
     "ship": "ship/prompts/ship.md",
 }
 

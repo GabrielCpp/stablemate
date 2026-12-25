@@ -142,8 +142,7 @@ def unshown_text(findings: list[QaFinding], defects: list[QaDefect]) -> str:
     if not left:
         return ""
     return "\n".join(
-        ["The checker says these fail, and no failing test of its own shows it:", "", *left, "",
-         "Say whether each one fails and how a test can show it, or that the story passes without it. Your answer goes to the checker."]
+        ["The checker says these fail, and no failing test of its own shows it:", "", *left]
     )
 
 

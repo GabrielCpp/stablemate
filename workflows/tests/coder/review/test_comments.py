@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from workhorse_workflows.coder.review.comments import COMMENTS_FILE, record_comments, record_repair
+from workhorse_workflows.coder.review.comments import COMMENTS_FILE, close_comments, open_comments, record_comments, record_repair
 from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, RecordProof
 
 LOG = logging.getLogger("test")
@@ -73,3 +73,29 @@ def test_a_repair_says_which_defects_are_still_red_once(tmp_path: Path) -> None:
     after = _text(tmp_path).partition("### After a repair")[2]
     assert "- Repaired: the total leaves a part out" in after and "- Still red: a refund adds" in after
     assert "### After a repair" not in after
+
+
+def test_a_review_is_opened_once_and_a_resume_finds_it_open(tmp_path: Path) -> None:
+    open_comments(LOG, str(tmp_path), "run-1", "a person")
+    record_comments(LOG, str(tmp_path), QaCheckResult(status="judged"), CheckProof())
+    open_comments(LOG, str(tmp_path), "run-1", "a person")
+
+    assert _text(tmp_path).count("Review `run-1` started") == 1
+
+
+def test_a_review_that_ended_is_opened_again_when_the_same_run_starts_over(tmp_path: Path) -> None:
+    for _ in range(2):
+        open_comments(LOG, str(tmp_path), "run-1", "the delivery of the story")
+        close_comments(LOG, str(tmp_path), "run-1", "finished, with no defect.")
+
+    text = _text(tmp_path)
+    assert (text.count("` started "), text.count("` ended: ")) == (2, 2)
+
+
+def test_two_rules_that_contradict_each_other_are_named_in_the_round(tmp_path: Path) -> None:
+    pair = {"criterion": 0, "higher": "Company: a price is final.", "lower": "Product: a price may change.", "app": "It changes."}
+    result = QaCheckResult.model_validate({"status": "judged", "conflicts": [pair]})
+
+    record_comments(LOG, str(tmp_path), result, CheckProof())
+
+    assert "- Company: a price is final. Against: Product: a price may change. The app today: It changes." in _text(tmp_path)

@@ -12,7 +12,7 @@ from ostler.book.sources import story_commits
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.dev.value import ChangedFiles
 from workhorse_workflows.coder.run_branch.commit import after_setup
-from workhorse_workflows.kit import open_repo, trunk_base
+from workhorse_workflows.kit import head_sha, is_ancestor, open_repo, trunk_base
 
 
 def _story_trailers(message: str) -> set[str]:
@@ -64,9 +64,15 @@ def rebased_story_base(root: Path, branch: str, story: str) -> str:
     return base
 
 
-def story_base(root: Path, refs: tuple[str, ...]) -> str:
-    """The commit a story's own work is measured from in `root`, past the run's commit of the agent files."""
-    return after_setup(root, trunk_story_base(root, trunk_base(root), refs))
+def named_start(root: Path, since: str) -> str:
+    """The full sha of the commit a person named as the start, or empty when the branch of `root` does not contain it."""
+    sha = head_sha(root, f"{since}^{{commit}}") if since else ""
+    return sha if sha and is_ancestor(root, sha, "HEAD") else ""
+
+
+def story_base(root: Path, refs: tuple[str, ...], since: str = "") -> str:
+    """The commit a change is measured from in `root`: the one a person named, or where the story's own work starts, past the run's commit of the agent files."""
+    return named_start(root, since) or after_setup(root, trunk_story_base(root, trunk_base(root), refs))
 
 
 def without_other_stories(root: Path, base: str, refs: tuple[str, ...]) -> tuple[list[str], int]:
@@ -158,4 +164,4 @@ def changed_files(
     return ChangedFiles(paths=sorted(set(change.files)))
 
 
-__all__ = ["StoryChange", "changed_files", "rebased_story_base", "story_base", "story_change", "trunk_story_base", "without_other_stories"]
+__all__ = ["StoryChange", "changed_files", "named_start", "rebased_story_base", "story_base", "story_change", "trunk_story_base", "without_other_stories"]

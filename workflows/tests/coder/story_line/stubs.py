@@ -96,6 +96,7 @@ class _StubFlow(Workflow):
     scope: tuple[str, ...] = ()
     ask: Any = None
     work: Any = None
+    delivery: bool = False
 
 
 class _Sub:

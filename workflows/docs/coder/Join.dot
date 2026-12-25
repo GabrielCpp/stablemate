@@ -21,7 +21,7 @@ digraph Join {
       label="play"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__play__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
+      f0__play__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the change touched.", shape=box, fillcolor=white];
       f0__play__1 [label="mark_proved\nRecord that the branch owes no play\nin any repository that holds it.", shape=box, fillcolor=white];
       f0__play__2 [label="stack_target\nThe stack copies this story's QA\nruns against: one per stack its\nservices' books sit beside.", shape=box, fillcolor=white];
       f0__play__3 [label="ensure_stack\nBring up each stack copy the run\nholds, or adopt one already serving,\nand stop at the first that fails.", shape=box, fillcolor=white];

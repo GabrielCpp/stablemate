@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from workhorse_workflows.coder.role.result import CoderResult
+from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit.result import Result
 
 ReviewCategory = Literal[
@@ -45,7 +46,20 @@ class ReviewTarget(CoderResult):
         default=[], description="Every workspace repo that could be read, the ones with no change included."
     )
     skipped: list[str] = Field(default=[], description="One reason for each repo left out of the review.")
+    started: list[str] = Field(default=[], description="Every repo whose branch contains the start a person named.")
     unreadable: bool = Field(default=False, description="Whether a repo was left out because it could not be read.")
 
 
-__all__ = ["RepoRange", "ReviewCategory", "ReviewTarget"]
+class ReviewPaths(StoryPaths):
+    """What a review judges: the story when there is one, and else a name for the change."""
+
+    name: str = ""
+
+
+class Comments(CoderResult):
+    """`open_comments`: the file that holds the comments of the review."""
+
+    path: str = ""
+
+
+__all__ = ["Comments", "RepoRange", "ReviewCategory", "ReviewPaths", "ReviewTarget"]
