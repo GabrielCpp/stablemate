@@ -70,7 +70,7 @@ A field is one thing wherever it stands. The `Note.id` an answer gives is the `N
 
 ## What to read before writing
 
-1. [references/reading.md](references/reading.md): the rules every line is read by, and the form of each way in. Read it whole.
+1. [references/reading.md](references/reading.md): the rules every line is read by, and the form of each way in. Read it whole once. When your context was compacted since, read the section your next line needs: `grep -n '^## '` lists them.
 2. The example met the same way as your app, from the list below. Copy its form.
 3. [references/words.md](references/words.md): every word with its arguments. Search it for each word you write. A word that is not there is refused.
 
