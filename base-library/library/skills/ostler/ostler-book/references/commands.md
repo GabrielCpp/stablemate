@@ -44,11 +44,17 @@ A `.values` file gives each drawn part one line, from the top of the page. Lengt
 "Edit title"  at 8,80 size 63x21  Arial 13.3333px 400 #000000  on #efefef  border 2px #000000
 ```
 
-The words after the size are the font, its size, its weight and its colour. `on` is the background, and `round` is the radius of a corner.
+The words after the size are the font, its size, its weight and its colour. `on` is the background. A colour with 8 digits lets what lies behind it show. `round` is the radius of a corner.
 
 `looks = Looks(size=("phone", "laptop"), theme=("light", "dark"))` in the Service names the sizes and themes. Name each one the app adapts to. Without it, a page is kept on a laptop in light.
 
-`run` compares no picture. It reports a gap for a web page that has no look. To see how a changed or a rebuilt app looks beside the book, run `look` on it and read the files it names. A picture that holds a clock or a drawn id changes at each take. `not kept` names a file that another company's address gives. `left over` names a file no case makes any more, for you to delete.
+A page is kept from the steps that begin on it. A page a link leads to is kept under its own name, from its own steps.
+
+`run` compares no picture. It reports a gap for a web page that has no look. To see how a changed or a rebuilt app looks beside the book, run `look` on it and read the files it names. A picture that holds a clock or a drawn id changes at each take.
+
+- `not judged` names a page the play could not finish, and the exit is 3. Its other cases are kept.
+- `not kept` names a file that no part of the stack gives, such as another company's.
+- `left over` names a look no case makes any more, for you to delete.
 
 ## SOURCES
 

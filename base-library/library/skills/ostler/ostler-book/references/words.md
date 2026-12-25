@@ -96,7 +96,7 @@ Text given to a part is the text shown. Anywhere else, text the app puts out sta
 | `Each` | One for each item of a list. |  |
 | `Pages` | One part of a list at a time. | `most`: how many rows show at a time, after sorting. It limits no read. When the move takes `after`, asking past the loaded rows runs the Loads after the last one and adds what comes. `by='numbers'` is then refused<br>`by`: how the next ones come: 'numbers', 'older and newer', 'a button' or 'at the end', when the last one comes into view |
 | `ByKind` | One part per kind of a stored definition. |  |
-| `Over` | Lies over the page: a dialog, a menu. |  |
+| `Over` | Lies over the page: a dialog, a menu. While it is open, nothing behind it can be used. |  |
 | `Inside` | Where the entry's own layout goes in a frame. |  |
 | `Space` | Takes the room left over in a Row or a Column, which pushes what follows to the edge. |  |
 
