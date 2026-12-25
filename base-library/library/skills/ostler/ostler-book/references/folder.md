@@ -62,6 +62,9 @@ class NotesService(Service):
     """Keeps each person's notes behind a sign-in of another company, with one feature that is on for some."""
     entries = (GetNote, PostNote, DeleteNote, AnythingElse, AddByCommand, OtherWords)
     shared = (EveryCall,)
+    without = {"start": "it prints nothing and does no work of its own",
+               "stop": "a call that runs is cut off like any other",
+               "logs": "it prints no line while it runs"}
 ```
 
 An entry is then one file. Its imports name each thing it rests on, so an editor jumps from the call to its decision, and from there to the store:

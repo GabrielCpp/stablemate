@@ -77,13 +77,24 @@ class EveryCall(Around):
     on = call
     open_to = SignedIn
     takes = {"token": From("header", name="Authorization", of=Session.token, starts="", check=bearer)}
-    adds = Shows(call, header={"Cache-Control": Exact("no-store")})
+    under = ""
+    body = Body(missing=BadBody, unreadable=BadBody, after=BadBody, capitals="same", longest="no limit")
+    other_method = Shows(call, status=405, header={"Allow": Exact("{methods}"), "Content-Type": Exact("application/json")}, body=says("no such method"))
+    origins = Origins(("https://notes.example.com",),
+                      allowed=Shows(call, header={"Access-Control-Allow-Origin": Exact("{origin}")}),
+                      other=Shows(call),
+                      asks=Shows(call, status=204, header={"Access-Control-Allow-Origin": Exact("{origin}"), "Access-Control-Allow-Methods": Exact("{method}")}),
+                      asks_other=Shows(call, status=403))
+    adds = Shows(call, header={"Cache-Control": Exact("no-store"), "Content-Type": Exact("application/json")})
     answers = {
+        BadBody: Shows(call, status=400, body=says("send one JSON object")),
         NotSignedIn: Shows(call, status=401, body=says("sign in first")),
         SignInDown: Shows(call, status=503, body=says("try again later")),
         StoreDown: Shows(call, status=503, body=says("try again later")),
     }
 ```
+
+The lines from `under` to `origins` say how each call is read, and what a page of another site gets. No entry repeats them, and each is easy to miss, because a framework answers it and no line of the app shows it. Read them from what the running app does. [Reading](reading.md#rules-for-what-every-entry-shares) has the rule of each.
 
 `StoreDown` is not an end of the sign-in. Any core may end in it, and each call then gives the same answer. An entry that needs another answer writes its own, and its own wins.
 

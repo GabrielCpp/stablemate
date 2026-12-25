@@ -10,6 +10,7 @@ A shop follows its parcels on a page that never needs a refresh. Each night the 
 
 ```python
 from ostler.words import *
+from .shared.every_call import EveryCall
 from .entries.put_status import PutStatus
 from .entries.follow import Follow
 from .entries.each_night import EachNight
@@ -20,6 +21,11 @@ from .entries.other_words import OtherWords
 class LiveService(Service):
     """Shows each visitor what another person writes, while they write it."""
     entries = (PutStatus, Follow, EachNight, AnythingElse, AddByCommand, OtherWords)
+    shared = (EveryCall,)
+    without = {"start": "it prints nothing and needs nothing to start",
+               "stop": "a follower opens the stream again by itself",
+               "settings": "it is the same everywhere it runs",
+               "logs": "it prints no line while it runs"}
 ```
 
 `entries/put_status.py`
@@ -85,6 +91,25 @@ class OtherWords(Entry):
     """No word, another word, or an option not listed above."""
     on = command; address = "anything else"
     gives = Shows(command, err=Exact("usage: parcels add"), exit=2)
+```
+
+`core/bad_body.py`
+
+```python
+class BadBody(Result): pass
+```
+
+`shared/every_call.py`
+
+```python
+class EveryCall(Around):
+    """How each call is read, and what each answer has."""
+    entries = "all"; on = call
+    under = ""
+    body = Body(missing=BadBody, unreadable=BadBody, after="ignored", capitals="other", longest="no limit")
+    other_method = "anything else"
+    origins = "not looked at"
+    answers = {BadBody: Shows(call, status=400, body={"error": Exact("Send one JSON object.")})}
 ```
 
 `core/move_parcel.py`

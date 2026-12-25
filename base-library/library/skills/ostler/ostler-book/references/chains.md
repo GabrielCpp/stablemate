@@ -10,6 +10,7 @@ A caller creates a note, and wants to read that same note back. A page of addres
 
 ```python
 from ostler.words import *
+from .shared.every_call import EveryCall
 from .entries.get_note import GetNote
 from .entries.get_notes import GetNotes
 from .entries.put_note import PutNote
@@ -22,6 +23,11 @@ from .entries.other_words import OtherWords
 class CrudService(Service):
     """Keeps a list of notes that a program reads and changes over the web."""
     entries = (GetNote, GetNotes, PutNote, DeleteOne, PostNote, AnythingElse, AddByCommand, OtherWords)
+    shared = (EveryCall,)
+    without = {"start": "it prints nothing and needs nothing to start",
+               "stop": "a call that runs is cut off like any other",
+               "settings": "it is the same everywhere it runs",
+               "logs": "it prints no line while it runs"}
 ```
 
 `entries/get_note.py`
@@ -120,6 +126,33 @@ down = Shows(call, status=503, body=says("try again later"))
 
 ```python
 no_note = Shows(call, status=404, body=says("no such note"))
+```
+
+`core/bad_body.py`
+
+```python
+class BadBody(Result): pass
+```
+
+`core/too_much.py`
+
+```python
+class TooMuch(Result): pass
+```
+
+`shared/every_call.py`
+
+```python
+class EveryCall(Around):
+    """How each call is read, and what each answer has."""
+    entries = "all"; on = call
+    under = ""
+    body = Body(missing=BadBody, unreadable=BadBody, after=BadBody, capitals="other", longest=100_000, too_large=TooMuch)
+    other_method = "anything else"
+    origins = "not looked at"
+    adds = Shows(call, header={"Content-Type": Exact("application/json")})
+    answers = {BadBody: Shows(call, status=400, body=says("send one JSON object")),
+               TooMuch: Shows(call, status=413, body=says("send 100 kB at most"))}
 ```
 
 `core/bad_title.py`

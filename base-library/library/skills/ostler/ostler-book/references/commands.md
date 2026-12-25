@@ -19,11 +19,20 @@ Every command takes a book's module, such as `services.acme.notes`. `--app` name
 
 ## What a play does
 
-`run` checks the book first and stops when it is not clean. Then it fills the empty app with the book's own commands, tries each entry with fitting, missing, wrong and too long inputs, takes away the store and each other company in turn, and compares every answer, page and effect with the book. A page is met through a browser, and the shortest way to each of its acts and ends is played.
+`run` checks the book first and stops when it is not clean. Then it fills the empty app with the book's own commands, tries each entry with fitting, missing, wrong and too long inputs, uses it in the odd ways callers do, takes away the store and each other company in turn, and compares every answer, page and effect with the book. A page is met through a browser, and the shortest way to each of its acts and ends is played.
 
-The report has three lists. **Failures** are differences between the app and the book. **Could not judge** and **never tried** do not make a play red. Read both: a line there is something the book claims and nobody has seen. Reach each one that a part of the stack, a stand-in or a real captured answer could reach. A play whose steps meet only one or two entries proves little, however green.
+The odd ways are these. A call goes out with no body, a broken one, text after it, names in capitals and a body one byte too long, with a query name twice, with another method, and from a page of another site. A command gets an unknown option, `--name=value` and an option twice. The book says what each gives in [what every entry shares](reading.md#rules-for-what-every-entry-shares).
 
-A failure says which entry, with which steps, what the book says and what the app did. Find out which side is wrong by [which side is true](../SKILL.md#which-side-is-true) before changing either.
+The report has these lists:
+
+- **Wrong**: the app does something else than the book says.
+- **Gap**: the app gives something the book does not state, such as a header or a log line.
+- **Never tried**: an end that no step met. **Not judged**: a thing the play could not hold against the book.
+- **No play**: one of those two that carries a reason.
+
+A play of the whole book is green when the first four are empty. Reach each untried end with a part of the stack, a stand-in or a captured answer. When nothing on this machine can, say why in the entry: `unplayed = {QuotaSpent: "the company resets it once a month"}`, or one text for the whole entry. A reader holds each reason against the app. A reason whose end a play then meets is a finding. A play with `--only` lists untried ends and stays green.
+
+A finding says which entry, with which steps, what the book says and what the app did. Find out which side is wrong by [which side is true](../SKILL.md#which-side-is-true) before changing either.
 
 Screens of a phone, a desktop window and a game are checked and not played. `look` does not take them. Put their pictures in `look/<Screen>/` yourself, from the running app. Their book rests on reading the code, so an [audit](../SKILL.md#write-a-first-book) counts double there.
 

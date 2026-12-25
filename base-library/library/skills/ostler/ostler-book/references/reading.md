@@ -19,6 +19,10 @@ from .entries.anything_else import AnythingElse
 class SmallService(Service):
     """Keeps the guest book of a shop."""
     entries = (Sign, Read, AnythingElse)
+    without = {"start": "it prints nothing and needs nothing to start",
+               "stop": "each command starts and ends alone",
+               "settings": "it is the same everywhere it runs",
+               "logs": "it prints no line while it runs"}
 ```
 
 `entries/sign.py`
@@ -203,6 +207,21 @@ A book says each feature in three layers, and each word belongs to one of them.
 7. **Inputs reach the core by name.** `run(self, name: Guest.name)` gets the input called `name`. It comes from `takes`, a blank of the address, the fields of the `open_to` Result, or `with_` on a page. A `Loads` or a `Runs` finds a blank of the page's address by itself, so `with_` need not name it. On the way out, `Created(note=added)` fills each field of the record from what the move wrote or gave, by name. A field nobody set has its `starts`.
 8. **A `Setting` is read once, when the app starts.** Its sources are tried from left to right, and the first that has a value wins. Then comes `starts`. `missing` is what the app says before it stops. A core gets one as an input of its `run`, as in `run(self, secret: Notice.secret, expected: company_secret)`. A value that differs between a developer's copy, staging and production is a `Setting`. The book says what the value is for, and holds none of the values.
 
+## Rules for what every entry shares
+
+Each point below is answered once, in an `Around` or in the `Service`. The check refuses a book that passes over one. "Not there" is an answer.
+
+1. **`under` stands before each address.** With `under = "/api"`, `address = "GET /notes"` answers at `/api/notes`, and each link to it says so too. `under = ""` says there is nothing.
+2. **`body` says how a body is read.** `Body(missing=, unreadable=, after=, capitals=, longest=, too_large=)` names the Result of each. It is read after the door and before the inputs. `empty` for `missing` means that no body counts as `{}`, so each input then gets its own `starts` or `missing`.
+3. **`again` is a name given twice**, in a query or as an option: the `first` value counts, the `last` one, or it ends in a Result.
+4. **`other_method` is a known address asked with another method.** It is a whole answer that states each of its headers, for `adds` does not reach it. `{methods}` is the list of those the address has, and `{methods_and_head}` the same with `HEAD` beside `GET`. Write `(SignedIn, Shows(...))` when the door runs first. `"anything else"` sends it to the entry of that name.
+5. **`origins` is a page of another site.** `Origins(...)` says who is let in, what is put on the answers, and the answer when a browser asks first with `OPTIONS`. `"not looked at"` says that each caller gets the same.
+6. **`options` is how a command line is read.** `Options(unknown=, equals=)` says what an option nobody knows gives, and whether `--days=3` is `--days 3`.
+7. **`adds` states the kind of each answer.** `header={"Content-Type": Exact("application/json")}` stands there once. An answer with no body has none.
+8. **`without` in the `Service` names what the app does not have.** An app has a start, a stop, settings and log lines. Write each as an item, or give the reason it is missing: `without = {"stop": "a call that runs is cut off like any other"}`.
+
+[Sharing](sharing.md) has all of them in one `Around`.
+
 ## How each way in is written
 
 An entry has the same form for every kind of app. Four parts change with its surface: `on`, `address`, where `takes` finds its inputs, and what `Shows` can say.
@@ -374,6 +393,9 @@ A writer runs the check, and a builder can trust that a book passed it. It refus
 - a stored record that no command adds. Three kinds are free of this: one that only the start of the app adds, a record kept at each person's browser or device, and one that ends by itself, as in `At(store, keeps="8 hours")` or `keeps="until the server stops"`. The time counts from the moment the row was added
 - a place on `call` whose address is not a `Setting`, and one on `call` or `cloud` with no `product`
 - an address of this app given to a company whose `sends` says nothing about it
+- a shared point nobody answers, a `Body`, `Options` or `Origins` that leaves one of its facts out, and a start, stop, setting or log line that is neither written nor under `without`
+- an end under `unplayed` with no reason, or one the entry does not have
+- a store with a `product` and no `shared_with`, or the reverse
 - a store with a name or a path, and a written file with no `read_by`
 - a value a core reads that no move gives
 - a link to an outside address that no `Place` stands for

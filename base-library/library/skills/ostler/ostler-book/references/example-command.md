@@ -10,12 +10,18 @@ A person types `generate --size 64 --seed 7` and gets a picture of an island. Th
 
 ```python
 from ostler.words import *
+from .shared.every_command import EveryCommand
 from .entries.generate_command import GenerateCommand
 from .entries.anything_else import AnythingElse
 
 class MapsService(Service):
     """Makes a game map from a number, the same map for the same number."""
     entries = (GenerateCommand, AnythingElse)
+    shared = (EveryCommand,)
+    without = {"start": "each command starts and ends alone",
+               "stop": "each command starts and ends alone",
+               "settings": "it is the same on every machine",
+               "logs": "what a command prints is its answer"}
 ```
 
 `entries/generate_command.py`
@@ -41,6 +47,16 @@ class AnythingElse(Entry):
     """No word, another word, or an option not listed above."""
     on = command; address = "anything else"
     gives = Shows(command, err=Exact("usage: islands generate [--size N] [--seed N] [--out FILE]"), exit=2)
+```
+
+`shared/every_command.py`
+
+```python
+class EveryCommand(Around):
+    """How the options of each command are read."""
+    entries = "all"; on = command
+    again = "last"
+    options = Options(unknown="anything else", equals="read")
 ```
 
 `core/generate.py`
