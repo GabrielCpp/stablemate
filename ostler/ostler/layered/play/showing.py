@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -24,6 +24,7 @@ class Told:
     memory: Memory
     item: Any = None
     free: frozenset[str] = frozenset()
+    fresh: dict[words.Field, Any] = field(default_factory=dict)
 
     def of(self, item: Any) -> "Told":
         return replace(self, item=item)
@@ -39,7 +40,15 @@ class Told:
             for name, declared in facts(type(end)).items():
                 if declared is wanted.__dict__.get("owner"):
                     return part(getattr(end, name), wanted)
+        if root(wanted).k.get("drawn"):
+            return self.drawn(root(wanted))
         raise Unsaid(f"{fname(wanted)}, which no end holds")
+
+    def drawn(self, wanted: words.Field) -> Any:
+        """A value the app draws for this answer alone, the same wherever the answer shows it."""
+        if wanted not in self.fresh:
+            self.fresh[wanted] = self.memory.draws.draw(wanted)
+        return self.fresh[wanted]
 
     def rows(self, holds_record: Any) -> list[Any]:
         for end in self.ends:

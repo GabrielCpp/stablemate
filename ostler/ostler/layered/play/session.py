@@ -198,6 +198,7 @@ class Session:
         try:
             says = expected(self.ns, asked, self.memory)
             self.tell(self.memory.sent[kept[3] :])
+            self.beyond(says, surface)
             sent = send(asked, self.app, self.pick.inputs(entry))
             found = held(says, sent.came, self.memory.draws, surface)
             if found and surface == "call":
@@ -219,6 +220,13 @@ class Session:
             self.seen.add((entry.__name__, asked.why))
             for look in self.after(asked):
                 self.step(look, back=True)
+
+    def beyond(self, says: Expected, surface: str) -> None:
+        """Names once what an answer also shows elsewhere, such as a line in the log of a server."""
+        for shows in (*says.shows, *says.adds):
+            if shows.of[0].name != surface:
+                what = ", ".join(sorted(shows.k))
+                self.played.unsaid.setdefault(f"{what} on {shows.of[0].name}, beside the answer of a {surface}", "")
 
     def tell(self, calls: list[Call]) -> None:
         refuse_unknown(calls, self.outside)

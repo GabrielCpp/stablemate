@@ -1,7 +1,7 @@
 """What the book says one use of an entry ends in, and what that end shows."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ostler import words
@@ -25,8 +25,15 @@ class Expected:
         """One fact of the answer. What the entry says itself wins."""
         for shows in (*self.shows, *self.adds):
             if name in shows.k:
+                if isinstance(shows.k[name], (words.assumed, words.asked)):
+                    raise Unsaid(f"the {name} of an answer that the book only assumes")
                 return shows.k[name]
         return None
+
+    def on(self, surface: str) -> "Expected":
+        """What the answer shows on the surface that was used."""
+        return replace(self, shows=tuple(one for one in self.shows if one.of[0].name == surface),
+                       adds=tuple(one for one in self.adds if one.of[0].name == surface))
 
     def merged(self, name: str) -> dict[str, Any]:
         out: dict[str, Any] = {}

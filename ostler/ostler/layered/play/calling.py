@@ -118,6 +118,7 @@ def held(says: Expected, came: Came, draws: Draws, surface: str) -> list[Differe
         return [Difference(f"nothing answered: {came.err}")]
     if says.end is not None and not says.shows:
         raise Unsaid("an end that nobody is told of")
+    says = says.on(surface)
     return _on_command(says, came, draws) if surface == "command" else _on_call(says, came, draws)
 
 
