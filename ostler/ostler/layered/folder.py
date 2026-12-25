@@ -222,6 +222,7 @@ def extra_items(
 ) -> Iterator[str]:
     """The items of a file beyond the one it is named after that need their own."""
     core = isinstance(ns[chief], type) and issubclass(ns[chief], words.Core)
+    of_one_page = at.startswith("shared/") and len({who for (there, _), by in asked.items() if there == at for who in by}) == 1
     for name in here:
         value = ns[name]
         if name == chief:
@@ -230,7 +231,7 @@ def extra_items(
             yield f"{at} holds {chief} and {name}. One item per file: move {name} to {home(value)}/{snake(name)}.py"
         elif core and isinstance(value, type) and issubclass(value, words.Result) and value in ns[chief].results:
             continue
-        elif asked.get((at, name)):
+        elif asked.get((at, name)) and not of_one_page:
             yield f"{at} holds {name}, and {sorted(asked[(at, name)])[0]} takes it from there. What two files use has its own: {home(value) or 'shared'}/{snake(name)}.py"
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from layered_breaks import BOOKS, CASES, REASONS, folder
+from layered_breaks import BOOKS, CASES, PARTED, REASONS, folder
 from ostler import words
 from ostler.layered.checking import findings
 from ostler.layered.wiring import covers
@@ -9,6 +9,12 @@ from ostler.layered.wiring import covers
 @pytest.mark.parametrize("name", sorted(p.name for p in BOOKS.iterdir() if (p / "service.py").exists()))
 def test_a_sample_book_has_no_finding(name):
     assert findings(BOOKS / name) == []
+
+
+def test_a_part_of_one_page_keeps_its_values_controls_and_acts_in_its_file(tmp_path):
+    folder(PARTED, tmp_path / "book")
+
+    assert findings(tmp_path / "book") == []
 
 
 @pytest.mark.parametrize("broken", sorted(CASES))

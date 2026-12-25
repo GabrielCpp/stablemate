@@ -42,7 +42,49 @@ def folder(book, to):
 SMALL, WORKER, NOTES, CRUD, PHONE, STUDIO, SIGNIN, DESKTOP, NIGHT, TICKET, FAMILY, LENDER = map(
     joined, "small worker notes crud phone studio signin desktop night ticket family lender".split()
 )
+TITLE = """from ...core.rename_ticket import NotReadAgain, NotSaved, RenameTicket, Renamed, TitleRequired, Unchanged
+from ...values.ticket import Ticket
+renaming = Runs(RenameTicket, overlap="first", with_={"shown": Ticket.title})
+editing = Held(bool, starts=False, until="page closes")
+typed = Held(Ticket.title, starts="", until="page closes")
+edit = Button("Edit title")
+box = TextBox(typed, name="Title", off=renaming.waiting)
+title_editor = Column(
+    When(editing, box, otherwise=(Heading(Ticket.title), edit)),
+    When(renaming.gives(TitleRequired), Alert("A title is required.")),
+    When(renaming.gives(NotSaved), Alert("Title not saved: {reason}")),
+    When(renaming.gives(NotReadAgain), Note("Saved, but could not be read again.")))
+shut = (Sets(editing, to=False), Focus(edit))
+title_acts = (
+    Act(edit, "press", does=(Clears(renaming), Sets(typed, to=Ticket.title), Sets(editing, to=True), Focus(box, select="all"))),
+    Act(box, "type", does=(Sets(typed), Clears(renaming))),
+    Act(box, "key", key="Enter", does=renaming, on={TitleRequired: Focus(box, select="as it was"), NotSaved: Focus(box, select="as it was"), Unchanged: shut, NotReadAgain: shut, Renamed: shut}),
+    Act(box, "key", key="Escape", does=(Clears(renaming), *shut)))
+"""
+PAGE = """from ..core.open_ticket import NoTicket, OpenTicket, TicketFound, Unreachable
+from ..core.rename_ticket import Unchanged
+from ..shared.ticket_page.title_editor import title_acts, title_editor
+from ..values.ticket import Ticket
+class TicketPage(Screen):
+    \"\"\"One ticket, opened from the list or by its address.\"\"\"
+    address = "/tickets/{key}"; open_to = "everyone"
+    takes = {"key": From("path", of=Ticket.key)}
+    ticket = Loads(OpenTicket, overlap="newest")
+    layout = Column(
+        When(ticket.waiting, Status("Loading {key}")),
+        When(ticket.gives(NoTicket), Alert("There is no ticket {key}.")),
+        When(ticket.gives(Unreachable), Alert("The tracker cannot be reached.")),
+        When(ticket.gives(TicketFound), title_editor, Badge(Ticket.status), Column(Each(Listed(Ticket.comments, by="as given"), Text("{Comment.text}")))))
+    says_nothing_on = (Unchanged,)
+    acts = title_acts
+"""
+PARTED = with_file(
+    with_file("".join("#== " + each for each in TICKET.split("#== ")[1:] if not each.startswith("entries/ticket_page.py")), "entries/ticket_page.py", PAGE),
+    "shared/ticket_page/title_editor.py", TITLE)
 CASES = {
+    "part of a page that two pages take from": replaced(replaced(
+        PARTED, "class NoSuchPage", "from ..shared.ticket_page.title_editor import edit\nclass NoSuchPage"),
+        'Column(Heading("There is no such page."))', 'Column(Heading("There is no such page."), edit)'),
     "gate over two starts of an address": replaced(NOTES, 'entries = "all"', 'entries = ("/notes", "/people")'),
     "id a core makes from a plain text": replaced(replaced(replaced(
         LENDER,
@@ -174,6 +216,7 @@ CASES = {
 }
 
 REASONS = {
+    "part of a page that two pages take from": "takes it from there. What two files use has its own",
     "gate over two starts of an address": "EveryCall.entries is 'all', a tuple of entries, or the start of an address",
     "id a core makes from a plain text": "BackItem makes Item.id from its input number with item_id, so nothing l",
     "address of a call fixed as text": "At(call, 'auth.example.com') fixes an address. Write a Setting, and pu",
