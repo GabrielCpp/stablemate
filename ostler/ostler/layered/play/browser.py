@@ -22,6 +22,7 @@ ANNOUNCED = ("alert", "status")
 OVER = ("dialog", "alertdialog", "menu")
 ON_TOP = ", ".join(["dialog[open]:visible", *(f"[role={role}]:visible" for role in OVER)])
 SELECTED = "e => typeof e.value === 'string' ? [e.value, e.selectionStart, e.selectionEnd] : null"
+LEAVES = 1.0
 PATIENCE = 5.0
 SHOWS = ("image", "font", "media")
 MEASURED = """() => {
@@ -111,15 +112,24 @@ class Browser:
 
     def read(self) -> Shown:
         came = urlsplit(self.page.url)
-        focused = self.page.locator(":focus")
-        focus = typed = selected = None
-        if focused.count() == 1:
-            focus = next(iter(seen(focused.aria_snapshot())), None)
-            typed, start, end = focused.evaluate(SELECTED) or (None, None, None)
-            selected = None if start is None or end is None else (start, end)
+        focus, typed, selected = self._focused()
         body = self._try(lambda: self.page.locator("body").aria_snapshot(), f"{came.path} shows no page")
         return Shown(seen(body), self.page.title(),
                      came.path + (f"?{came.query}" if came.query else ""), focus, typed, selected)
+
+    def _focused(self) -> tuple[Line | None, str | None, tuple[int, int] | None]:
+        """What has the focus, and nothing for a control that leaves while it is read."""
+        from playwright.sync_api import Error
+
+        focused = self.page.locator(":focus")
+        if focused.count() != 1:
+            return None, None, None
+        try:
+            focus = next(iter(seen(focused.aria_snapshot(timeout=LEAVES * 1000))), None)
+            typed, start, end = focused.evaluate(SELECTED, timeout=LEAVES * 1000) or (None, None, None)
+        except Error:
+            return None, None, None
+        return focus, typed, None if start is None or end is None else (start, end)
 
     def use(self, what: str, line: Line, nth: int, behind: int, value: Any) -> None:
         """Uses the line at `nth` among those alike. `behind` counts the ones that a dialog or a menu lies over."""

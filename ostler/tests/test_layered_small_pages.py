@@ -210,3 +210,25 @@ def test_a_picture_of_another_part_of_the_stack_is_kept(ask, serve):
     said = ask("look", [HOME], {"/": f"<style>body {{ background: url({api}/logo.svg) }}</style><h1>Home</h1>"}, api=api)[1]
 
     assert "new  look/files/logo.svg" in said and "not kept" not in said
+
+
+def test_a_control_that_leaves_while_it_is_read_has_no_focus(monkeypatch):
+    from playwright.sync_api import Locator
+
+    from ostler.layered.play.browser import Browser
+
+    counts = Locator.count
+
+    def count_then_leave(found):
+        many = counts(found)
+        found.page.evaluate("document.querySelector('input')?.remove()")
+        return many
+
+    with Browser("data:text/html,") as browser:
+        browser.open("<h1>Home</h1><input autofocus>")
+        browser.page.locator("input").focus()
+        monkeypatch.setattr(Locator, "count", count_then_leave)
+        shown = browser.read()
+
+    assert (shown.focus, shown.typed, shown.selected) == (None, None, None)
+    assert [line.text for line in shown.lines] == ["Home"]
