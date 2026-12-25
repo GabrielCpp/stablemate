@@ -29,12 +29,30 @@ class StackTornDown(CoderResult):
     notes: str = ""
 
 
-class StackTarget(CoderResult):
-    """`stack_target`: which book's stack this run brings up, and the copy it holds there."""
+class StackCopy(CoderResult):
+    """One copy of a stack: the folder that declares it, the name the run holds it under, and the services it runs."""
 
     near: str = ""
     lease: str = ""
+    services: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
+
+
+class StackTarget(CoderResult):
+    """`stack_target`: the copies this run holds, one per stack its services need."""
+
+    copies: list[StackCopy] = Field(default_factory=list)
+
+    def copy_of(self, service: str) -> StackCopy:
+        """The copy that runs *service*, or the only one when the run holds a single copy."""
+        if len(self.copies) == 1:
+            return self.copies[0]
+        return next((held for held in self.copies if service in held.services), StackCopy())
+
+    @property
+    def env(self) -> dict[str, str]:
+        """What a command finds in its environment when the run holds one copy. With several, no copy is the default."""
+        return self.copies[0].env if len(self.copies) == 1 else {}
 
 
 class StackBuilds(CoderResult):
@@ -193,6 +211,7 @@ class QaDefect(Finding):
     test: str = Field(description="The failing test as `path::name`, the path relative to that repository.")
     command: str = Field(description="The shell command that runs this test alone, from the root of that repository.")
     failure: str = Field(description="The assertion line the command printed, copied word for word.")
+    service: str = Field(default="", description="The covered service the test runs against. Required when the inputs list more than one stack copy.")
 
 
 class QaRemark(Finding):
@@ -347,6 +366,7 @@ __all__ = [
     "ReviewVerdictKind",
     "StackBuilds",
     "StackStatus",
+    "StackCopy",
     "StackTarget",
     "StackTornDown",
     "StoryBase",

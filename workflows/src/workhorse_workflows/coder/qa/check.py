@@ -8,7 +8,7 @@ from ostler.refs import is_test_source
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.apps import book_dir, service_app
-from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, RecordProof
+from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, RecordProof, StackTarget
 from workhorse_workflows.coder.review.value import RepoRange
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
@@ -87,8 +87,9 @@ def _sorted_changes(
     return tests, others
 
 
-def _ran(command: str, root: str) -> tuple[int, str]:
-    done = run_tool(["bash", "-c", command], cwd=Path(root))
+def _ran(defect: QaDefect, root: str, stack: StackTarget) -> tuple[int, str]:
+    """What the defect's test does, run against the copy of its service."""
+    done = run_tool(["bash", "-c", defect.command], cwd=Path(root), env=stack.copy_of(defect.service).env)
     return done.returncode, f"{done.stdout}{done.stderr}"
 
 
@@ -112,7 +113,7 @@ def _root_of(repo: str, built: dict[str, str]) -> str:
     return next((root for root in built if repo in (root, Path(root).name) or str(Path(repo).resolve()) == root), "")
 
 
-def _judged(defect: QaDefect, built: dict[str, str], tests: dict[str, list[str]]) -> tuple[QaDefect, str, bool]:
+def _judged(defect: QaDefect, built: dict[str, str], tests: dict[str, list[str]], stack: StackTarget) -> tuple[QaDefect, str, bool]:
     """The defect with its repository settled, why its test is refused, and whether the test passes."""
     root = _root_of(defect.repo, built)
     path, _, name = defect.test.partition("::")
@@ -122,8 +123,10 @@ def _judged(defect: QaDefect, built: dict[str, str], tests: dict[str, list[str]]
         return defect, "it needs a `test` as `path::name`, a `command` and the `failure` line it printed", False
     if path not in tests.get(root, []):
         return defect, f"`{path}` is not a test file you wrote or changed in `{root}`", False
+    if len(stack.copies) > 1 and not stack.copy_of(defect.service).lease:
+        return defect, f"`service` is `{defect.service}`, and no stack copy of this check runs it. Name the covered service the test runs against", False
     defect = defect.model_copy(update={"repo": root})
-    code, output = _ran(defect.command, root)
+    code, output = _ran(defect, root, stack)
     if any(mark in output for mark in NOTHING_RAN):
         return defect, "the command ran no test", False
     if code == 0:
@@ -142,6 +145,7 @@ def prove_tests(
     spec_dir: str,
     result: QaCheckResult,
     services: list[str],
+    stack: StackTarget,
     story_slug: str = "",
     story_id: str = "",
     preexisting: list[str] | None = None,
@@ -157,7 +161,7 @@ def prove_tests(
     defects: list[QaDefect] = []
     remarks = list(result.remarks)
     for defect in result.defects:
-        settled, reason, passes = _judged(defect, record.built, tests)
+        settled, reason, passes = _judged(defect, record.built, tests, stack)
         if reason:
             refused.append(f"The defect `{defect.issue}`: {reason}")
         elif passes:
@@ -202,7 +206,7 @@ def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
 
 
 @blueprint.node
-def hold_tests(logger: logging.Logger, record: CheckRecord) -> RecordProof:
+def hold_tests(logger: logging.Logger, record: CheckRecord, stack: StackTarget) -> RecordProof:
     """Compare the checker's tests with the commit that wrote them, and run each one again."""
     changed = [
         f"{root}/{rel}"
@@ -212,7 +216,7 @@ def hold_tests(logger: logging.Logger, record: CheckRecord) -> RecordProof:
     ]
     red: list[str] = []
     for defect in record.defects:
-        code, output = _ran(defect.command, defect.repo)
+        code, output = _ran(defect, defect.repo, stack)
         if code or any(mark in output for mark in NOTHING_RAN):
             red.append(f"`{defect.test}`, run by `{defect.command}` in `{defect.repo}`:\n\n{output[-OUTPUT_TAIL:]}")
     logger.info("%d of the checker's %d test(s) are red, %d file(s) changed", len(red), len(record.defects), len(changed))

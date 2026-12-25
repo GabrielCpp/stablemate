@@ -177,7 +177,7 @@ def test_in_a_workspace_the_stack_target_is_the_artifacts_book(tmp_path: Path, m
 
     target = stack_target(LOG, "S", "l", repo_dir=str(laid.api), services=["api"])
 
-    assert target.near == str(laid.artifacts / "services" / "api" / "api")
+    assert target.copies[0].near == str(laid.artifacts / "services" / "api" / "api")
 
 
 def _name_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -199,7 +199,7 @@ def test_in_a_worktree_run_the_stack_is_read_from_the_artifacts_worktree(
 
     target = stack_target(LOG, "S", "l", repo_dir=str(trees.api), services=["api"])
 
-    assert target.near == str(trees.artifacts / "services" / "api" / "api")
+    assert target.copies[0].near == str(trees.artifacts / "services" / "api" / "api")
 
 
 def test_the_stack_is_rendered_with_the_code_checkout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -74,13 +74,13 @@ class Join(Workflow):
         self.logger.info("playing %s on its new base", self.branch, extra={"activity": True})
         lease = copy_lease("join", hashlib.sha256(str(self.run_dir).encode()).hexdigest()[:12])
         target = self.call(stack_target, self.branch, lease, services=services)
-        stack = self.call(ensure_stack, near=target.near, lease=target.lease, services=services)
+        stack = self.call(ensure_stack, target)
         if stack.ready == "no":
             question = gate("the stack of the final play", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return Continue(stack, self.operator, question=question, state="play", value=None)
         tips = self.output(move_branch).tips
-        played = self.call(play_branch, services, target.lease, str(self.run_dir / "play"), tips)
-        self.call(release_copy, near=target.near, lease=target.lease, services=services)
+        played = self.call(play_branch, services, target, str(self.run_dir / "play"), tips)
+        self.call(release_copy, target)
         if played.reds:
             return Done(Joined(reds=played.reds)).because("the branch is red on its new base")
         if played.stopped:

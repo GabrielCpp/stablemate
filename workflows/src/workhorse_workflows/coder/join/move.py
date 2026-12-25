@@ -8,6 +8,7 @@ from pathlib import Path
 
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.join.value import Moved, Played
+from workhorse_workflows.coder.qa.value import StackTarget
 from workhorse_workflows.coder.qa.base import play_base
 from workhorse_workflows.coder.run_branch import base_branch
 from workhorse_workflows.coder.run_branch.branch import is_artifacts_repo, repo_folders, trunk_tip
@@ -80,7 +81,7 @@ def move_branch(logger: logging.Logger, branch: str, repo_dir: str = "", workspa
 def play_branch(
     logger: logging.Logger,
     services: list[str],
-    copy: str,
+    stack: StackTarget,
     folder: str,
     tips: dict[str, str],
     repo_dir: str = "",
@@ -93,7 +94,7 @@ def play_branch(
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         kept.write_text(json.dumps(tips, indent=2) + "\n", encoding="utf-8")
-    result = play_base(logger, services, copy, folder, repo_dir=repo_dir, workspace=workspace)
+    result = play_base(logger, services, stack, folder, repo_dir=repo_dir, workspace=workspace)
     for line in result.unjudged:
         logger.info("not judged: %s", line)
     if result.stopped:

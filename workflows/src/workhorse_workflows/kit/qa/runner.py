@@ -10,6 +10,7 @@ from pathlib import Path
 from ostler import stack as ostler_stack
 from ostler.qa import devices, stack
 from ostler.qa.outcome import QaOutcome, StepFailure
+from ostler.stack_v1 import v1_stack_files
 
 from workhorse_workflows.kit.qa.schemas import StackStatus
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root
@@ -17,6 +18,26 @@ from workhorse_workflows.kit import find_book_package, find_book_root, find_repo
 _service_stack_dir = ostler_stack.service_stack_dir
 story_near = ostler_stack.story_near
 story_stacks = ostler_stack.story_stacks
+
+
+def stack_folders(repo_dir: str, services: Sequence[str]) -> dict[str, list[str]]:
+    """The stack folders *services* need, each with the services its stack runs, read from where their books sit. One that no folder names is under the empty path."""
+    root, package = find_book_root(repo_dir), find_book_package(repo_dir)
+    if near := story_near(root, services, package):
+        return {near: list(services)}
+    separate = {path.parent.parent for path in v1_stack_files(root, find_repo_root(repo_dir))}
+    folders: dict[str, list[str]] = {}
+    stackless: list[str] = []
+    for name in services:
+        folder = _service_stack_dir(root, package, name)
+        if folder is None:
+            stackless.append(name)
+        else:
+            folders.setdefault(str(folder) if folder in separate else "", []).append(name)
+    if not folders:
+        return {"": stackless}
+    folders[next(iter(folders))] += stackless
+    return folders
 
 
 def stack_build_problems(repo_dir: str = "") -> list[str]:
@@ -173,4 +194,4 @@ def device_failure(failure: StepFailure, stack_file: str) -> str:
         f":\n{failure.stderr_tail}" if failure.stderr_tail else "") + f"\nRepair that step under `device:` in `{stack_file}`."
 
 
-__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "stack_env", "stack_stopped", "story_near", "story_stacks"]
+__all__ = ["copy_lease", "ensure_stack", "hold_copy", "release_copy", "stack_env", "stack_folders", "stack_stopped", "story_near", "story_stacks"]

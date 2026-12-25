@@ -23,10 +23,10 @@ digraph Join {
       node [style="filled", fontsize=10];
       f0__play__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the story's commits\nchanged.", shape=box, fillcolor=white];
       f0__play__1 [label="mark_proved\nRecord that the branch owes no play\nin any repository that holds it.", shape=box, fillcolor=white];
-      f0__play__2 [label="stack_target\nThe book whose stack this story's QA\nruns against, and the copy *lease*\nnames there.", shape=box, fillcolor=white];
-      f0__play__3 [label="ensure_stack\nBring the durable QA stack up (or\nadopt one already serving) before\nthe runner.", shape=box, fillcolor=white];
+      f0__play__2 [label="stack_target\nThe stack copies this story's QA\nruns against: one per stack its\nservices' books sit beside.", shape=box, fillcolor=white];
+      f0__play__3 [label="ensure_stack\nBring up each stack copy the run\nholds, or adopt one already serving,\nand stop at the first that fails.", shape=box, fillcolor=white];
       f0__play__4 [label="play_branch\nPlay everything the whole branch\naffects at *tips*. A reading of the\nsame tips is read back, and a play\nthat gave none is played again.", shape=box, fillcolor=white];
-      f0__play__5 [label="release_copy\nTear down this run's copy of a per-\nrun stack, so the next pass builds\nthe code it QAs.", shape=box, fillcolor=white];
+      f0__play__5 [label="release_copy\nTear down this run's copies of a\nper-run stack, so the next pass\nbuilds the code it QAs.", shape=box, fillcolor=white];
       f0__play__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__play__0 -> f0__play__if0;
       f0__play__if0 -> f0__play__1 [label="[not services]", fontsize=9];

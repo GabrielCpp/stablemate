@@ -25,8 +25,10 @@ files on disk over your memory of an earlier turn.
 - The story's change, as the selection read it:
 {% for read in change_read %}  - {{ read }}
 {% endfor %}
-- Stack copy: `{{ workhorse_var('lease') }}`. Run `ostler env address <service> --copy {{ workhorse_var('lease') }}` from the book root to learn where a service answers.
-- Covered services:
+{% if copies | length > 1 %}- Stack copies. Each runs the services named beside it, and no copy is the default. Put the `env` prefix of a copy before each command that needs its services. `<prefix> ostler env address <service>` says where a service answers.
+{% for held in copies %}  - `{{ held.lease }}` runs {% for name in held.services %}`{{ name }}`{% if not loop.last %}, {% endif %}{% endfor %}. Prefix: `env{% for key, value in held.env.items() %} {{ key }}={{ value }}{% endfor %}`
+{% endfor %}{% else %}{% for held in copies %}- Stack copy: `{{ held.lease }}`. Run `ostler env address <service> --copy {{ held.lease }}` from the book root to learn where a service answers.
+{% endfor %}{% endif %}- Covered services:
 {% for name in services %}  - `{{ name }}`
 {% endfor %}
 
@@ -167,7 +169,7 @@ else you call a defect.
   Change no other file. Leave the files uncommitted. The workflow commits them.
 - The test states what the app must do. It fails today on an assertion, and passes once the app is right.
 - `command` runs that one test from the repository root. The workflow runs it again now and after the repair. It names
-  no stack copy, because the workflow sets the one to use.
+  no stack copy, because the workflow sets the one of its `service`.
 - Copy into `failure` the assertion line it printed.
 
 What no test shows is an entry in `remarks`: a design concern, a duplicate, a doubt. It sends nothing back.

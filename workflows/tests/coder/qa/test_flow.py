@@ -26,7 +26,7 @@ from workhorse_workflows.coder.qa import qa as qa_flow
 from workhorse_workflows.coder.qa import nodes as book_nodes
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.role import role
-from workhorse_workflows.coder.qa.value import BasePlay, StackStatus, StackTarget, StackTornDown
+from workhorse_workflows.coder.qa.value import BasePlay, StackCopy, StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
 from coder.qa.parked import _Parked, _Resolve
@@ -220,21 +220,17 @@ class _Stack:
         def stack_target(logger: Any, story: str = "", lease: str = "", repo_dir: str = "", services: list[str] | None = None) -> StackTarget:
             self.targets += 1
             self.services = list(services or [])
-            return StackTarget(near="api", lease=lease)
+            return StackTarget(copies=[StackCopy(near="api", lease=lease, services=self.services)])
 
-        def ensure_stack(
-            logger: Any, repo_dir: str = "", near: str = "", lease: str = "", services: list[str] | None = None
-        ) -> StackStatus:
+        def ensure_stack(logger: Any, stack: StackTarget, repo_dir: str = "") -> StackStatus:
             self.ensured += 1
             return StackStatus(ready=self.ready, failed_step="serve")
 
-        def hold_copy(logger: Any, repo_dir: str = "", lease: str = "") -> bool:
-            self.held.append(lease)
+        def hold_copy(logger: Any, stack: StackTarget, repo_dir: str = "") -> bool:
+            self.held += [held.lease for held in stack.copies]
             return getattr(self, "hold_ok", True)
 
-        def release_copy(
-            logger: Any, repo_dir: str = "", near: str = "", lease: str = "", services: list[str] | None = None
-        ) -> StackTornDown:
+        def release_copy(logger: Any, stack: StackTarget, repo_dir: str = "") -> StackTornDown:
             self.released += 1
             return StackTornDown(torn_down="yes")
 

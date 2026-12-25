@@ -10,7 +10,7 @@ import pytest
 
 from workhorse_workflows.coder.qa.check import close_check, hold_tests, open_check, prove_tests, stored_check, without_generated
 from workhorse_workflows.coder.review.value import RepoRange
-from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark
+from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, StackCopy, StackTarget
 
 LOG = logging.getLogger("test")
 CRITERIA = ["A total adds its parts."]
@@ -65,7 +65,7 @@ def _open(app: Path, spec: Path, criteria: list[str] | None = None) -> CheckReco
 
 
 def _prove(app: Path, spec: Path, result: QaCheckResult) -> CheckProof:
-    return prove_tests(LOG, str(spec), result, [], story_slug="STORY-1", repo_dir=str(app))
+    return prove_tests(LOG, str(spec), result, [], StackTarget(), story_slug="STORY-1", repo_dir=str(app))
 
 
 def _proven(app: Path, spec: Path) -> CheckRecord:
@@ -144,9 +144,9 @@ def test_a_test_that_shows_nothing_is_refused(
 def test_the_held_tests_are_red_until_the_builder_repairs_the_app(app: Path, spec: Path) -> None:
     record = _proven(app, spec)
 
-    red = hold_tests(LOG, record)
+    red = hold_tests(LOG, record, StackTarget())
     (app / "app.py").write_text("def total(a, b):\n    return a + b\n", encoding="utf-8")
-    green = hold_tests(LOG, record)
+    green = hold_tests(LOG, record, StackTarget())
 
     assert red.changed == [] and len(red.red) == 1 and "assert 1 == 3" in red.red[0]
     assert (green.changed, green.red) == ([], [])
@@ -161,7 +161,7 @@ def test_a_test_the_builder_changed_or_deleted_is_named(app: Path, spec: Path, d
         (app / TEST).write_text(RED.replace("== 3", "== 1"), encoding="utf-8")
     _git(app, "commit", "-qam", "test: change the total")
 
-    assert hold_tests(LOG, record).changed == [f"{app}/{TEST}"]
+    assert hold_tests(LOG, record, StackTarget()).changed == [f"{app}/{TEST}"]
 
 
 @pytest.mark.parametrize(
@@ -181,7 +181,7 @@ def test_only_the_checkers_lines_are_held_in_a_file_both_wrote(app: Path, spec: 
     (app / TEST).write_text(text.replace(line, becomes) + "\n\ndef test_total_of_nothing():\n    assert total(0, 0) == 0\n", encoding="utf-8")
     _git(app, "commit", "-qam", "test: move the total")
 
-    assert hold_tests(LOG, record).changed == ([f"{app}/{TEST}"] if changed else [])
+    assert hold_tests(LOG, record, StackTarget()).changed == ([f"{app}/{TEST}"] if changed else [])
 
 
 def test_a_remark_about_a_generated_file_is_dropped(app: Path) -> None:
@@ -206,3 +206,21 @@ def test_a_closed_check_opens_again_for_other_criteria(app: Path, spec: Path) ->
 
     assert not again.closed and again.defects == []
     assert stored_check(spec) == again
+
+
+def test_each_test_runs_against_the_copy_of_its_service(app: Path, spec: Path) -> None:
+    _open(app, spec)
+    (app / TEST).write_text(RED, encoding="utf-8")
+    held = StackTarget(copies=[
+        StackCopy(lease="qa-api", services=["api"], env={"COPY": "of-api"}),
+        StackCopy(lease="qa-web", services=["web"], env={"COPY": "of-web"}),
+    ])
+    shown = _defect(app)
+    told = shown.model_copy(update={"service": "web", "command": f"echo served {'$'}COPY; {shown.command}"})
+
+    unnamed = prove_tests(LOG, str(spec), _result(shown), [], held, story_slug="STORY-1", repo_dir=str(app))
+    proof = prove_tests(LOG, str(spec), _result(told), [], held, story_slug="STORY-1", repo_dir=str(app))
+
+    assert "Name the covered service" in unnamed.refused
+    assert not proof.refused, proof.refused
+    assert "served of-web" in hold_tests(LOG, proof.record, held).red[0]

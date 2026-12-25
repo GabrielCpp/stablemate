@@ -100,16 +100,13 @@ class Qa(Workflow):
 
     def _release(self) -> None:
         """Tear down this run's stack copy: the next pass proves changed code, so it builds a new one."""
-        target = self.output(stack_target)
-        self.call(release_copy, near=target.near, lease=target.lease, services=list(self.output(covered_services).services))
+        self.call(release_copy, self.output(stack_target))
 
     def _hold_or_ensure(self, work: Work, state: str, carry: dict[str, Any] | None = None) -> Continue | None:
         target = self.output(stack_target)
-        if not target.near and not target.env:
+        if self.call(hold_copy, target):
             return None
-        if self.call(hold_copy, lease=target.lease):
-            return None
-        stack = self.call(ensure_stack, near=target.near, lease=target.lease, services=list(self.output(covered_services).services))
+        stack = self.call(ensure_stack, target)
         if stack.ready == "no":
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return Continue(stack, self.operator, question=question, state=state, value=work, carry=carry)
@@ -148,11 +145,11 @@ class Qa(Workflow):
         self.call(resolve_impl_context, self.ctx.spec_dir)
         self.call(story_base_of, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id, services=covered.services)
         target = self.call(stack_target, self.ctx.story_slug, self._lease(), services=list(covered.services))
-        stack = self.call(ensure_stack, near=target.near, lease=target.lease, services=list(covered.services))
+        stack = self.call(ensure_stack, target)
         if stack.ready == "no":
             question = gate("the QA stack", f"The stack did not come up at step `{stack.failed_step}`.\n\n{stack.notes}")
             return Continue(stack, self.operator, question=question, state="start", value=work)
-        self.call(play_base, list(covered.services), target.lease, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
+        self.call(play_base, list(covered.services), target, self.ctx.spec_dir, story_slug=self.ctx.story_slug, story_id=self.ctx.story_id)
         return Continue(stack, self.play, work=work)
 
     def _check_args(self) -> dict[str, Any]:
@@ -186,8 +183,7 @@ class Qa(Workflow):
 
     def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | Done | None:
         """Run the checker's tests again. A changed test goes to the operator, whose answer accepts it as it stands, and a red one to the builder."""
-        with scoped_envs(self.output(stack_target).env):
-            held = self.call(hold_tests, record)
+        held = self.call(hold_tests, record, self.output(stack_target))
         if set(held.changed) - set(accepted):
             question = gate("the checker's tests", changed_tests_text(held.changed))
             return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed}, mode="operator")
@@ -242,7 +238,7 @@ class Qa(Workflow):
                 "playing %d call(s) and %d journey(s) of %s", len(direct_calls), len(direct_titles), name, extra={"activity": True}
             )
             play = self.call(
-                replay, name, direct_calls, target.lease, out_dir, direct_titles, self.ctx.spec_dir, direct=plan.direct, cells=held.cells
+                replay, name, direct_calls, target.copy_of(name).lease, out_dir, direct_titles, self.ctx.spec_dir, direct=plan.direct, cells=held.cells
             )
             played = True
             exits[name] = play.exit_code
@@ -252,7 +248,7 @@ class Qa(Workflow):
                 return Continue(play, self.operator, question=question, state="play", value=work)
             if play.exit_code:
                 return self._red(work, f"ostler book run {label}", play.output, [f"{name}: {title}" for title in play.timeouts])
-            calling = self.call(play_dependents, name, plan.dependents, target.lease, out_dir, list(services), self.ctx.spec_dir)
+            calling = self.call(play_dependents, name, plan.dependents, target.copy_of(name).lease, out_dir, list(services), self.ctx.spec_dir)
             if calling.owed:
                 plans[-1] = plan = plan.model_copy(update={"owed_reasons": [*plan.owed_reasons, *calling.owed], "owed": owed_summary([*plan.owed_reasons, *calling.owed])})
             if calling.exit_code:
@@ -295,7 +291,7 @@ class Qa(Workflow):
                         "written_decisions": self.call(written_decisions, self.ctx.story_id),
                         "repos": [repo.model_dump() for repo in change.repos],
                         "change_read": change_read or [], "qa_plan": str(spec / PLAN_FILE),
-                        "play_reports": str(spec / BOOK_OUT), "lease": target.lease,
+                        "play_reports": str(spec / BOOK_OUT), "copies": [held.model_dump() for held in target.copies],
                         "report": "\n\n".join(work.problems), "operator_context": work.note,
                     },
                 )
@@ -306,8 +302,7 @@ class Qa(Workflow):
         if gaps := review_gaps(result, len(criteria), len(reds), len(flags)):
             return Continue(result, self.check, work=work.facing([gate("the check", gaps)]), **carry)
         result = without_generated(result, change.repos)
-        with scoped_envs(target.env):
-            proof = self.call(prove_tests, self.ctx.spec_dir, result, services, self.ctx.story_slug, self.ctx.story_id, self._preexisting())
+        proof = self.call(prove_tests, self.ctx.spec_dir, result, services, target, self.ctx.story_slug, self.ctx.story_id, self._preexisting())
         if proof.refused:
             return Continue(result, self.check, work=work.facing([gate("the check", proof.refused)]), **carry)
         if result.conflicts:

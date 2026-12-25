@@ -20,6 +20,7 @@ from workhorse_workflows.coder.qa.value import (
     FlagDifference,
     FlagVerdict,
     ReviewVerdict,
+    StackTarget,
 )
 
 REVIEW_FILE = "qa-review.md"
@@ -41,7 +42,7 @@ def criterion_label(number: int, text: str) -> str:
 def play_base(
     logger: logging.Logger,
     services: list[str],
-    copy: str,
+    stack: StackTarget,
     spec_dir: str,
     story_slug: str = "",
     story_id: str = "",
@@ -71,7 +72,7 @@ def play_base(
         laps += [(folder / CELLS_OUT / module, [], [], {module: listing}) for module, listing in cells.items()]
         for reports, only, journeys, listed in laps:
             play = book_run(
-                logger, name, only, copy, str(folder), journeys, True,
+                logger, name, only, stack.copy_of(name).lease, str(folder), journeys, True,
                 repo_dir=repo_dir, direct=plan.direct, workspace=workspace, cells=listed,
             )
             stopped += [f"{name}: {title} outlived its own limit" for title in play.timeouts]
@@ -79,7 +80,7 @@ def play_base(
                 stopped.append(f"{name}: {why_refused(play.output)}")
             elif play.exit_code:
                 reds.extend(_red_plays(name, reports) or ([] if play.timeouts else [BaseRed(service=name, report=str(reports))]))
-        calling = play_dependents(logger, name, plan.dependents, copy, str(folder), services, stop=False, repo_dir=repo_dir, workspace=workspace)
+        calling = play_dependents(logger, name, plan.dependents, stack.copy_of(name).lease, str(folder), services, stop=False, repo_dir=repo_dir, workspace=workspace)
         unjudged += calling.owed
         stopped += [f"{title} outlived its own limit" for title in calling.timeouts]
         for module in calling.red:
