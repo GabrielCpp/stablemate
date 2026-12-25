@@ -10,8 +10,9 @@ workhorse-okf-book run --params '{"services": ["api"]}'     # one service
 Each service has one agent session, which does what its book needs:
 
 - **No book yet.** It writes one from the code.
-- **An older form.** The run moves the older book to its own folder, `decisions/` excepted, and
-  the agent writes the book again from the code with the older one as notes.
+- **An older form.** The run moves the older book to its own folder and leaves
+  `decisions/` and any stack in place. The agent writes the book again from the code with the
+  older one as notes.
 - **Behind the app.** It reads the code that changed and brings the book up to date.
 - **Finished and committed.** It takes no turn.
 

@@ -55,13 +55,14 @@ def test_a_book_behind_its_app_is_caught_up(tmp_path: Path, monkeypatch: pytest.
     assert git(repo, "log", "-1", "--format=%s").strip() == "docs(ledger): catch the ledger book up with the app"
 
 
-def test_an_older_book_is_set_aside_as_notes_and_its_decisions_stay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_older_book_is_set_aside_as_notes_and_its_decisions_and_stack_stay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = repository(tmp_path)
     folder = write_book(repo, OLDER)
-    for name in ("model", "decisions"):
+    for name in ("model", "decisions", "ops"):
         (folder / name).mkdir()
     _ = (folder / "model/entry.py").write_text("ENTRY = 1\n", encoding="utf-8")
     _ = (folder / "decisions/why.md").write_text("Because.\n", encoding="utf-8")
+    _ = (folder / "ops/stack.yml").write_text("services: {}\n", encoding="utf-8")
     commit_all(repo)
     _ = book_says(monkeypatch)
     seen: list[list[str]] = []
@@ -75,7 +76,7 @@ def test_an_older_book_is_set_aside_as_notes_and_its_decisions_stay(tmp_path: Pa
 
     said = runner.args_of(OWNER)[0]
     notes = Path(str(said["old_book"]))
-    assert seen == [["decisions"]]
+    assert seen == [["decisions", "ops"]]
     assert (notes / "service.py").read_text(encoding="utf-8") == OLDER
     assert (notes / "model/entry.py").is_file()
     assert said["scope"] == "the whole book"
