@@ -20,6 +20,14 @@ FIXED = (str, int, float)
 PICKS = ("read", "list", "change", "delete", "move", "lend", "set")
 
 
+def _writes(kind: Any, given: Mapping[str, Any]) -> tuple[Any, ...]:
+    """The fields a move writes: those it states, and else those it is given."""
+    stated = getattr(kind, "changes", None)
+    if stated is not None:
+        return tuple(many(stated))
+    return tuple(column for name, column in columns(kind.to).items() if name in given)
+
+
 @dataclass
 class Call:
     """One use of a thing outside: the move, the answer it got, and the text of that answer."""
@@ -131,7 +139,7 @@ class Memory:
                 return self._changed(kind, given, old)
         row: dict[str, Any] = dict.fromkeys(cols)
         row.update({name: value for name, value in given.items() if name in cols or name in blanks(kind.to)})
-        for column in many(kind.changes):
+        for column in _writes(kind, given):
             name = name_of(kind.to, column)
             field = column.of[0]
             if name in given or not isinstance(field, words.Field):
@@ -141,7 +149,7 @@ class Memory:
             elif "starts" in root(field).k:
                 row[name] = root(field).k["starts"]
         for name, column in cols.items():
-            if (column.k.get("unique") or root(column.of[0]).k.get("unique")) and any(
+            if (column.k.get("unique") or getattr(root(column.of[0]), "k", {}).get("unique")) and any(
                 other.get(name) == row[name] and row[name] is not None for other in table
             ):
                 if TAKEN in kind.answers:
@@ -153,7 +161,7 @@ class Memory:
     def _changed(self, kind: Any, given: dict[str, Any], hit: list[dict[str, Any]]) -> Reply:
         keys = self._keys(kind, given)
         for row in hit:
-            for column in many(kind.changes):
+            for column in _writes(kind, given):
                 name = name_of(kind.to, column)
                 if name in given and name not in keys:
                     row[name] = given[name]
@@ -173,7 +181,7 @@ class Memory:
         if isinstance(rows, words.Listed):
             return [name_of(kind.to, one) for one in many(rows.k.get("of")) if isinstance(one, words.Keeps)]
         scope = blanks(kind.to)
-        if scope:
+        if scope or kind.does == "write":
             return [name for name in given if name in scope]
         changes = {name_of(kind.to, column) for column in many(getattr(kind, "changes", None))}
         return [name for name in given if name in cols and (kind.does != "change" or name not in changes)]
