@@ -8,6 +8,7 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed, dry_run
 
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
+from workhorse_workflows.coder.qa.apps import match_booked
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.gates import failures
@@ -85,7 +86,7 @@ class Dev(Workflow):
         covered = self.call(
             covered_services, list(story.story_services), story_slug=story.story_slug, story_id=story.story_id
         ).services
-        unbooked = [name for name in dict.fromkeys(story.story_services) if name not in covered]
+        unbooked = [name for name in dict.fromkeys(story.story_services) if not match_booked(covered, [name])]
         if unbooked:
             raise WorkflowFailed(unbooked_message(unbooked, str(book_args(self.repo_dir)["service_books"])))
         if story.services_unsaid:

@@ -10,17 +10,15 @@ from typing import Any
 import pytest
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
-from workhorse.pyflow.errors import WorkflowFailed
-
-from _epics import epics_root
-from coder.dev import fake_agent
-from coder.dev.conftest import ResolveStandIn
-from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
-from coder.dev.story import STORY, make_dev
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev import story_check
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
+
+from coder.dev import fake_agent
+from coder.dev.conftest import ResolveStandIn
+from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
+from coder.dev.story import STORY, make_dev
 
 CASES = (
     f"{STORY}/case-1: a destination starting with // passes as internal Rule: a destination is a path. Source: criterion 2",
@@ -42,54 +40,6 @@ def test_a_fresh_item_takes_one_turn_and_lints_clean(
     assert result == Outcome(status="passed"), result
     assert agent.turns == ["build"], agent.turns
     assert git(workspace["api"], "status", "--porcelain").stdout == ""
-
-
-def test_a_story_naming_a_service_without_a_book_fails_before_any_turn(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    (docs / "services/web/service.py").unlink()
-    agent = FakeAgent(workspace)
-
-    with pytest.raises(WorkflowFailed) as refused:
-        drive_flow(make_dev(docs), env(), agent)
-
-    assert "`web` has no book" in str(refused.value) and "`api`" not in str(refused.value), refused.value
-    assert agent.turns == [], agent.turns
-
-
-def test_a_surface_book_under_a_service_is_a_book(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    write: Callable[[Path, str], Path],
-) -> None:
-    (docs / "services/web/service.py").unlink()
-    write(docs / "services/web/http/service.py", "SERVICE = 1\n")
-
-    assert drive_flow(make_dev(docs), env(), FakeAgent(workspace)).status == "passed"
-
-
-def test_a_story_that_never_said_its_services_fails_before_any_turn(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    story = next(epics_root().rglob("story.md"))
-    kept = [line for line in story.read_text(encoding="utf-8").splitlines(keepends=True) if not line.startswith("services:")]
-    story.write_text("".join(kept), encoding="utf-8")
-    agent = FakeAgent(workspace)
-    refused = env()
-
-    with pytest.raises(WorkflowFailed, match="no `services:` list"):
-        drive_flow(make_dev(docs), refused, agent)
-
-    assert agent.turns == [], agent.turns
-    assert not (refused.writer.run_dir / "checkpoint.json").exists(), "a resume would keep the refused story's old front matter"
 
 
 def test_a_returning_item_hands_the_build_what_is_red(

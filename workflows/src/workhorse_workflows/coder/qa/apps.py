@@ -38,10 +38,11 @@ def module_name(package: str, service: str) -> str:
 
 
 def match_booked(booked: list[str], services: list[str] | None) -> list[str]:
-    """The booked service keys matching *services*, accepting bare or `<repo>/<service>` names."""
+    """The booked service keys matching *services*, accepting bare or `<repo>/<service>` names, spelled as `agents.yml` or as the book's folder."""
     covered: list[str] = []
-    for wanted in services or []:
-        matches = [name for name in booked if name == wanted or ("/" not in wanted and leaf_service(name) == wanted)]
+    for wanted in map(books.folder_name, services or []):
+        spelled = {name: books.folder_name(name) for name in booked}
+        matches = [name for name, key in spelled.items() if key == wanted or ("/" not in wanted and leaf_service(key) == wanted)]
         covered += [name for name in matches if name not in covered]
     return covered
 
