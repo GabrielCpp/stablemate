@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -103,14 +104,9 @@ def unreached_places(ns: dict[str, Any]) -> Iterator[str]:
             yield f"{place.__name__} is written and nothing reads it back"
 
 
-def is_named(tree: ast.Module, rule: str, definition: ast.AST) -> bool:
-    """Whether a rule is named outside its own definition, or as a string anywhere."""
-    inside = {id(node) for node in ast.walk(definition)}
-    return any(
-        (isinstance(node, ast.Name) and node.id == rule and id(node) not in inside)
-        or (isinstance(node, ast.Constant) and node.value == rule)
-        for node in ast.walk(tree)
-    )
+def named_in(tree: ast.AST) -> Counter[str]:
+    """How often each name is read or bound under a node."""
+    return Counter(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
 
 
 def unused_rules(path: str | Path, ns: dict[str, Any]) -> Iterator[str]:
@@ -121,8 +117,10 @@ def unused_rules(path: str | Path, ns: dict[str, Any]) -> Iterator[str]:
         for node in tree.body
         if isinstance(node, ast.FunctionDef) and hasattr(ns.get(node.name), "examples")
     }
+    named = named_in(tree)
+    texts = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     for rule, definition in rules.items():
-        if not is_named(tree, rule, definition):
+        if rule not in texts and named[rule] == named_in(definition)[rule]:
             yield f"{rule} is a rule nothing uses"
 
 
