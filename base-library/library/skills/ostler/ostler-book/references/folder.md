@@ -137,7 +137,7 @@ These stand beside the Python, and no Python is in them:
 | Name | What it holds |
 |---|---|
 | `captures/` | the samples that `seen` and `sample` name |
-| `look/` | the look, one folder per screen |
+| `look/` | the look, one folder per screen. [`ostler book look`](commands.md#what-look-keeps) writes it |
 | `decisions/` | why something is so, one decision per file |
 | `SOURCES` | which code of the app each file was read from |
 

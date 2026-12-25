@@ -135,19 +135,20 @@ Run one `ostler book run` at a time. [references/commands.md](references/command
 1. List what starts the app: pages, calls, commands, messages, jobs, functions. Done when each one the code registers has a file under `entries/`, and `service.py` lists it.
 2. Follow each entry down to what it stores, sends and prints, and write its core, places and values. Copy texts, limits and orders from the code. Done when `ostler book check <module>` prints nothing.
 3. Give each file its line in `SOURCES`, one for each piece of code it says. Done when `ostler book missing <module> --app <root>` exits 0.
-4. Play it, on a [stack](references/surroundings.md) that names the book. Done when `ostler book run <module>` exits 0.
-5. Hand it to a fresh reader with [[ostler-book-audit]], and close each hole. Then run `ostler book stamp <module> --app <root> --audited`.
+4. Play it, on a [stack](references/surroundings.md) that names the book. Done when every finding left is a page with no look.
+5. Keep the look of its web pages with `ostler book look <module>`, and open some of the pictures. Done when `ostler book run <module>` exits 0.
+6. Hand it to a fresh reader with [[ostler-book-audit]], and close each hole. Then run `ostler book stamp <module> --app <root> --audited`.
 
 ### Catch up with commits
 
 1. `ostler book stale <module> --app <root>` lists each file of the book whose code moved, and each new source file no line reaches.
 2. Read that code again and repair the file, or add the missing ones. Done when `check` prints nothing.
-3. `ostler book affected <module> --app <root> --since <commit>` lists the entries to play. Run them with `--only`.
+3. `ostler book affected <module> --app <root> --since <commit>` lists the entries to play. Run them with `--only`. When a page changed, take its look again.
 4. `ostler book stamp <module> FILE... --app <root>` marks the lines you read. Done when `stale` exits 0. Until then `check --app` keeps listing each file you edited, so read its other lines first.
 
 ### Carry a story
 
-Write the new behaviour in the book and its why under `decisions/`, in the same change as the code. Done when `check --app` prints nothing and `run` is green on the story's code.
+Write the new behaviour in the book and its why under `decisions/`, in the same change as the code. Done when `check --app` prints nothing and `run` is green on the story's code. A story that changes a page takes its look again with `ostler book look <module> --only <Page>`.
 
 A story never moves a book. When its book is in an older form, write the change in that form, from [references/older-form/book.md](references/older-form/book.md) with its [words](references/older-form/words.md), [example](references/older-form/example.md) and [commands](references/older-form/commands.md).
 

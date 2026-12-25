@@ -6,6 +6,7 @@ Every command takes a book's module, such as `services.acme.notes`. `--app` name
 | --- | --- | --- |
 | `ostler book check [module] [--app ROOT]` | Each thing the book leaves unsaid or says wrong. With `--app`, also each line of `SOURCES` whose code moved. With no module, every book of the repository. | 0 when it prints no finding, else 1 |
 | `ostler book run <module> [--only NAME]... [--copy NAME] [--out DIR]` | Plays the entries on a copy of the stack that starts empty and is taken down after. | 0 green, 1 not green, 3 could not judge |
+| `ostler book look <module> [--only PAGE]... [--copy NAME]` | Takes a picture and the measures of each case of each web page into `look/`, and names each file that is new or changed. | 0 taken, 1 a page is not what the book says, 3 could not judge |
 | `ostler book missing <module> --app ROOT [--under FOLDER]...` | Each committed source file no line of `SOURCES` names, reaches or leaves out. | 0 when there is none |
 | `ostler book stale <module> --app ROOT [--since COMMIT] [--story ID]` | Each file of the book whose code moved since it was read, and each new source file. `--since` and `--story` keep to what that work changed. | 0 when current |
 | `ostler book stamp <module> [FILE or NAME]... --app ROOT [--audited]` | Marks the lines named, or every line with `--audited`, at the committed code of today. | 0 |
@@ -24,7 +25,30 @@ The report has three lists. **Failures** are differences between the app and the
 
 A failure says which entry, with which steps, what the book says and what the app did. Find out which side is wrong by [which side is true](../SKILL.md#which-side-is-true) before changing either.
 
-Screens of a phone, a desktop window and a game are checked and not played. Their book rests on reading the code, so an [audit](../SKILL.md#write-a-first-book) counts double there.
+Screens of a phone, a desktop window and a game are checked and not played. `look` does not take them. Put their pictures in `look/<Screen>/` yourself, from the running app. Their book rests on reading the code, so an [audit](../SKILL.md#write-a-first-book) counts double there.
+
+## What `look` keeps
+
+`look` plays the web pages and takes each set of parts a page can show, once. It writes these files:
+
+```text
+look/files/logo.svg                                      each picture, font and sound the pages load
+look/TicketPage/open.laptop.light.png                    the page as it opens
+look/TicketPage/press-button-edit-title.laptop.light.png after the steps in its name
+look/TicketPage/press-button-edit-title.laptop.light.values
+```
+
+A `.values` file gives each drawn part one line, from the top of the page. Lengths are in pixels:
+
+```text
+"Edit title"  at 8,80 size 63x21  Arial 13.3333px 400 #000000  on #efefef  border 2px #000000
+```
+
+The words after the size are the font, its size, its weight and its colour. `on` is the background, and `round` is the radius of a corner.
+
+`looks = Looks(size=("phone", "laptop"), theme=("light", "dark"))` in the Service names the sizes and themes. Name each one the app adapts to. Without it, a page is kept on a laptop in light.
+
+`run` compares no picture. It reports a gap for a web page that has no look. To see how a changed or a rebuilt app looks beside the book, run `look` on it and read the files it names. A picture that holds a clock or a drawn id changes at each take. `not kept` names a file that another company's address gives. `left over` names a file no case makes any more, for you to delete.
 
 ## SOURCES
 

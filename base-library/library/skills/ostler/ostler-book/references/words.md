@@ -10,7 +10,8 @@ Text given to a part is the text shown. Anywhere else, text the app puts out sta
 
 | Word | What it says | What it takes |
 |---|---|---|
-| `Service` | The front page of a book, in `service.py`. That file imports each entry and lists it here. Its sentence says what the service does for the people who use it. | `entries`: every Entry of the book<br>`shared`: every Around of the book |
+| `Service` | The front page of a book, in `service.py`. That file imports each entry and lists it here. Its sentence says what the service does for the people who use it. | `entries`: every Entry of the book<br>`shared`: every Around of the book<br>`looks`: the `Looks` its screens are kept at |
+| `Looks` | The settings each screen is kept at, in `looks` of the Service. `ostler book look` takes one picture of each case at each of them. Left out, a laptop in a light theme. | `size`: 'phone' 390 by 844 pixels, 'tablet' 820 by 1180, 'laptop' 1280 by 800, 'wide' 1920 by 1080, or several of them<br>`theme`: 'light', 'dark' or both |
 
 ## Values
 
