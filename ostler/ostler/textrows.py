@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ostler import markdown
-from ostler.textsources import BOOKS, MANUALS, USE_CASE, Document, book_root, locate
+from ostler.textsources import BOOKS, DESIGN, MANUALS, USE_CASE, Document, book_root, locate
 
 if TYPE_CHECKING:
     from ostler.model import Graph
@@ -24,7 +24,7 @@ BOOK_SOURCE = "book:"
 PLAY = "play"
 BOOK_KINDS = ("rule", "defect", "endpoint", "interaction", "action", "journey", "screen", "component", "scene",
               "decision", "company", "team", "product", "question", "event", "outside", "router", "runtime", "resource",
-              "record", "state", "dependency", "actor", "flag", "fixture", "element", "page", USE_CASE, "manual", "design")
+              "record", "state", "dependency", "actor", "flag", "fixture", "element", "page", USE_CASE, "manual", DESIGN)
 
 
 @dataclass(frozen=True)

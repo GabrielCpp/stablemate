@@ -28,6 +28,11 @@
     "surface": {
       "type": "string"
     },
+    "delivers": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Each place of a manual or a design page this story makes true, as `<page>#<use case> steps <first>-<last>` or `<page>#<section>`. An empty list says the story changes no page."
+    },
     "services": {
       "type": "array",
       "items": {

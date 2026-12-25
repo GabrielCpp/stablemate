@@ -22,6 +22,7 @@ DOCS = "docs"
 SPECS = "specs"
 MILESTONES = "milestones"
 USE_CASE = "use-case"
+DESIGN = "design"
 SKIPPED_FOLDERS = ("node_modules", "__pycache__")
 
 
@@ -121,7 +122,7 @@ def _designs(start: Path) -> Iterator[Document]:
     for folder in systems_folders(start):
         for path in markdown_under(folder):
             manual = MANUALS in path.relative_to(folder).parts[:-1] and path.name != "index.md"
-            yield Document(MANUALS if manual else SYSTEMS, path, "manual" if manual else "design", name=path.relative_to(home).as_posix())
+            yield Document(MANUALS if manual else SYSTEMS, path, "manual" if manual else DESIGN, name=path.relative_to(home).as_posix())
     kept = books.manuals_home(start)
     if kept is not None:
         artifacts = core_config.resolve_artifacts_dir()

@@ -13,7 +13,7 @@ from ostler import dynamic_registry
 from ostler import ids as ids_mod
 from ostler import milestones as milestones_mod
 from ostler import register as register_mod
-from ostler import registry, schemas, select
+from ostler import deliveries, registry, schemas, select
 from ostler.finding import Finding
 from ostler.model import Epic, Graph, Story, load_config, read_doc
 from ostler.pages import in_hidden_folder
@@ -160,6 +160,7 @@ def _run(graph: Graph, epic_filter: str | None, check_schema: bool,
     _check_milestones(graph, f)
     _check_fixtures(graph, f)
     _check_story_identity(graph, f)
+    deliveries.check(graph, f)
 
     _check_epic_folders(graph, f)
     foreign = _foreign_epics(graph, ids_mod.own_prefix(graph))

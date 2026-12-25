@@ -122,3 +122,13 @@ def test_silence_about_services_is_a_fault_and_an_empty_list_is_not():
     assert services_unsaid({"services": []}, {"api"}) == ""
     assert services_unsaid({"services": ["api"]}, {"api"}) == ""
     assert services_unsaid({}, set()) == ""
+
+
+def test_the_schema_takes_delivers_as_a_list_only(repo: Path):
+    _services(repo, "delivers: services/desk/systems/desk/note#feature")
+    assert _schema_findings(repo)
+
+
+def test_the_schema_accepts_a_story_that_delivers_nothing(repo: Path):
+    _services(repo, "delivers: []")
+    assert _schema_findings(repo) == []

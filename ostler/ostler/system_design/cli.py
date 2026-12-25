@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
+from ostler import deliveries
+from ostler.model import load
 from ostler.system_design import check, contract, skills
 
 
@@ -24,6 +26,22 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     held.add_argument(
         "--skills", action="append", metavar="DIR",
         help="read skills from this folder in place of the repository's and the home's; repeat for more")
+    left = ops.add_parser(
+        "gaps", help="what the pages a milestone links promise that is not built: each open story's places, then the places no story delivers")
+    left.add_argument("milestone", help="the milestone, by its folder name or its id")
+
+
+def _gaps(cwd: Path, name: str) -> int:
+    graph = load(cwd)
+    milestone = graph.milestone_by_name(name)
+    if milestone is None:
+        print(f"no milestone '{name}', the milestones are: {', '.join(each.name for each in graph.milestones) or 'none'}")
+        return 1
+    for each in deliveries.planned(graph, milestone):
+        print(f"{each.place}: planned by {each.by}")
+    for place in deliveries.gaps(graph, milestone):
+        print(f"{place}: no story delivers it")
+    return 0
 
 
 def _repository(start: Path) -> Path | None:
@@ -31,6 +49,8 @@ def _repository(start: Path) -> Path | None:
 
 
 def run(args: argparse.Namespace, cwd: Path) -> int:
+    if args.design_op == "gaps":
+        return _gaps(cwd, args.milestone)
     document = (cwd / args.document).resolve()
     if not document.is_file():
         print(json.dumps({"document": str(document), "findings": ["no such design page"]}, indent=2))

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from ostler import index, textstore
 from ostler.textindex import TextIndex, say, wanted_roots
 from ostler.textrows import BOOK_SOURCE
-from ostler.textsources import BOOKS, USE_CASE
+from ostler.textsources import BOOKS, DESIGN, USE_CASE
 from ostler.textstore import RefreshReport
 
 if TYPE_CHECKING:
@@ -97,7 +97,7 @@ def _asked(ti: TextIndex, graph: Graph, q: str, roots: set[str], notices: list[s
         notices.append(NEAREST)
     if not hits and etype and etype not in (kinds := ti.types()):
         notices.append(f"no page is of kind {etype}; the kinds are {', '.join(kinds)}")
-    if any(hit["type"] == USE_CASE for hit in hits):
+    if any(hit["type"] in (USE_CASE, DESIGN) for hit in hits):
         from ostler.textstatus import with_status
 
         return with_status(ti, graph, hits)

@@ -45,7 +45,6 @@ class Story:
     status: str = ""
     body_status: str = ""
     conflict: str = ""
-    doc_refs: list[str] = field(default_factory=list)
     unwritten_sections: list[str] = field(default_factory=list)
     unwritten_detail: list[str] = field(default_factory=list)
     dependency_strays: list[str] = field(default_factory=list)
@@ -700,8 +699,6 @@ def _attach_story_md(graph: Graph, epic: Epic, story: Story) -> None:
                 story.raw["services"] = list(story.services)
             if not story.eid and story.file_eid:
                 story.eid = story.file_eid
-            refs = doc.refs
-            story.doc_refs = refs.doc_hrefs
             story.status = story_status(doc)
             story.body_status = story_body_status(doc)
             story.dependencies = story_dependencies(doc)
