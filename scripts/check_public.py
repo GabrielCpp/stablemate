@@ -25,6 +25,7 @@ BASE_SKILL_FAMILIES = {
     "testing",
     "ui",
     "method",
+    "docs",
 }
 RESOLVER = REPO / "scripts" / "private_names.py"
 HOOK_NAME = "hooks/pre-commit"
