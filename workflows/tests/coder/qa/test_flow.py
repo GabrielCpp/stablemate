@@ -1044,7 +1044,7 @@ def test_a_changed_function_no_element_names_goes_back_to_the_builder(
     drive_flow: Callable[..., Any],
 ) -> None:
     uncovered = [{"path": "src/api.py", "function": "build"}, {"path": "src/db.py", "function": ""}]
-    scripted = book(plans={"services.api": affected_report(uncovered=uncovered)})
+    book(plans={"services.api": affected_report(uncovered=uncovered)})
     agent = _Agent(lane)
 
     result = drive_flow(_flow(), env(), agent)
