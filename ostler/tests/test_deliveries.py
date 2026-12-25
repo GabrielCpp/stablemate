@@ -200,3 +200,20 @@ def test_a_search_says_today_once_the_stories_that_name_every_step_are_done(desk
 
 def test_a_design_place_no_story_names_carries_no_status(desk: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert status(desk, capsys, "archive hides the note", "archivenote") == ""
+
+
+def test_a_story_is_told_what_other_open_stories_deliver_on_its_pages(desk: Path) -> None:
+    say(desk, "01-foo", f"{CASE} steps 1-2")
+    say(desk, "01-bar", f"{CASE} step 3", ITEM)
+    graph = load(desk)
+    mine, other = (present(graph.story_by_slug(slug))[1] for slug in ("01-foo", "01-bar"))
+
+    assert deliveries.beside(graph, mine.eid) == [f"{CASE} step 3: story {other.eid} ({other.title})"]
+
+
+def test_a_done_story_is_no_longer_waited_for(desk: Path) -> None:
+    say(desk, "01-foo", f"{CASE} steps 1-2")
+    say(desk, "01-bar", f"{CASE} step 3", status="QA passed")
+    graph = load(desk)
+
+    assert deliveries.beside(graph, present(graph.story_by_slug("01-foo"))[1].eid) == []

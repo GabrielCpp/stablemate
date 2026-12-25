@@ -206,6 +206,13 @@ def check(graph: Graph, findings: list[Finding]) -> None:
                 epic, story.slug, path=story.path, line=1, suggestion="leave the step to one story"))
 
 
+def beside(graph: Graph, story: str) -> list[str]:
+    """What other open stories deliver on the pages the story of the id *story* delivers to, each place with its story."""
+    told = [each for each in deliveries(graph, Pages(book_root(graph))) if each.open or each.story.eid == story]
+    pages = {each.place.page for each in told if each.story.eid == story}
+    return [f"{each.place}: {each.by}" for each in told if each.story.eid != story and each.place.page in pages]
+
+
 def _named(page: Path, roots: tuple[Path, ...]) -> str:
     return next((page.relative_to(root.resolve()).as_posix() for root in roots if page.is_relative_to(root.resolve())), "")
 
