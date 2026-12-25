@@ -49,7 +49,7 @@ def churn_detector(
                 scope = f" for {counted}" if key else ""
                 entered = args[0] if args else next(iter(kwargs.values()), None)
                 question = f"{name} was entered {max} times{scope} and still came back"
-                return Continue(None, getattr(self, gate), question=question, state=name, value=entered)
+                return Continue(None, getattr(self, gate), question=question, state=name, value=entered).because("entered too many times")
             result = state(self, *args, **kwargs)
             counts = _counts(self.run_dir)
             _keep(self.run_dir, counts | {slot: counts.get(slot, 0) + 1})

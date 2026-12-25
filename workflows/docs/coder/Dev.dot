@@ -96,13 +96,13 @@ digraph Dev {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__build__7 -> f0__build__0 [tooltip="work"];
-    f0__build__7 -> f0__operator__0 [tooltip="question, state, value, mode", ltail=cluster_f0__build, lhead=cluster_f0__operator];
-    f0__build__7 -> f0__lint__0 [tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__lint];
-    f0__lint__8 -> f0__build__0 [tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
-    f0__lint__8 -> f0____end [color=darkgoldenrod, ltail=cluster_f0__lint];
-    f0__operator__0 -> f0__build__0 [ltail=cluster_f0__operator, lhead=cluster_f0__build];
-    f0__start__0 -> f0__build__0 [tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__build];
+    f0__build__7 -> f0__build__0 [label="cut once: the same session goes on /\nthe plan is invalid: follow-up", tooltip="work"];
+    f0__build__7 -> f0__operator__0 [label="cut twice: ask / the builder is\nblocked: ask / entered too many\ntimes", tooltip="question, state, value, mode", ltail=cluster_f0__build, lhead=cluster_f0__operator];
+    f0__build__7 -> f0__lint__0 [label="built: run every check", tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__lint];
+    f0__lint__8 -> f0__build__0 [label="a check failed: dev-follow-up\nrepairs it", tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
+    f0__lint__8 -> f0____end [label="every check passed", color=darkgoldenrod, ltail=cluster_f0__lint];
+    f0__operator__0 -> f0__build__0 [label="answered: back to the builder", ltail=cluster_f0__operator, lhead=cluster_f0__build];
+    f0__start__0 -> f0__build__0 [label="the starting tree is on record", tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__build];
   }
 
   subgraph cluster_legend {

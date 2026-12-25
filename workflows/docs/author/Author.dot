@@ -60,7 +60,7 @@ digraph Author {
     f0__epic_judge__1 -> f0__epic_split__0 [label="defects stand: split again", tooltip="defects", ltail=cluster_f0__epic_judge, lhead=cluster_f0__epic_split];
     f0__epic_judge__1 -> f0__pick [label="epics clean: pick the first", ltail=cluster_f0__epic_judge];
     f0__epic_split__2 -> f0__epic_judge__0 [label="epics written: judge them", tooltip="epics", ltail=cluster_f0__epic_split, lhead=cluster_f0__epic_judge];
-    f0__epic_split__2 -> f0__operator [ltail=cluster_f0__epic_split];
+    f0__epic_split__2 -> f0__operator [label="entered too many times", ltail=cluster_f0__epic_split];
     f0__operator -> f0__operator [label="split spent its count: ask", tooltip="question, state, value", style=dashed, color=darkorange];
     f0__operator -> f0__story_split__0 [label="answered: split again", tooltip="epic, defects", lhead=cluster_f0__story_split];
     f0__operator -> f0__epic_split__0 [label="answered: split again", tooltip="defects", lhead=cluster_f0__epic_split];
@@ -69,7 +69,7 @@ digraph Author {
     f0__story_judge__1 -> f0__story_split__0 [label="defects stand: split again", tooltip="epic, defects", ltail=cluster_f0__story_judge, lhead=cluster_f0__story_split];
     f0__story_judge__1 -> f0__pick [label="stories clean: epic done", ltail=cluster_f0__story_judge];
     f0__story_split__1 -> f0__story_judge__0 [label="stories written: judge them", tooltip="epic, stories", ltail=cluster_f0__story_split, lhead=cluster_f0__story_judge];
-    f0__story_split__1 -> f0__operator [ltail=cluster_f0__story_split];
+    f0__story_split__1 -> f0__operator [label="entered too many times", ltail=cluster_f0__story_split];
   }
 
   subgraph cluster_legend {

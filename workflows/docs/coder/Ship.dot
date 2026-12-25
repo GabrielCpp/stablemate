@@ -48,7 +48,7 @@ digraph Ship {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__fix__1 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
+    f0__fix__1 -> f0__operator__0 [label="entered too many times", tooltip="question, state, value", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
     f0__fix__1 -> f0__poll__0 [ltail=cluster_f0__fix, lhead=cluster_f0__poll];
     f0__operator__0 -> f0__start__0 [ltail=cluster_f0__operator, lhead=cluster_f0__start];
     f0__operator__0 -> f0__poll__0 [tooltip="asked", ltail=cluster_f0__operator, lhead=cluster_f0__poll];

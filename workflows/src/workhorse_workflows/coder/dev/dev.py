@@ -128,7 +128,7 @@ class Dev(Workflow):
     def start(self) -> Continue:
         """Record what was already dirty, then build with whatever is red in hand."""
         self.call(snapshot_worktree_state)
-        return Continue(None, self.build, work=self.work)
+        return Continue(None, self.build, work=self.work).because("the starting tree is on record")
 
     def _turn(self, work: Work) -> BuildResult:
         """Send the full brief to a conversation that never had it, else only what is red now."""
@@ -190,7 +190,7 @@ class Dev(Workflow):
         """Continue a turn cut at its allowance once on its session, and ask the operator when the next one is cut too."""
         if exc.deadline_s is not None and work.note != CUT_CONTINUE_NOTE:
             self.logger.info("%s was cut at its allowance; continuing once on its session", turn)
-            return Continue(None, getattr(self, state), work=work.told(CUT_CONTINUE_NOTE))
+            return Continue(None, getattr(self, state), work=work.told(CUT_CONTINUE_NOTE)).because("cut once: the same session goes on")
         return Continue(
             None,
             self.operator,
@@ -198,7 +198,7 @@ class Dev(Workflow):
             state=state,
             value=work.told(""),
             mode="operator",
-        )
+        ).because("cut twice: ask")
 
     @churn_detector(max=3)
     def build(self, work: Work) -> Continue:
@@ -215,8 +215,8 @@ class Dev(Workflow):
         errors = self._record_plan(result) if result.services or not self._planned() else []
         if errors:
             plan = "\n".join(["Gate: the plan's services", *(f"- {error}" for error in errors)])
-            return Continue(result, self.build, work=work.told("").facing([plan]))
-        return Continue(result, self.lint, work=work.told("").facing([]))
+            return Continue(result, self.build, work=work.told("").facing([plan])).because("the plan is invalid: follow-up")
+        return Continue(result, self.lint, work=work.told("").facing([])).because("built: run every check")
 
     def _planned(self) -> bool:
         """Whether a plan that validated is on record, from this visit or an earlier one."""
@@ -248,9 +248,9 @@ class Dev(Workflow):
         problems = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
         problems += [report_text(failure) for failure in failures(self, 0)]
         if problems:
-            return Continue(None, self.build, work=work.facing(problems))
+            return Continue(None, self.build, work=work.facing(problems)).because("a check failed: dev-follow-up repairs it")
         self._commit_rest()
-        return Done(Outcome(status="passed"))
+        return Done(Outcome(status="passed")).because("every check passed")
 
     def _commit_rest(self) -> None:
         """Commit what the build or a check left uncommitted, because the repository checks read finished work only."""
@@ -280,7 +280,7 @@ class Dev(Workflow):
             state=state,
             value=work,
             mode=self.operator_mode,
-        )
+        ).because("the builder is blocked: ask")
 
     def operator(
         self,
@@ -292,7 +292,7 @@ class Dev(Workflow):
         """Ask through resolve, then enter the state the question came from again, with the answer as the work's note."""
         named = "\n".join([question, "", *value.problems]) if value.problems else question
         answer = self.handoff(Resolve, ask=value.told(named), operator_mode=mode)
-        return Continue(None, getattr(self, state), work=value.told(answer))
+        return Continue(None, getattr(self, state), work=value.told(answer)).because("answered: back to the builder")
 
 
 __all__ = ["Dev"]

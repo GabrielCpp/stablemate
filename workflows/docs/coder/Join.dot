@@ -58,7 +58,7 @@ digraph Join {
     f0__play__5 -> f0____end [label="no book covers the branch, its CI is\nthe check / the branch is red on its\nnew base / the branch is green on\nits new base", color=darkgoldenrod, ltail=cluster_f0__play];
     f0__play__5 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__play, lhead=cluster_f0__operator];
     f0__resolve__0 -> f0__start__0 [label="the turn was cut", tooltip="answer", ltail=cluster_f0__resolve, lhead=cluster_f0__start];
-    f0__resolve__0 -> f0__operator__0 [ltail=cluster_f0__resolve, lhead=cluster_f0__operator];
+    f0__resolve__0 -> f0__operator__0 [label="entered too many times", ltail=cluster_f0__resolve, lhead=cluster_f0__operator];
     f0__start__0 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__start, lhead=cluster_f0__operator];
     f0__start__0 -> f0__resolve__0 [tooltip="conflict", ltail=cluster_f0__start, lhead=cluster_f0__resolve];
     f0__start__0 -> f0____end [label="nothing moved the branch since it\nwas proved", color=darkgoldenrod, ltail=cluster_f0__start];

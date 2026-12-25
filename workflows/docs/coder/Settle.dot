@@ -59,7 +59,7 @@ digraph Settle {
     f0__operator__1 -> f0__sweep__0 [label="a launch does not wait for the\nanswer", tooltip="loop", ltail=cluster_f0__operator, lhead=cluster_f0__sweep];
     f0__operator__1 -> f0__start__0 [label="answered", tooltip="loop", ltail=cluster_f0__operator, lhead=cluster_f0__start];
     f0__resolve__0 -> f0__sweep__0 [label="the turn was cut / sweep again after\nthe turn", tooltip="loop", ltail=cluster_f0__resolve, lhead=cluster_f0__sweep];
-    f0__resolve__0 -> f0__operator__if0 [ltail=cluster_f0__resolve, lhead=cluster_f0__operator];
+    f0__resolve__0 -> f0__operator__if0 [label="entered too many times", ltail=cluster_f0__resolve, lhead=cluster_f0__operator];
     f0__start__0 -> f0__start__0 [label="lock busy: wait again", tooltip="loop"];
     f0__start__0 -> f0__sweep__0 [label="lock held: sweep", tooltip="loop", ltail=cluster_f0__start, lhead=cluster_f0__sweep];
     f0__sweep__3 -> f0__resolve__0 [label="conflicts to resolve", tooltip="loop", ltail=cluster_f0__sweep, lhead=cluster_f0__resolve];
