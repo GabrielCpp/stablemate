@@ -18,8 +18,10 @@ def covers(a, e):
     """Whether an Around applies to an entry."""
     if a.on not in (None, e.on):
         return False
+    if isinstance(a.entries, tuple):
+        return e in a.entries
     return a.entries == "all" or (
-        e in a.entries if isinstance(a.entries, tuple) else str(a.entries) in (e.address or "")
+        isinstance(e.address, str) and any(word.startswith(a.entries) for word in e.address.split())
     )
 
 

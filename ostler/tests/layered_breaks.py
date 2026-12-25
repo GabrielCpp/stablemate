@@ -43,6 +43,7 @@ SMALL, WORKER, NOTES, CRUD, PHONE, STUDIO, SIGNIN, DESKTOP, NIGHT, TICKET, FAMIL
     joined, "small worker notes crud phone studio signin desktop night ticket family lender".split()
 )
 CASES = {
+    "gate over two starts of an address": replaced(NOTES, 'entries = "all"', 'entries = ("/notes", "/people")'),
     "id a core makes from a plain text": replaced(replaced(replaced(
         LENDER,
         "found = yield FindRow(id=number)", "wanted = item_id(number)\n        found = yield FindRow(id=wanted)"),
@@ -171,6 +172,7 @@ CASES = {
 }
 
 REASONS = {
+    "gate over two starts of an address": "EveryCall.entries is 'all', a tuple of entries, or the start of an address",
     "id a core makes from a plain text": "BackItem makes Item.id from its input number with item_id, so nothing l",
     "address of a call fixed as text": "At(call, 'auth.example.com') fixes an address. Write a Setting, and pu",
     "call that names no product": "At(call) does not say whose product answers. Add product=",

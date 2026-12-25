@@ -20,11 +20,11 @@ def spare(e):
 def finish(ns):
     """What only the whole book shows: every end is answered once, by the entry or by what surrounds it."""
     shared_line_names(ns)
+    for around in sub_of(ns, Around):
+        malformed_entries(around)
     for entry in sub_of(ns, Entry):
         if entry is not Screen:
             unanswered_ends(ns, entry)
-    for around in sub_of(ns, Around):
-        malformed_entries(around)
 
 
 def shared_line_names(ns: dict[str, Any]) -> None:
@@ -76,7 +76,8 @@ def unanswered_gate_ends(ns: dict[str, Any], entry: Any, told: set[Any]) -> None
 
 
 def malformed_entries(around: Any) -> None:
-    if isinstance(around.entries, str) and around.entries != "all" and (not around.entries.startswith("/")):
+    given = around.entries
+    if any(isinstance(one, str) for one in given) if isinstance(given, tuple) else given != "all" and not given.startswith("/"):
         raise Refused(
             f"{around.__name__}.entries is 'all', a tuple of entries, or the start of an address such as '/admin/'"
         )
