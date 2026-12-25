@@ -86,7 +86,7 @@ record that holds a value the new options leave out. Each gets the answer the pr
 input, never a server error.
 
 Run the tests of the code you touched, one file or package at a time. Leave the whole suites, the
-lint and the plays to the run.
+lint and the whole play of a book to the run.
 {% include "dev/prompts/_race-owner.md" %}
 {% if book_services %}
 
@@ -114,6 +114,11 @@ Update the executable book of {% for name in book_services %}`{{ name }}`{% if n
 From `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name> --app <code checkout>`
 until it exits 0. Then run `ostler book stale` with the same arguments and `--story {{ workhorse_var('story_id') }}`. Read
 each element it lists against its code, and stamp it with `ostler book stamp`.
+
+Last, play the journeys you wrote or changed, and no others, on a stack copy of your own. From the code checkout, run
+`ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --fresh-data --partial --journey <Journey>`,
+with one `--journey` for each. Repair what is red and play it again on the same copy. Check the book again after an
+edit to it. Remove the copy with `ostler env down --copy <copy>` before you end.
 {% else %}
 
 A tradeoff you settle goes in `plan.md`, under `## Tradeoffs`.
