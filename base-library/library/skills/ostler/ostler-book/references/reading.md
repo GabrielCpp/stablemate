@@ -293,7 +293,7 @@ A read of one thing answers `nothing` when it is not there. So does a write whos
 8. **A list shows the rows of the last list that came.** One record that comes alone changes the row with the same `unique` value, and adds none. When two loads bring a list of the same record, the page names one, as in `Listed(load.result.items)`.
 9. **The back button has a use without an act.** On a page or a phone screen with no `Act(page, "back")`, it goes to the entry before in the history. On the first one it leaves the app, as the browser or the phone does by itself.
 10. **A saved value comes back.** A page that changes a place says when it reads it again. Nobody writes the way back by hand: the check works it out, and read-back lists what it tells.
-10. **The look is a picture and measures.** Look keeps colours, type and spacing. The layout says which part stands where.
+11. **The look is a picture and measures.** Look keeps colours, type and spacing. The layout says which part stands where.
 
 ## Rules for values
 

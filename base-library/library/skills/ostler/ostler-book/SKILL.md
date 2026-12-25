@@ -133,7 +133,7 @@ Run one `ostler book run` at a time. [references/commands.md](references/command
 ### Write a first book
 
 1. List what starts the app: pages, calls, commands, messages, jobs, functions. Done when each one the code registers has a file under `entries/`, and `service.py` lists it.
-2. Follow each entry down to what it stores, sends and prints, and write its core, places and values. Copy texts, limits and orders from the code. Done when `ostler book check <module>` prints nothing.
+2. Follow each entry down to what it stores, sends and prints, and write its core, places and values. Copy texts, limits and orders from the code. Take one entry at a time, or a few that share a core: read its code, write its files, check, then go on. A long session forgets what it only read. Done when `ostler book check <module>` prints nothing.
 3. Give each file its line in `SOURCES`, one for each piece of code it says. Done when `ostler book missing <module> --app <root>` exits 0.
 4. Play it, on a [stack](references/surroundings.md) that names the book. Done when every finding left is a page with no look.
 5. Keep the look of its web pages with `ostler book look <module>`, and open some of the pictures. Done when `ostler book run <module>` exits 0.
