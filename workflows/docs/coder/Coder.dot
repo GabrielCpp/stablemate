@@ -27,19 +27,27 @@ digraph Coder {
       label="close"; fontsize=12;
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
-      f0__close__0 [label="stamp_story_passed\nRecord the story's passing outcome,\nand commit that one line.", shape=box, fillcolor=white];
-      f0__close__1 [label="squash_story\nFold the story's commits into one in\neach repository whose tip moved\nsince the story began, from its\nfirst commit where a rebase took the\nrecorded tip off the branch.", shape=box, fillcolor=white];
+      f0__close__0 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__close__1 [label="check_copies\nFindings for each copy this story\nadded in the first repository that\nhas one.", shape=box, fillcolor=white];
+      f0__close__2 [label="check_repositories\nEvery check a repository declares\nthat refuses what this story changed\nin it.", shape=box, fillcolor=white];
+      f0__close__3 [label="resolve_check_set\nThe plan's services, then each\nservice a changed file or a changed\nimport reaches.", shape=box, fillcolor=white];
+      f0__close__4 [label="run_gate\nRun one of a service's declared gate\ncommands and report whether it\npassed.", shape=box, fillcolor=white];
+      f0__close__5 [label="stamp_story_passed\nRecord the story's passing outcome,\nand commit that one line.", shape=box, fillcolor=white];
+      f0__close__6 [label="squash_story\nFold the story's commits into one in\neach repository whose tip moved\nsince the story began, from its\nfirst commit where a rebase took the\nrecorded tip off the branch.", shape=box, fillcolor=white];
+      f0__close__0 -> f0__close__1;
+      f0__close__1 -> f0__close__2;
+      f0__close__2 -> f0__close__3;
+      f0__close__3 -> f0__close__4;
       f0__close__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__close__0 -> f0__close__if0;
-      f0__close__if0 -> f0__close__1 [label="[self.mode != 'story']", fontsize=9];
+      f0__close__4 -> f0__close__if0;
       f0__close__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
-      f0__close__if0 -> f0__close__out0 [label="[else]", fontsize=9];
-    }
-    subgraph cluster_f0__fix {
-      label="fix"; fontsize=12;
-      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
-      node [style="filled", fontsize=10];
-      f0__fix__0 [label="SUB-WORKFLOW Dev\nAGENT dev-build.md: CREATES session\nstory:…\nAGENT dev-follow-up.md: REUSES\nsession story:…", shape=box, fillcolor=plum];
+      f0__close__if0 -> f0__close__out0 [label="[red]", fontsize=9];
+      f0__close__if0 -> f0__close__5 [label="[else]", fontsize=9];
+      f0__close__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__close__5 -> f0__close__if1;
+      f0__close__if1 -> f0__close__6 [label="[self.mode != 'story']", fontsize=9];
+      f0__close__out1 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__close__if1 -> f0__close__out1 [label="[else]", fontsize=9];
     }
     subgraph cluster_f0__join {
       label="join"; fontsize=12;
@@ -127,25 +135,22 @@ digraph Coder {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__build__0 -> f0__check__0 [label="its own checks pass", tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__check];
+    f0__build__0 -> f0__check__0 [label="built and committed", tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__check];
     f0__build__0 -> f0__operator__0 [label="entered too many times", ltail=cluster_f0__build, lhead=cluster_f0__operator];
     f0__check__0 -> f0__close__0 [label="green, and reviewed before", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__close];
     f0__check__0 -> f0__review__0 [label="green, and never reviewed", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__review];
-    f0__check__0 -> f0__fix__0 [label="a play or a reviewer's test is red", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__fix];
-    f0__check__0 -> f0__build__0 [label="a play is red before the review", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__build];
-    f0__close__1 -> f0__pick [label="the story is closed", ltail=cluster_f0__close];
-    f0__fix__0 -> f0__check__0 [label="its own checks pass", tooltip="work", ltail=cluster_f0__fix, lhead=cluster_f0__check];
-    f0__fix__0 -> f0__operator__0 [label="entered too many times", ltail=cluster_f0__fix, lhead=cluster_f0__operator];
+    f0__check__0 -> f0__build__0 [label="a play or a reviewer's test is red", tooltip="work", ltail=cluster_f0__check, lhead=cluster_f0__build];
+    f0__close__6 -> f0__build__0 [label="a check is red", tooltip="work", ltail=cluster_f0__close, lhead=cluster_f0__build];
+    f0__close__6 -> f0__pick [label="the story is closed", ltail=cluster_f0__close];
     f0__join__2 -> f0__ship__if0 [label="no story was opened / green on the\nnew base", ltail=cluster_f0__join, lhead=cluster_f0__ship];
-    f0__join__2 -> f0__fix__0 [label="a journey is red on the new base", tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__fix];
+    f0__join__2 -> f0__build__0 [label="a journey is red on the new base", tooltip="work", ltail=cluster_f0__join, lhead=cluster_f0__build];
     f0__open__3 -> f0__open__0 [label="the branch is held: ask", tooltip="work", style=dashed, color=darkorange];
     f0__open__3 -> f0__build__0 [label="the branch is ready", tooltip="work", ltail=cluster_f0__open, lhead=cluster_f0__build];
     f0__operator__0 -> f0__build__0 [label="answered: back to the state that\nasked", ltail=cluster_f0__operator, lhead=cluster_f0__build];
-    f0__operator__0 -> f0__fix__0 [label="answered: back to the state that\nasked", ltail=cluster_f0__operator, lhead=cluster_f0__fix];
     f0__pick -> f0__open__0 [label="a story is left", tooltip="work", lhead=cluster_f0__open];
     f0__pick -> f0__join__if0 [label="no story is left", lhead=cluster_f0__join];
     f0__review__1 -> f0__close__0 [label="no defect", tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__close];
-    f0__review__1 -> f0__fix__0 [label="a failing test shows a defect", tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__fix];
+    f0__review__1 -> f0__build__0 [label="a failing test shows a defect", tooltip="work", ltail=cluster_f0__review, lhead=cluster_f0__build];
     f0__ship__1 -> f0____end [label="nothing to deliver / the pull\nrequests are open and green", color=darkgoldenrod, ltail=cluster_f0__ship];
     f0__start__4 -> f0__start__0 [label="settle holds the branch", style=dashed, color=darkorange];
     f0__start__4 -> f0__pick [label="the stories are filed", ltail=cluster_f0__start];

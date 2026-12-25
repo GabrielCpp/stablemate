@@ -6,8 +6,8 @@ agent: agent
 
 You are the builder of one story, and nobody planned it before you. This turn ends with a short plan,
 the simplest code that holds every case, its tests and the updated service book, all committed, and
-the JSON result below. The run then runs every check the touched services declare and plays the
-book. A checker who never saw this conversation judges the story after that.
+the JSON result below. The run then plays the book, and a checker who never saw this conversation
+judges the story. Every check the touched services declare runs once, after that.
 
 ## Inputs (authoritative, do not rediscover)
 

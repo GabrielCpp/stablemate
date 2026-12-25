@@ -23,6 +23,9 @@ digraph Dev {
       f0__build__5 [label="record_plan\nWrite the plan-context projection,\nand answer whether the plan is\nimplementable.", shape=box, fillcolor=white];
       f0__build__6 [label="commit_plan_record\nCommit what the run itself wrote\ninto the spec dir: the plan\nprojection and the spec stamps.", shape=box, fillcolor=white];
       f0__build__7 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
+      f0__build__8 [label="commit_leftovers\nCommit what this subflow wrote, and\nnothing that was dirty before it\nstarted.", shape=box, fillcolor=white];
+      f0__build__9 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
+      f0__build__10 [label="check_story_status\nWhether the turn just taken stamped\nthe story finished.", shape=box, fillcolor=white];
       f0__build__0 -> f0__build__1;
       f0__build__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__build__1 -> f0__build__if0;
@@ -48,33 +51,15 @@ digraph Dev {
       f0__build__5 -> f0__build__if5;
       f0__build__if5 -> f0__build__6 [label="[else]", fontsize=9];
       f0__build__6 -> f0__build__7;
+      f0__build__if6 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__build__if5 -> f0__build__if6 [label="[recorded.status == 'invalid']", fontsize=9];
+      f0__build__7 -> f0__build__if6;
+      f0__build__if4 -> f0__build__if6 [label="[else]", fontsize=9];
       f0__build__out2 [label="leaves", shape=plaintext, style="", fontsize=9];
-      f0__build__if5 -> f0__build__out2 [label="[recorded.status == 'invalid']", fontsize=9];
-      f0__build__out3 [label="leaves", shape=plaintext, style="", fontsize=9];
-      f0__build__if4 -> f0__build__out3 [label="[else]", fontsize=9];
-    }
-    subgraph cluster_f0__lint {
-      label="lint"; fontsize=12;
-      style="rounded,filled"; fillcolor=lightblue; color=steelblue;
-      node [style="filled", fontsize=10];
-      f0__lint__0 [label="commit_leftovers\nCommit what this subflow wrote, and\nnothing that was dirty before it\nstarted.", shape=box, fillcolor=white];
-      f0__lint__1 [label="stack_builds\nThe services of the books' stacks\nthat build from a path the code\ncheckout lacks.", shape=box, fillcolor=white];
-      f0__lint__2 [label="check_story_status\nWhether the turn just taken stamped\nthe story finished.", shape=box, fillcolor=white];
-      f0__lint__3 [label="resolve_impl_context\nDecode the approved plan against the\nworkspace into everything downstream\nneeds.", shape=box, fillcolor=white];
-      f0__lint__4 [label="check_copies\nFindings for each copy this story\nadded in the first repository that\nhas one.", shape=box, fillcolor=white];
-      f0__lint__5 [label="check_repositories\nEvery check a repository declares\nthat refuses what this story changed\nin it.", shape=box, fillcolor=white];
-      f0__lint__6 [label="resolve_check_set\nThe plan's services, then each\nservice a changed file or a changed\nimport reaches.", shape=box, fillcolor=white];
-      f0__lint__7 [label="run_gate\nRun one of a service's declared gate\ncommands and report whether it\npassed.", shape=box, fillcolor=white];
-      f0__lint__0 -> f0__lint__1;
-      f0__lint__1 -> f0__lint__2;
-      f0__lint__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__lint__2 -> f0__lint__if0;
-      f0__lint__if0 -> f0__lint__3 [label="[NodeNotRunError raised]", fontsize=9];
-      f0__lint__3 -> f0__lint__4;
-      f0__lint__if0 -> f0__lint__4 [label="[else]", fontsize=9];
-      f0__lint__4 -> f0__lint__5;
-      f0__lint__5 -> f0__lint__6;
-      f0__lint__6 -> f0__lint__7;
+      f0__build__if6 -> f0__build__out2 [label="[errors]", fontsize=9];
+      f0__build__if6 -> f0__build__8 [label="[else]", fontsize=9];
+      f0__build__8 -> f0__build__9;
+      f0__build__9 -> f0__build__10;
     }
     subgraph cluster_f0__operator {
       label="operator"; fontsize=12;
@@ -91,11 +76,9 @@ digraph Dev {
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
-    f0__build__7 -> f0__build__0 [label="cut once: the same session goes on /\nthe plan is invalid: follow-up", tooltip="work"];
-    f0__build__7 -> f0__operator__0 [label="cut twice: ask / the builder is\nblocked: ask / entered too many\ntimes", tooltip="question, state, value, mode", ltail=cluster_f0__build, lhead=cluster_f0__operator];
-    f0__build__7 -> f0__lint__0 [label="built: run every check", tooltip="work", ltail=cluster_f0__build, lhead=cluster_f0__lint];
-    f0__lint__7 -> f0__build__0 [label="a check failed: dev-follow-up\nrepairs it", tooltip="work", ltail=cluster_f0__lint, lhead=cluster_f0__build];
-    f0__lint__7 -> f0____end [label="every check passed", color=darkgoldenrod, ltail=cluster_f0__lint];
+    f0__build__10 -> f0__build__0 [label="cut once: the same session goes on /\nthe plan is invalid: follow-up / the\nnext step cannot read it: follow-up", tooltip="work"];
+    f0__build__10 -> f0__operator__0 [label="cut twice: ask / the builder is\nblocked: ask / entered too many\ntimes", tooltip="question, state, value, mode", ltail=cluster_f0__build, lhead=cluster_f0__operator];
+    f0__build__10 -> f0____end [label="built and committed", color=darkgoldenrod, ltail=cluster_f0__build];
     f0__operator__0 -> f0__build__0 [label="answered: back to the builder", ltail=cluster_f0__operator, lhead=cluster_f0__build];
     f0__start__0 -> f0__build__0 [label="the starting tree is on record", tooltip="work", ltail=cluster_f0__start, lhead=cluster_f0__build];
   }

@@ -191,8 +191,8 @@ def test_a_gate_red_after_the_fix_joins_the_checkers_cases(
     ]
 
 
-@pytest.mark.parametrize("checked", [False, True], ids=["build", "fix"])
-def test_gates_that_stay_red_ask_the_operator_after_two_repairs(
+@pytest.mark.parametrize("checked", [False, True], ids=["before-review", "after-review"])
+def test_gates_that_stay_red_ask_the_operator_after_the_fourth_build(
     checked: bool,
     epic: Callable[..., Path],
     env: Callable[..., RunEnv],
@@ -202,16 +202,16 @@ def test_gates_that_stay_red_ask_the_operator_after_two_repairs(
     first = [Outcome(status="refix", cases=[_case("STORY-1", 1)], checked=True)] if checked else []
     sub = _Sub(epic(), resolve_text="pin the clock").install(monkeypatch)
     sub.reviews = list(first)
-    sub.checks = [*[Outcome(status="passed") for _ in first], *[Outcome(status="refix", problems=[f"red {n}"], checked=checked) for n in (1, 2, 3)]]
+    sub.checks = [*[Outcome(status="passed") for _ in first], *[Outcome(status="refix", problems=[f"red {n}"], checked=checked) for n in range(1 + len(first), 5)]]
 
     drive_flow(Coder(), env(), _Agent())
 
     asked_at = sub.calls.index("Resolve")
-    assert sub.calls[:asked_at].count("Dev") == len(first) + 3, sub.calls
+    assert sub.calls[:asked_at].count("Dev") == 4, sub.calls
     [asked] = sub.calls_to("Resolve")
-    assert asked.ask.note.startswith(f"{'fix' if checked else 'build'} was entered"), asked.ask
+    assert asked.ask.note.startswith("build was entered 4 times"), asked.ask
     assert asked.operator_mode == "operator"
-    assert asked.ask.problems == [*([_line("STORY-1", 1)] if checked else []), "red 3"], asked.ask
+    assert asked.ask.problems == [*([_line("STORY-1", 1)] if checked else []), "red 4"], asked.ask
     assert sub.calls_to("Dev")[-1].work.note == "pin the clock"
 
 

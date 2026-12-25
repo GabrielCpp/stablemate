@@ -11,6 +11,8 @@ from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.dev.dev import Dev
+from workhorse_workflows.coder.dev.gates import failures
+from workhorse_workflows.coder.dev.report import report_text
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.resolve.resolve import Resolve
@@ -181,22 +183,12 @@ class Coder(Workflow):
         self.logger.info("opening %s%s", item.id, self._progress(item), extra={"activity": True})
         return Continue(story, self.build, work=work).because("the branch is ready")
 
-    @churn_detector(max=3, key=lambda work: work.item.id)
+    @churn_detector(max=4, key=lambda work: work.item.id)
     def build(self, work: Work) -> Continue:
-        """Hand the story to its builder, with what a gate found red since the last build."""
+        """Hand the story to its builder, with the checker's failing tests and whatever is red since the last build."""
         self.logger.info("building %s%s", work.item.id, self._progress(work.item), extra={"activity": True})
-        return self._develop(work)
-
-    @churn_detector(max=3, key=lambda work: work.item.id)
-    def fix(self, work: Work) -> Continue:
-        """Hand the builder the checker's failing tests, or what a gate found red since it repaired them."""
-        self.logger.info("fixing %s%s", work.item.id, self._progress(work.item), extra={"activity": True})
-        return self._develop(work)
-
-    def _develop(self, work: Work) -> Continue:
-        """Run the builder's turns."""
         result: Outcome = self.handoff(Dev, work=self._facing(work))
-        return Continue(result, self.check, work=work.told("").facing([])).because("its own checks pass")
+        return Continue(result, self.check, work=work.told("").facing([])).because("built and committed")
 
     def _facing(self, work: Work) -> Work:
         """This work with every case found against it, then what is red now."""
@@ -211,10 +203,7 @@ class Coder(Workflow):
         if outcome.status == "passed":
             return Continue(outcome, self.review, work=work.facing([])).because("green, and never reviewed")
         self.logger.info("%s is red, back to its builder", work.item.id)
-        work = work.facing(outcome.problems)
-        if outcome.checked:
-            return Continue(outcome, self.fix, work=work).because("a play or a reviewer's test is red")
-        return Continue(outcome, self.build, work=work).because("a play is red before the review")
+        return Continue(outcome, self.build, work=work.facing(outcome.problems)).because("a play or a reviewer's test is red")
 
     def review(self, work: Work) -> Continue:
         """Have a fresh session judge the story once. Each defect it proved goes back to the builder. None closes the story."""
@@ -225,7 +214,7 @@ class Coder(Workflow):
             return Continue(outcome, self.close, work=work).because("no defect")
         file_cases(self._worklist, outcome.cases)
         self.logger.info("the review of %s proved %d defect(s)", work.item.id, len(outcome.cases))
-        return Continue(outcome, self.fix, work=work).because("a failing test shows a defect")
+        return Continue(outcome, self.build, work=work).because("a failing test shows a defect")
 
     def operator(self, question: str, state: str, value: Work, mode: Literal["auto", "human", "operator"] = "operator") -> Continue:
         """Ask through resolve, then enter the state that asked again, with the answer as the work's note. A spent limit names no mode, so it asks the operator."""
@@ -233,9 +222,11 @@ class Coder(Workflow):
         return Continue(None, getattr(self, state), work=value.told(answer)).because("answered: back to the state that asked")
 
     def close(self, work: Work) -> Continue:
-        """Close a proven item: stamp a story passed, fold its commits and mark it done."""
+        """Run every declared check over a proven item. What is red goes back to the builder. Then stamp the story passed, fold its commits and mark it done."""
         item = work.item
         story = self._story
+        if red := [report_text(failure) for failure in failures(self, story)]:
+            return Continue(None, self.build, work=work.facing(red)).because("a check is red")
         self.call(
             stamp_story_passed,
             self._epic_of(item),
@@ -278,7 +269,7 @@ class Coder(Workflow):
         file_cases(self._worklist, [moved_case(work, red) for red in joined.reds])
         listing.move(self._worklist, [last.id], listing.ACTIVE, kind=last.kind, by="standing")
         self.logger.info("%d journey(s) are red on the new base, back to the builder of %s", len(joined.reds), last.id)
-        return Continue(joined, self.fix, work=work).because("a journey is red on the new base")
+        return Continue(joined, self.build, work=work).because("a journey is red on the new base")
 
     def ship(self) -> Done:
         """Hand the run branch to the ship subflow, which opens its pull requests and gets CI green."""

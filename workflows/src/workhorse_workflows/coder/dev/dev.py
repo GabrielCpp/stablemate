@@ -1,4 +1,4 @@
-"""One builder takes a work item to code, tests and a book on one conversation, and the run lints it."""
+"""One builder takes a work item to code, tests and a book on one conversation."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,7 +11,7 @@ from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.apps import match_booked
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.dev.gates import failures
+from workhorse_workflows.coder.dev.gates import marked_finished
 from workhorse_workflows.coder.dev.report import plan_arg, report_text, unbooked_message
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
@@ -59,7 +59,7 @@ from workhorse_workflows.kit import (
 
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
 class Dev(Workflow):
-    """Dev one work item: one builder writes the simplest code that holds its cases, and the run lints that code until its gates pass."""
+    """Dev one work item: one builder writes the simplest code that holds its cases, and the run commits it."""
 
     ENGINE_WORKTREE: ClassVar[bool] = False
 
@@ -200,8 +200,8 @@ class Dev(Workflow):
         ).because("cut twice: ask")
 
     @churn_detector(max=3)
-    def build(self, work: Work) -> Continue:
-        """Run one builder turn that leaves the simplest code holding every case, and record its plan before any check reads it."""
+    def build(self, work: Work) -> Continue | Done:
+        """Run one builder turn that leaves the simplest code holding every case, record its plan and commit what it left. A plan, a stack or a status line the run cannot use goes back to the same session."""
         self.logger.info("building %s", work.item.id, extra={"activity": True})
         try:
             result = self._turn(work)
@@ -215,7 +215,12 @@ class Dev(Workflow):
         if errors:
             plan = "\n".join(["Gate: the plan's services", *(f"- {error}" for error in errors)])
             return Continue(result, self.build, work=work.told("").facing([plan])).because("the plan is invalid: follow-up")
-        return Continue(result, self.lint, work=work.told("").facing([])).because("built: run every check")
+        self._commit_rest()
+        unusable = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
+        unusable += [report_text(failure) for failure in marked_finished(self, self.ctx)]
+        if unusable:
+            return Continue(result, self.build, work=work.told("").facing(unusable)).because("the next step cannot read it: follow-up")
+        return Done(Outcome(status="passed")).because("built and committed")
 
     def _planned(self) -> bool:
         """Whether a plan that validated is on record, from this visit or an earlier one."""
@@ -241,18 +246,8 @@ class Dev(Workflow):
         self.call(resolve_impl_context, self.ctx.spec_dir, plan=recorded.document)
         return []
 
-    def lint(self, work: Work) -> Continue | Done:
-        """Commit the build and run every check over it. Send all that failed back to the build, or finish."""
-        self._commit_rest()
-        problems = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
-        problems += [report_text(failure) for failure in failures(self, 0)]
-        if problems:
-            return Continue(None, self.build, work=work.facing(problems)).because("a check failed: dev-follow-up repairs it")
-        self._commit_rest()
-        return Done(Outcome(status="passed")).because("every check passed")
-
     def _commit_rest(self) -> None:
-        """Commit what the build or a check left uncommitted, because the repository checks read finished work only."""
+        """Commit what the build left uncommitted, because the plays and the checks read finished work only."""
         self.call(
             commit_leftovers,
             self.ctx.story_slug,

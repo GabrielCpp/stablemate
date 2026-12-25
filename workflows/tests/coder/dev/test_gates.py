@@ -231,11 +231,10 @@ def test_the_report_names_the_gate_that_went_red(repo: Path) -> None:
     outcome = _call(run_gate, cwd=str(repo / "api-service"), service="api", gate="test",
                     repo_dir=str(repo))
 
-    report = from_gate(outcome, str(repo / "api-service"), 1)
+    report = from_gate(outcome, str(repo / "api-service"))
 
     assert report.source == "test"
     assert report.command == "exit 1"
-    assert report.lap == 1
 
 
 def test_a_services_gate_runs_in_the_service_directory_not_the_repo_root(

@@ -166,7 +166,6 @@ class FailureReport(CoderResult):
     cwd: str = ""
     output: str = ""
     findings: list[GateFinding] = []
-    lap: int = 0
 
     @property
     def digest(self) -> str:

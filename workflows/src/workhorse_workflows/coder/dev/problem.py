@@ -17,19 +17,18 @@ def clip(output: str) -> str:
     return "…[earlier output trimmed]…\n" + text[-MAX_OUTPUT:]
 
 
-def from_gate(outcome: GateOutcome, cwd: str, lap: int) -> FailureReport:
+def from_gate(outcome: GateOutcome, cwd: str) -> FailureReport:
     """A declared gate's `dirty` verdict as a failure the repair role can act on."""
     return FailureReport(
         source=outcome.gate or "gate",
         command=outcome.command,
         cwd=cwd,
         output=clip(outcome.output),
-        lap=lap,
     )
 
 
 def from_findings(
-    source: str, findings: Sequence[GateFinding], cwd: str, lap: int, output: str = ""
+    source: str, findings: Sequence[GateFinding], cwd: str, output: str = ""
 ) -> FailureReport:
     """A gate whose verdict is already structured — a review's or QA's hand-off."""
     return FailureReport(
@@ -37,7 +36,6 @@ def from_findings(
         cwd=cwd,
         output=clip(output),
         findings=list(findings),
-        lap=lap,
     )
 
 

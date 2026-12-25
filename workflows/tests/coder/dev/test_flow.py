@@ -11,14 +11,13 @@ import pytest
 from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.coder.dev import dev as dev_module
-from workhorse_workflows.coder.dev import story_check
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
 from workhorse_workflows.coder.work_item import Outcome
 
-from coder.dev import fake_agent
+from _epics import epics_root
 from coder.dev.conftest import ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
-from coder.dev.story import STORY, make_dev
+from coder.dev.story import EPIC, STORY, make_dev
 
 CASES = (
     f"{STORY}/case-1: a destination starting with // passes as internal Rule: a destination is a path. Source: criterion 2",
@@ -26,7 +25,7 @@ CASES = (
 )
 
 
-def test_a_fresh_item_takes_one_turn_and_lints_clean(
+def test_a_fresh_item_takes_one_turn_and_leaves_its_repo_clean(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
@@ -67,14 +66,14 @@ def test_a_repair_hears_only_what_is_red_now(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(dev_module.Dev, "chain_session", lambda _self, key: key)
-    agent = FakeAgent(workspace, red=1)
+    agent = FakeAgent(workspace, misnamed=1)
 
     drive_flow(make_dev(docs, problems=CASES), env(), agent)
 
     assert agent.stems == ["dev-build", "dev-follow-up"]
     first, again = (str(args["report"]) for args in agent.args)
     assert CASES[0] in first and CASES[0] not in again
-    assert "undefined: allowList" in again
+    assert "services/nowhere" in again
 
 
 def test_a_plan_that_names_no_real_service_goes_back_to_the_build(
@@ -98,32 +97,13 @@ def test_a_repair_that_names_no_service_keeps_the_recorded_plan(
     env: Callable[..., RunEnv],
     drive_flow: Callable[..., Any],
 ) -> None:
-    agent = FakeAgent(workspace, red=1, terse=True)
+    agent = FakeAgent(workspace, terse=True)
+    drive_flow(make_dev(docs), env(), agent)
 
-    result = drive_flow(make_dev(docs), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.turns == ["build", "build"], agent.turns
-
-
-def test_every_red_check_goes_back_in_one_report(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A build that hears of its red test only after it repaired the lint spends a second lap on it."""
-    both = "lint:\n\t@echo 'links.go:1: undefined: allowList'; exit 1\ntest:\n\t@echo 'links_test.go:9: want 400'; exit 1\n"
-    monkeypatch.setattr(fake_agent, "RED_MAKEFILE", both)
-    agent = FakeAgent(workspace, red=1)
-
-    result = drive_flow(make_dev(docs), env(), agent)
+    result = drive_flow(make_dev(docs, problems=CASES), env(), agent)
 
     assert result.status == "passed", result
     assert agent.turns == ["build", "build"], agent.turns
-    report = str(agent.args_for("build")[1]["report"])
-    assert "undefined: allowList" in report and "want 400" in report, report
 
 
 def test_plan_record_committed(
@@ -150,66 +130,6 @@ def test_plan_record_committed(
     assert seen == [["build"]], seen
 
 
-def test_a_red_gate_goes_back_to_the_same_build(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    agent = FakeAgent(workspace, red=1)
-
-    result = drive_flow(make_dev(docs), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.turns == ["build", "build"], agent.turns
-    report = str(agent.args_for("build")[1]["report"])
-    assert report.startswith("Gate: "), report
-    assert "undefined: allowList" in report, report
-
-
-def test_a_copy_the_story_added_comes_back_to_the_build(
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    copies: Any,
-) -> None:
-    copies.finds("api/links.go:1-9", str(workspace["api"]))
-    agent = FakeAgent(workspace)
-
-    result = drive_flow(make_dev(docs), env(), agent)
-
-    assert result.status == "passed", result
-    report = str(agent.args_for("build")[1]["report"])
-    assert "api/links.go:1-9" in report, report
-
-
-def test_the_story_checks_judge_the_committed_build_and_send_it_back(
-    git: Callable[..., subprocess.CompletedProcess],
-    monkeypatch: pytest.MonkeyPatch,
-    docs: Path,
-    workspace: dict[str, Path],
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-) -> None:
-    """A check reads committed work only, so a build left uncommitted would pass unread."""
-    dirty: list[str] = []
-
-    def failing(root: Path, since: str, pathspecs: tuple[str, ...] = ()) -> list[tuple[str, str]]:
-        dirty.append(git(root, "status", "--porcelain").stdout)
-        return [("make names", "links.go names a client")] if len(dirty) == 1 else []
-
-    monkeypatch.setattr(story_check, "failing_checks", failing)
-    agent = FakeAgent(workspace)
-
-    result = drive_flow(make_dev(docs), env(), agent)
-
-    assert result.status == "passed", result
-    assert agent.turns == ["build", "build"], agent.turns
-    assert dirty == ["", ""]
-    assert "links.go names a client" in str(agent.args_for("build")[1]["report"])
-
-
 def test_build_churn_parks_through_resolve(
     docs: Path,
     workspace: dict[str, Path],
@@ -217,7 +137,7 @@ def test_build_churn_parks_through_resolve(
     drive_flow: Callable[..., Any],
     resolve: ResolveStandIn,
 ) -> None:
-    agent = FakeAgent(workspace, red=3)
+    agent = FakeAgent(workspace, misnamed=3)
 
     result = drive_flow(make_dev(docs), env(), agent)
 
@@ -226,6 +146,30 @@ def test_build_churn_parks_through_resolve(
     assert resolve.modes == ["operator"], resolve.modes
     assert "build was entered 3 times" in resolve.asked[0].note, resolve.asked[0]
     assert agent.args_for("build")[3]["note"] == resolve.answer
+
+
+def test_a_story_the_builder_marked_finished_goes_back_to_it(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    """The run picks work off that line, so a builder's stamp drops the story out of QA."""
+    story = epics_root() / EPIC / "stories" / STORY / "story.md"
+    written = story.read_text(encoding="utf-8")
+
+    class _Stamping(FakeAgent):
+        def _code(self, data: dict[str, Any]) -> None:
+            super()._code(data)
+            story.write_text(written if self.code_turns > 1 else written.replace("Not started", "QA passed"), encoding="utf-8")
+
+    agent = _Stamping(workspace)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["build", "build"], agent.turns
+    assert "Gate: story status" in str(agent.args_for("build")[1]["report"])
 
 
 def test_blocked_turn_reenters_same_state_with_answer(
@@ -246,7 +190,7 @@ def test_blocked_turn_reenters_same_state_with_answer(
     assert agent.args_for("build")[1]["note"] == resolve.answer
 
 
-def test_a_red_gate_after_an_answer_does_not_order_the_answer_again(
+def test_a_refused_plan_after_an_answer_does_not_order_the_answer_again(
     docs: Path,
     workspace: dict[str, Path],
     env: Callable[..., RunEnv],
@@ -255,14 +199,14 @@ def test_a_red_gate_after_an_answer_does_not_order_the_answer_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(dev_module.Dev, "chain_session", lambda _self, key: key)
-    agent = FakeAgent(workspace, blocked={"build": 1}, red=1)
+    agent = FakeAgent(workspace, blocked={"build": 1}, misnamed=2)
 
     result = drive_flow(make_dev(docs), env(), agent)
 
     assert result.status == "passed", result
     _, answered, repair = agent.args_for("build")
     assert answered["note"] == resolve.answer
-    assert "undefined: allowList" in str(repair["report"])
+    assert "services/nowhere" in str(repair["report"])
     assert repair["note"] == ""
     assert resolve.answer in Path(str(repair["brief_path"])).read_text(encoding="utf-8")
 

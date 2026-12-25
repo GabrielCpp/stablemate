@@ -11,7 +11,10 @@ from _epics import epics_root
 from _milestones import write_launch_milestone
 
 
+from coder.dev.conftest import copies
 from coder.story_line.stubs import EPIC, STORY_MD, _booked_epic, story_id
+
+__all__ = ["copies"]
 
 
 @pytest.fixture(autouse=True)

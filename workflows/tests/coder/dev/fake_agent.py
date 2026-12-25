@@ -12,8 +12,6 @@ from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceede
 from workhorse_workflows.coder.run_branch import commit
 
 
-RED_MAKEFILE = "lint:\n\t@echo 'links.go:1: undefined: allowList'; exit 1\n"
-
 TEST_NAME = "TestRejectsRelativeDestination"
 
 BLOCK_NOTE = "nobody has said whether a protocol-relative link counts as relative"
@@ -37,7 +35,6 @@ class FakeAgent:
         workspace: dict[str, Path],
         *,
         blocked: dict[str, int] | None = None,
-        red: int = 0,
         stray: bool = False,
         cut: tuple[str, ...] = (),
         silent: tuple[str, ...] = (),
@@ -47,7 +44,6 @@ class FakeAgent:
     ) -> None:
         self.workspace = workspace
         self.blocked = dict(blocked or {})
-        self.red = red
         self.stray = stray
         self.cut = list(cut)
         self.silent = list(silent)
@@ -108,11 +104,6 @@ class FakeAgent:
         (repo / "links_test.go").write_text(
             f"package links\n\nfunc {TEST_NAME}(t *testing.T) {{}}\n", encoding="utf-8"
         )
-        makefile = repo / "Makefile"
-        if self.code_turns <= self.red:
-            makefile.write_text(RED_MAKEFILE, encoding="utf-8")
-        elif makefile.exists():
-            makefile.unlink()
         message = commit.message(
             "feat", commit.scope(repo.name), "reject relative link destinations", story=str(data.get("story_id", "STORY-1"))
         )
@@ -121,6 +112,5 @@ class FakeAgent:
             (repo / "scratch.go").write_text("package links\n", encoding="utf-8")
 
     def _commit_own(self, repo: Path, message: str) -> None:
-        for names in (["links.go", "links_test.go"], ["Makefile"]):
-            subprocess.run(["git", "add", "-A", "--", *names], cwd=repo, capture_output=True, check=False)
+        subprocess.run(["git", "add", "-A", "--", "links.go", "links_test.go"], cwd=repo, capture_output=True, check=False)
         subprocess.run(["git", "commit", "-qm", message], cwd=repo, capture_output=True, check=False)

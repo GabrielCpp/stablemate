@@ -1,6 +1,6 @@
 # dev
 
-The dev subflow of the coder workflow. One agent takes a work item to code that passes its gates, in one conversation. The owner (`story_line`) hands it a `Work` and gets `passed` back. Dev never judges its own change and never starts a stack. QA does both.
+The dev subflow of the coder workflow. One agent takes a work item to committed code, in one conversation. The owner (`story_line`) hands it a `Work` and gets `passed` back. Dev never judges its own change and never starts a stack. QA does both. The declared checks run in `story_line`, once the story is proven.
 
 A story is refused before any turn when it never says which services it changes, or when one of them has no book.
 
@@ -9,12 +9,11 @@ A story is refused before any turn when it never says which services it changes,
 | State | Does | Next |
 |---|---|---|
 | `start` | takes the work and what is red in it | `build` |
-| `build` | one turn writes the plan, the code, the tests and the book, and commits them | `lint`, or `build` when the plan names no real service |
-| `lint` | commits what the turn left, then runs every declared gate | `build` with what failed, or done |
+| `build` | one turn writes the plan, the code, the tests and the book, and commits them. The run commits what the turn left | done, or `build` when the plan names no real service, the stack cannot be built or the story is marked finished |
 
 Every turn runs on the highest tier of the run's profile. The plan is part of the turn's result. The run records it in `plan-context.json`, where the gates read which services the story touches. A repair may leave the plan out, and the recorded one stands.
 
-`lint` reads every affected repo for uncommitted paths that were not dirty when the story began.
+`build` reads every affected repo for uncommitted paths that were not dirty when the story began.
 
 ## Repairs
 

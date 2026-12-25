@@ -16,7 +16,7 @@ from workhorse_workflows.kit.commit_checks import failing_checks
 
 @blueprint.node
 def check_repositories(
-    logger: logging.Logger, roots: list[str], story_slug: str = "", story_id: str = "", lap: int = 0
+    logger: logging.Logger, roots: list[str], story_slug: str = "", story_id: str = ""
 ) -> list[FailureReport]:
     """Every check a repository declares that refuses what this story changed in it."""
     refs = tuple(dict.fromkeys(ref for ref in (story_id, story_slug) if ref))
@@ -31,7 +31,7 @@ def check_repositories(
             raise WorkflowFailed(f"the checks of {repo} could not run: {exc}") from exc
         logger.info("repository checks in %s, %s: %d refused", repo, change.reading, len(refused))
         found += [
-            FailureReport(source="repository check", command=command, cwd=str(repo), output=clip(output), lap=lap)
+            FailureReport(source="repository check", command=command, cwd=str(repo), output=clip(output))
             for command, output in refused
         ]
     return found
