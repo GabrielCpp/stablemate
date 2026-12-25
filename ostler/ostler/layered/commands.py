@@ -5,9 +5,16 @@ import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from ostler import words
 from ostler.layered import checking
+from ostler.layered.play import report
+from ostler.layered.play.placed import Placed
+from ostler.layered.play.session import Session
+from ostler.servicebook.stack import StackError
+from ostler.stack import open_v1_stack
 
 FORM = "from ostler.words import"
+NOT_JUDGED = 3
 
 
 def is_layered(folder: Path) -> bool:
@@ -32,7 +39,37 @@ def check(root: Path, args: argparse.Namespace) -> int:
     return listed(args.service, [*checking.findings(folder), *checking.absent_files(folder)])
 
 
-VERBS: dict[str, Callable[[Path, argparse.Namespace], int]] = {"check": check}
+def run(root: Path, args: argparse.Namespace) -> int:
+    """Plays the book on a copy of the stack that starts empty and is taken down after."""
+    folder = folder_of(root, args.service)
+    if check(root, args):
+        return 1
+    ns = checking.opened(folder)
+    only = {name.strip() for each in args.only for name in each.split(",")}
+    if lost := sorted(only - {name for name, value in ns.items() if isinstance(value, type) and issubclass(value, words.Entry)}):
+        print(f"error: {args.service} has no entry {', '.join(lost)}", file=sys.stderr)
+        return 2
+    stack = None
+    try:
+        stack = open_v1_stack(root, args.service.split(".")[1], copy_name=args.copy or f"play-{folder.name}", code=Path.cwd())
+        app = Placed(stack, args.service)
+        stack.down()
+        stack.up()
+        played = Session(ns, folder, app, app.settings(ns)).play(only)
+    except StackError as gone:
+        print(f"could not judge: {gone}", file=sys.stderr)
+        return NOT_JUDGED
+    finally:
+        if stack is not None:
+            stack.down()
+    said = report.text(args.service, "local", played)
+    if args.out:
+        Path(args.out).write_text(said + "\n", encoding="utf-8")
+    print(said)
+    return 0 if played.green else 1
+
+
+VERBS: dict[str, Callable[[Path, argparse.Namespace], int]] = {"check": check, "run": run}
 
 
 def main(args: argparse.Namespace, root: str) -> int | None:

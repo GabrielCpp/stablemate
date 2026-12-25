@@ -1,0 +1,34 @@
+"""What a play found, as the text a person reads."""
+
+from collections.abc import Iterator
+
+from ostler.layered.play.session import Finding, Played
+
+
+def text(module: str, place: str, played: Played) -> str:
+    return "\n".join([_verdict(module, place, played), *_tried(played), *_found(played.findings)])
+
+
+def _gap(finding: Finding) -> bool:
+    return all(one.gap for one in finding.differences)
+
+
+def _verdict(module: str, place: str, played: Played) -> str:
+    gaps = sum(_gap(one) for one in played.findings)
+    told = "green" if played.green else "not green"
+    return f"{module} on {place}: {told}, {len(played.findings) - gaps} wrong, {gaps} gaps"
+
+
+def _tried(played: Played) -> Iterator[str]:
+    steps = [f"{count} on {surface}" for surface, count in played.steps.items()]
+    yield f"  steps        {', '.join(steps) or 'none'}"
+    yield from (f"  never tried  {each}" for each in played.never)
+    yield from (f"  not judged   {each}" for each in played.unsaid)
+
+
+def _found(findings: list[Finding]) -> Iterator[str]:
+    for each in sorted(findings, key=_gap):
+        yield ""
+        yield f"{'Gap' if _gap(each) else 'Wrong'}  {each.entry}"
+        yield f"  step  {each.step}" + (f", and {each.times - 1} more like it" if each.times > 1 else "")
+        yield from (f"  {one.text}" for one in each.differences)

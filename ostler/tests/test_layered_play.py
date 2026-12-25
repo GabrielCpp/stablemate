@@ -1,0 +1,95 @@
+import shutil
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from layered_breaks import BOOKS
+from layered_crud_app import CrudApp, served
+from ostler.book.cli import main
+from ostler.layered import checking
+from ostler.layered.play.session import Session
+from ostler.servicebook.stack import Part
+
+CRUD = BOOKS / "crud"
+MODULE = "services.acme.crud"
+
+
+def played(broken=""):
+    return Session(checking.opened(CRUD), CRUD, CrudApp(broken)).play()
+
+
+def test_an_app_that_does_what_its_book_says_is_green():
+    came = played()
+
+    assert came.findings == []
+    assert came.steps["call"] > 50 and came.steps["command"] > 5
+    assert {each.partition(", ")[2] for each in came.never} == {"StoreDown"}
+
+
+@pytest.mark.parametrize(("broken", "entry"), [
+    ("limit", "PostNote"), ("spaces", "PostNote"), ("order", "GetNotes"),
+    ("forgets", "GetNote"), ("keeps", "GetNote"), ("extra", "GetNote"),
+])
+def test_one_thing_done_otherwise_is_found_where_a_caller_meets_it(broken, entry):
+    assert entry in {each.entry for each in played(broken).findings}
+
+
+@pytest.fixture
+def on_a_stack(tmp_path, monkeypatch):
+    """The command `run`, on a stack whose containers are a server and a function of this process."""
+    folder = tmp_path / "services" / "acme" / "crud"
+    shutil.copytree(CRUD, folder)
+    monkeypatch.setattr("ostler.book.cli.book_root", lambda _: str(tmp_path))
+    servers = []
+
+    def begin(app, serves=(MODULE,)):
+        server = served(app)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        web = Part("web", "", "", address="web", serves=serves)
+        tool = Part("tool", "", "", program=True, serves=serves)
+        came = []
+        stack = SimpleNamespace(
+            file=tmp_path / "stack.yml", parts={"web": web, "tool": tool}, settings=lambda _: {},
+            up=lambda: came.append("up"), down=lambda: came.append("down"),
+            at=lambda _: f"http://web.localhost:{server.server_port}", run=lambda _, words, __: app.command(words),
+        )
+        monkeypatch.setattr("ostler.layered.commands.open_v1_stack", lambda *_, **__: stack)
+        return came
+
+    yield begin
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def test_run_plays_on_an_empty_copy_and_takes_it_down(on_a_stack, capsys):
+    came = on_a_stack(CrudApp())
+
+    assert main(["run", MODULE]) == 0
+    assert came == ["down", "up", "down"]
+    assert f"{MODULE} on local: green, 0 wrong, 0 gaps" in capsys.readouterr().out
+
+
+def test_run_tells_what_the_book_says_and_what_came(on_a_stack, capsys):
+    on_a_stack(CrudApp("extra"))
+
+    assert main(["run", MODULE, "--only", "GetNote"]) == 1
+    said = capsys.readouterr().out
+    assert "not green, 0 wrong, 1 gaps" in said
+    assert "Gap  GetNote" in said and "extra" in said
+
+
+def test_run_cannot_judge_a_book_no_service_of_the_stack_serves(on_a_stack, capsys):
+    on_a_stack(CrudApp(), serves=())
+
+    assert main(["run", MODULE]) == 3
+    assert f"add `serves: [{MODULE}]`" in capsys.readouterr().err
+
+
+def test_run_refuses_an_entry_the_book_does_not_have(on_a_stack, capsys):
+    on_a_stack(CrudApp())
+
+    assert main(["run", MODULE, "--only", "GetNotez"]) == 2
+    assert "has no entry GetNotez" in capsys.readouterr().err

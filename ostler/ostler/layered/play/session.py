@@ -1,0 +1,186 @@
+"""One play of a book on one app: every entry, every input, and a look back after each change."""
+
+import json
+import re
+from collections.abc import Collection, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ostler import words
+from ostler.layered import wiring
+from ostler.layered.links import core_of, root
+from ostler.layered.play import cases
+from ostler.layered.play.asking import Asked
+from ostler.layered.play.calling import App, held, send
+from ostler.layered.play.draws import Unsaid
+from ostler.layered.play.expecting import Expected, arounds, expected
+from ostler.layered.play.matching import Difference, lined_up
+from ostler.layered.play.memory import Memory
+from ostler.layered.play.showing import told_as
+
+ANYTHING_ELSE = "anything else"
+OTHERS = ("GET /no-such-address", "POST /no-such-address")
+ENOUGH = 25
+
+
+@dataclass
+class Finding:
+    entry: str
+    step: str
+    differences: list[Difference]
+    times: int = 1
+
+    @property
+    def kind(self) -> tuple[str, ...]:
+        """What makes two findings one: the same entry, and the same parts of its answer."""
+        return self.entry, *sorted({re.sub(r"\d+", "#", each.text.partition(":")[0]) for each in self.differences})
+
+
+@dataclass
+class Played:
+    """What came of a play."""
+
+    steps: dict[str, int] = field(default_factory=dict)
+    findings: list[Finding] = field(default_factory=list)
+    unsaid: dict[str, str] = field(default_factory=dict)
+    reached: set[tuple[str, str]] = field(default_factory=set)
+    never: list[str] = field(default_factory=list)
+
+    @property
+    def green(self) -> bool:
+        return not self.findings and bool(self.steps)
+
+
+class Session:
+    def __init__(self, ns: dict[str, Any], book: Path, app: App, settings: dict[Any, Any] | None = None) -> None:
+        self.ns, self.app = ns, app
+        self.memory = Memory(book)
+        self.memory.settings = settings or {}
+        self.pick = cases.Picker(ns, self.memory)
+        self.played = Played()
+        service = wiring.sub_of(ns, words.Service)[0]
+        self.entries: list[Any] = [entry for entry in service.entries if issubclass(entry, words.Entry)]
+        self.looks = [entry for entry in self.entries if core_of(entry) and not cases.changes(ns, entry)]
+        self.seen: set[tuple[str, str]] = set()
+
+    def play(self, only: Collection[str] = ()) -> Played:
+        for asked in self.steps():
+            if len(self.played.findings) >= ENOUGH:
+                break
+            if not only or asked.entry.__name__ in only or cases.adds(self.ns, asked.entry):
+                self.step(asked)
+        self.played.never = list(self.missed(only))
+        return self.played
+
+    def steps(self) -> Iterator[Asked]:
+        """Reads on an empty app, then what adds, then the rest, and what deletes at the end."""
+        changing = [entry for entry in self.entries if cases.changes(self.ns, entry)]
+        adding = [entry for entry in changing if cases.adds(self.ns, entry)]
+        adding.sort(key=lambda entry: entry.on.name != "command")
+        deleting = [entry for entry in changing if cases.deletes(self.ns, entry) and entry not in adding]
+        for entry in self.looks:
+            yield Asked(entry, self.base(entry), "on an empty app")
+        for entry in adding:
+            yield Asked(entry, self.base(entry), "")
+            yield Asked(entry, self.base(entry), "again")
+        for entry in adding:
+            yield from self.varied(entry)
+        for entry in (one for one in self.entries if one not in adding and one not in deleting):
+            if entry.address == ANYTHING_ELSE:
+                yield from (Asked(entry, {}, "", other=other) for other in self.others(entry))
+            else:
+                yield Asked(entry, self.base(entry), "")
+                yield from self.varied(entry)
+        for entry in deleting:
+            yield Asked(entry, self.base(entry), "")
+            yield from self.varied(entry)
+
+    def base(self, entry: Any) -> dict[str, Any]:
+        try:
+            return self.pick.base(entry)
+        except Unsaid as gone:
+            self.unsaid(entry, gone)
+            return {}
+
+    def varied(self, entry: Any) -> Iterator[Asked]:
+        try:
+            yield from self.pick.varied(entry)
+        except Unsaid as gone:
+            self.unsaid(entry, gone)
+
+    def unsaid(self, entry: Any, gone: Unsaid) -> None:
+        self.played.unsaid.setdefault(f"{entry.__name__}: {gone}", "")
+
+    def step(self, asked: Asked, *, back: bool = False) -> None:
+        kept = self.memory.snapshot()
+        entry, surface = asked.entry, asked.entry.on.name
+        try:
+            says = expected(self.ns, asked, self.memory)
+            sent = send(asked, self.app, self.pick.inputs(entry))
+            found = held(says, sent.came, self.memory.draws, surface)
+            if found and surface == "call":
+                found = self.again(asked, sent.came, says, kept)
+        except Unsaid as gone:
+            self.memory.restore(kept)
+            self.memory.settle()
+            self.unsaid(entry, gone)
+            return
+        self.memory.settle()
+        self.played.steps[surface] = self.played.steps.get(surface, 0) + 1
+        end = says.end.__name__ if says.end else ""
+        self.played.reached.add((entry.__name__, end))
+        if found:
+            self.found(Finding(entry.__name__, f"{sent.text} ({asked.why})" if asked.why else sent.text, found))
+        elif not back and cases.changes(self.ns, entry) and (entry.__name__, asked.why) not in self.seen:
+            self.seen.add((entry.__name__, asked.why))
+            for look in self.looks:
+                sends = {**self.base(look), **self.same(look, asked)}
+                self.step(Asked(look, sends, f"after {entry.__name__} {asked.why}".strip()), back=True)
+
+    def same(self, look: Any, asked: Asked) -> dict[str, Any]:
+        """The record the change named, asked for by the look that follows, also when the change took it away."""
+        changed = self.pick.inputs(asked.entry)
+        return {name: asked.sends[before] for name, source in self.pick.inputs(look).items() for before, other in changed.items()
+                if before in asked.sends and "of" in source.k and cases.drawn(source.k["of"])
+                and root(source.k["of"]) is root(other.k.get("of"))}
+
+    def found(self, finding: Finding) -> None:
+        same = next((one for one in self.played.findings if one.kind == finding.kind), None)
+        if same:
+            same.times += 1
+        else:
+            self.played.findings.append(finding)
+
+    def others(self, entry: Any) -> Iterator[str]:
+        """Uses that no entry has: another address, a program with no word, with another word, with one word too many."""
+        if entry.on.name == "call":
+            yield from OTHERS
+        elif entry.on.name == "command":
+            addresses = [one.address for one in self.entries if one.on is entry.on and one is not entry]
+            for program in dict.fromkeys(address.split()[0] for address in addresses):
+                yield from (program, f"{program} no-such-word")
+            yield from (f"{address} one-word-too-many" for address in addresses)
+
+    def again(self, asked: Asked, came: Any, says: Expected, kept: Any) -> list[Difference]:
+        """Learns which row is which from the list the app gave, then works the answer out once more."""
+        draws = self.memory.draws
+        draws.back(({}, {}))
+        try:
+            lined_up(told_as(says.fact("body"), says.told), json.loads(came.out), draws)
+        except ValueError:
+            pass
+        self.memory.restore(kept)
+        return held(expected(self.ns, asked, self.memory), came, draws, asked.entry.on.name)
+
+    def missed(self, only: Collection[str]) -> Iterator[str]:
+        for entry in self.entries:
+            if only and entry.__name__ not in only:
+                continue
+            answers = dict(getattr(entry, "answers", None) or {})
+            for around in arounds(self.ns, entry) if wiring.gates(self.ns, entry) else ():
+                answers.update(around.answers or {})
+            ends = [end.__name__ for end in answers] or [""]
+            for end in ends:
+                if (entry.__name__, end) not in self.played.reached:
+                    yield f"{entry.__name__}, {end or 'its answer'}"

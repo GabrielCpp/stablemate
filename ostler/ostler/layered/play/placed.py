@@ -1,0 +1,52 @@
+"""The app a stack runs, reached through the parts whose `serves` names the book."""
+
+from collections.abc import Mapping
+from typing import Any
+
+from ostler import words
+from ostler.layered.play.calling import Came
+from ostler.servicebook import wire
+from ostler.servicebook.stack import Part, Stack, StackError
+
+
+class Placed:
+    def __init__(self, stack: Stack, module: str) -> None:
+        self.stack, self.module = stack, module
+        self.parts = [part for part in stack.parts.values() if module in part.serves]
+        if not self.parts:
+            raise StackError(f"no service of {stack.file} says it serves {module}: add `serves: [{module}]` to the one that runs it")
+
+    def call(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Came:
+        part = self._part(program=False)
+        said = wire.call(self.stack.at(part.address or part.name), method, path, headers, body)
+        return Came(said.code if isinstance(said.code, int) else None, said.text, headers=said.beside)
+
+    def command(self, words: list[str]) -> Came:
+        part = self._part(program=True)
+        ran = self.stack.run(part.name, words, self.stack.settings(part.name))
+        return Came(ran.code, ran.out, ran.err)
+
+    def settings(self, ns: Mapping[str, Any]) -> dict[Any, Any]:
+        """The value the stack gives to each setting of the book, under the first of its names that the stack sets."""
+        given: dict[str, str] = {}
+        for part in self.parts:
+            given.update(self.stack.settings(part.name))
+        out = {}
+        for wanted in (value for value in ns.values() if isinstance(value, words.Setting)):
+            name = next((source for source in wanted.k["sources"] if source in given), None)
+            if name is not None:
+                out[wanted] = _read(wanted.of[0], given[name])
+        return out
+
+    def _part(self, *, program: bool) -> Part:
+        found = next((part for part in self.parts if part.program is program), None)
+        if found is None:
+            wanted = "`program: true`, to run its commands" if program else "an `address`, to take its calls"
+            raise StackError(f"no service of {self.stack.file} serves {self.module} with {wanted}")
+        return found
+
+
+def _read(kind: Any, text: str) -> Any:
+    if kind is bool:
+        return text.lower() in ("1", "true", "yes", "on")
+    return kind(text) if kind in (int, float) else text

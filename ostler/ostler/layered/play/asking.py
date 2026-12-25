@@ -1,0 +1,120 @@
+"""What a caller sends to an entry, and what the entry makes of it before its core runs."""
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from ostler import words
+from ostler.layered.links import root
+from ostler.layered.play.draws import Unsaid
+
+TYPED = ("path", "query", "header", "cookie", "argument", "environment")
+YES = {"true": True, "false": False}
+
+
+class Left:
+    """An input the caller leaves out."""
+
+    def __repr__(self) -> str:
+        return "left out"
+
+
+LEFT_OUT = Left()
+
+
+@dataclass
+class Asked:
+    """One use of an entry: what is sent for each input, and what makes it worth trying."""
+
+    entry: Any
+    sends: dict[str, Any]
+    why: str
+    other: str = ""
+    person: dict[str, Any] = field(default_factory=dict)
+
+
+def place_name(name: str, taken: words.From) -> str:
+    return taken.k.get("name", name)
+
+
+def typed(asked: Any, value: Any) -> bool:
+    """Whether a value has the type of the field, its limits left aside."""
+    wanted = root(asked) if isinstance(asked, words.Field) else asked
+    kind = wanted.of[0] if isinstance(wanted, words.Field) and wanted.of else str
+    if value is None:
+        return False
+    if isinstance(kind, str):
+        return isinstance(value, str)
+    if isinstance(kind, list):
+        return isinstance(value, list)
+    if kind in (int, float):
+        return isinstance(value, (int, float) if kind is float else int) and not isinstance(value, bool)
+    return isinstance(value, kind)
+
+
+def fits(asked: Any, value: Any) -> bool:
+    """Whether a value is one the field can hold."""
+    wanted = root(asked) if isinstance(asked, words.Field) else asked
+    if not isinstance(wanted, words.Field):
+        return True
+    if value is None:
+        return bool(asked.k.get("optional") or wanted.k.get("optional"))
+    facts = {**wanted.k, **asked.k}
+    kind = wanted.of[0] if wanted.of else str
+    if isinstance(kind, str):
+        return value in wanted.of
+    if isinstance(kind, list):
+        return isinstance(value, (list, tuple))
+    if kind is float and isinstance(value, int) and not isinstance(value, bool):
+        value = float(value)
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+        return False
+    size = len(value) if isinstance(value, (str, bytes)) else value
+    if isinstance(size, (int, float)):
+        most = facts.get("longest", facts.get("most"))
+        if size < facts.get("least", size) or (most is not None and size > most):
+            return False
+    shape = facts.get("shape")
+    return not (isinstance(value, str) and shape and "drawn" not in facts and not re.fullmatch(shape, value))
+
+
+def read(asked: Any, came: Any, place: str) -> Any:
+    """A value as its field types it. Everything on an address or a command line comes as text."""
+    wanted = root(asked) if isinstance(asked, words.Field) else asked
+    kind = wanted.of[0] if isinstance(wanted, words.Field) and wanted.of else str
+    if place not in TYPED or not isinstance(came, str) or kind in (str, bytes) or isinstance(kind, str):
+        return came
+    try:
+        return YES[came.lower()] if kind is bool else kind(came) if kind in (int, float) else came
+    except (KeyError, ValueError):
+        return came
+
+
+def taken_in(takes: dict[str, Any], sends: dict[str, Any]) -> tuple[dict[str, Any], type | None]:
+    """The inputs the core gets, or the Result the entry ends in without it."""
+    given: dict[str, Any] = {}
+    for name, source in takes.items():
+        if not isinstance(source, words.From):
+            given[name] = source
+            continue
+        place, asked = source.of[0], source.k.get("of")
+        wrong = source.k.get("wrong")
+        came = sends.get(name, LEFT_OUT)
+        if came is LEFT_OUT:
+            if "starts" in source.k:
+                given[name] = source.k["starts"]
+                continue
+            if wrong is None:
+                raise Unsaid(f"what happens when {place_name(name, source)} is left out")
+            return given, wrong
+        value = read(asked, came, place)
+        check = source.k.get("check")
+        if check is not None:
+            value = check(value) if typed(asked, value) else None
+        if not fits(asked, value):
+            if wrong is not None:
+                return given, wrong
+            if place != "path":
+                raise Unsaid(f"what happens when {place_name(name, source)} does not fit its field")
+        given[name] = value
+    return given, None

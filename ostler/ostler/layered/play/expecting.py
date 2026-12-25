@@ -1,0 +1,83 @@
+"""What the book says one use of an entry ends in, and what that end shows."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from ostler import words
+from ostler.layered import wiring
+from ostler.layered.links import core_of
+from ostler.layered.play.asking import Asked, taken_in
+from ostler.layered.play.draws import Unsaid
+from ostler.layered.play.memory import Memory
+from ostler.layered.play.running import run
+from ostler.layered.play.showing import Told
+
+
+@dataclass
+class Expected:
+    end: type | None
+    shows: tuple[words.Shows, ...]
+    adds: tuple[words.Shows, ...]
+    told: Told
+
+    def fact(self, name: str) -> Any:
+        """One fact of the answer. What the entry says itself wins."""
+        for shows in (*self.shows, *self.adds):
+            if name in shows.k:
+                return shows.k[name]
+        return None
+
+    def merged(self, name: str) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for shows in (*self.adds, *self.shows):
+            out.update(shows.k.get(name) or {})
+        return out
+
+
+def arounds(ns: dict[str, Any], entry: Any) -> list[Any]:
+    return [around for around in wiring.sub_of(ns, words.Around) if wiring.covers(around, entry)]
+
+
+def shows_of(ns: dict[str, Any], entry: Any, end: type) -> tuple[words.Shows, ...]:
+    for told in (entry, *arounds(ns, entry)):
+        answer = (getattr(told, "answers", None) or {}).get(end)
+        if answer is not None:
+            return answer if isinstance(answer, tuple) else (answer,)
+    if end in (getattr(entry, "says_nothing_on", None) or ()):
+        return ()
+    raise Unsaid(f"the answer of {entry.__name__} when it ends in {end.__name__}")
+
+
+def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
+    entry = asked.entry
+    around = arounds(ns, entry)
+    adds = tuple(a.adds for a in around if getattr(a, "adds", None) is not None)
+    given: dict[str, Any] = {}
+    ends: list[Any] = []
+
+    def ended(end: type) -> Expected:
+        return Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory))
+
+    for core, lets in wiring.gates(ns, entry):
+        for each in around:
+            taken, wrong = taken_in(each.takes or {}, asked.sends)
+            given.update(taken)
+            if wrong is not None:
+                return ended(wrong)
+        ends.append(run(core, given, memory))
+        if type(ends[-1]) is not lets:
+            return ended(type(ends[-1]))
+        given.update(vars(ends[-1]))
+    taken, wrong = taken_in(entry.takes or {}, asked.sends)
+    given.update(taken)
+    if wrong is not None:
+        return ended(wrong)
+    core = core_of(entry)
+    if core is None:
+        return Expected(None, many_shows(entry.gives), adds, Told(ends[::-1], given, memory))
+    ends.append(run(core, given, memory))
+    return ended(type(ends[-1]))
+
+
+def many_shows(gives: Any) -> tuple[words.Shows, ...]:
+    return gives if isinstance(gives, tuple) else (gives,)
