@@ -36,6 +36,7 @@ class Record(tuple):
     shape="the form of its text: a pattern, or one example for a time, always in the zone the example shows",
     other="what a value outside the list gives, stored or answered by a model: 'as it is', or a value of the list",
     by="the rule that works it out. Each input of it is a field of the same record, by name",
+    grows="True when each one the app draws is greater than those before it, compared by its bytes, so a list can stand in its order. Only a 'random' value says it, for 'uuid 7', 'ulid', 'counted' and 'clock' grow by themselves",
     drawn="how the app makes it: 'uuid 4', 'uuid 7', 'ulid', 'counted' (one more than the last, from 1), 'clock' (the time now) or 'random'. The last two also say their `shape`. A core gets the value early by a yield of that field. When the book's own record `Bid` has `at = Field(str, drawn='clock', shape=...)`, `now = yield Bid.at` reads the clock, and that is the only way to read the time. The value itself is free wherever it shows, and its form is not",
 )
 class Field(Said):
@@ -47,6 +48,8 @@ class Field(Said):
         drawn = facts.get("drawn")
         if "drawn" in facts and drawn not in self.DRAWN:
             near(f"Field(drawn={drawn!r})", self.DRAWN)
+        if "grows" in facts and (drawn != "random" or facts["grows"] is not True):
+            raise Refused("Field(grows=True) stands on a value with drawn='random'")
         if drawn in ("clock", "random") and "shape" not in facts:
             raise Refused(
                 f"A value drawn from the {drawn} says its shape, such as shape='2026-12-24T09:30:00Z'"

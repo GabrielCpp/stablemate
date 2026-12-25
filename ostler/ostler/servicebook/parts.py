@@ -22,6 +22,8 @@ class Part:
     serves: tuple[str, ...] = ()
     keeps: tuple[str, ...] = ()
     stands_in_for: tuple[str, ...] = ()
+    coverage: tuple[str, ...] = ()
+    works_out: tuple[str, ...] = ()
 
 
 @dataclass

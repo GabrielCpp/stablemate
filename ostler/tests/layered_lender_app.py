@@ -22,7 +22,10 @@ class LenderApp:
     def restore(self):
         self.gone = False
 
-    def command(self, words):
+    def printed(self):
+        return None
+
+    def command(self, words, text="", settings=None):
         match words:
             case ["add", title]:
                 return self.add(title.strip())

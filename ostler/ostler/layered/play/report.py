@@ -5,6 +5,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from ostler.layered.play.session import Finding, Played
+from ostler.layered.play.unrun import listing
+
+
+FILES = 20
 
 
 def text(module: str, place: str, played: Played) -> str:
@@ -29,6 +33,10 @@ def _tried(played: Played) -> Iterator[str]:
     yield from (f"  never tried  {each}" for each in played.never)
     yield from (f"  not judged   {each}" for each in played.unsaid)
     yield from (f"  no play      {each}: {why}" for each, why in played.left.items())
+    unrun = list((played.unrun or {}).items())
+    yield from (f"  not run      {file}: {lines}" for file, lines in unrun[:FILES])
+    if unrun[FILES:]:
+        yield f"  not run      and {len(unrun) - FILES} more files, listed with --out"
 
 
 def _found(findings: list[Finding]) -> Iterator[str]:
@@ -49,4 +57,6 @@ def write(module: str, played: Played, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{module.rsplit('.', 1)[-1]}.md"
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if played.unrun is not None:
+        (folder / f"{target.stem}-not-run.txt").write_text(listing(played.unrun), encoding="utf-8")
     return target

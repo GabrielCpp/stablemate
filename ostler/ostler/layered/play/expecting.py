@@ -20,6 +20,10 @@ class Expected:
     shows: tuple[words.Shows, ...]
     adds: tuple[words.Shows, ...]
     told: Told
+    lines: tuple[words.Shows, ...] = ()
+    """What the end prints beside its answer, on a surface that is no command."""
+    lines_of_all: tuple[words.Shows, ...] = ()
+    """What every such answer prints."""
 
     def fact(self, name: str) -> Any:
         """One fact of the answer. What the entry says itself wins."""
@@ -53,21 +57,33 @@ def shows_of(ns: dict[str, Any], entry: Any, end: type) -> tuple[words.Shows, ..
     raise Unsaid(f"the answer of {entry.__name__} when it ends in {end.__name__}")
 
 
+def apart(entry: Any, says: Expected) -> Expected:
+    """The answer without the lines it prints beside it, which stand in the log of the app."""
+    def prints(shows: Any) -> bool:
+        return isinstance(shows, words.Shows) and shows.of[0] is words.command and entry.on is not words.command
+
+    def split(shows: tuple[Any, ...]) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+        return tuple(each for each in shows if not prints(each)), tuple(each for each in shows if prints(each))
+
+    (shown, lines), (added, lines_of_all) = split(says.shows), split(says.adds)
+    return Expected(says.end, shown, added, says.told, lines, lines_of_all)
+
+
 def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
     entry = asked.instead or asked.entry
     around = arounds(ns, entry)
-    adds = (*(a.adds for a in around if getattr(a, "adds", None) is not None), *asked.adds)
+    adds = (*(each for a in around for each in words.many(getattr(a, "adds", None))), *asked.adds)
     given: dict[str, Any] = dict(asked.given)
     ends: list[Any] = []
 
     def says(gives: tuple[words.Shows, ...], beside: tuple[words.Shows, ...]) -> Expected:
-        return Expected(None, gives, beside, Told(ends[::-1], given, memory, free=freed(entry)))
+        return apart(entry, Expected(None, gives, beside, Told(ends[::-1], given, memory, free=freed(entry))))
 
     if asked.gives and not (asked.instead or asked.gated):
         return says(asked.gives, ())
 
     def ended(end: type) -> Expected:
-        return Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory, free=freed(entry)))
+        return apart(entry, Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory, free=freed(entry))))
 
     for core, lets in wiring.gates(ns, entry):
         for each in around:

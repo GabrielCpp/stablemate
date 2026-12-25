@@ -39,7 +39,9 @@ class App(Protocol):
 
     def call(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Came: ...
 
-    def command(self, words: list[str]) -> Came: ...
+    def command(self, words: list[str], text: str = "", settings: Mapping[str, str] | None = None) -> Came: ...
+
+    def printed(self) -> tuple[str, str] | None: ...
 
     def cut(self) -> bool: ...
 
@@ -50,6 +52,8 @@ class App(Protocol):
 class Sent:
     text: str
     came: Came
+    wire: dict[str, Any] = field(default_factory=dict)
+    """The call as a line of the log may name it."""
 
 
 def send(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
@@ -62,10 +66,19 @@ def send(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
 
 
 def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
+    settings: dict[str, str] = {}
+    text = ""
     if asked.other:
         line = shlex.split(asked.other)
     else:
-        given = {place_name(name, sources[name]): value for name, value in asked.sends.items() if name in sources}
+        def at(place: str) -> dict[str, Any]:
+            return {place_name(name, source): asked.sends[name] for name, source in sources.items()
+                    if source.of[0] == place and asked.sends.get(name, LEFT_OUT) is not LEFT_OUT}
+
+        given = {place_name(name, sources[name]): value for name, value in asked.sends.items()
+                 if name in sources and sources[name].of[0] == "argument"}
+        settings = {name: str(value) for name, value in at("environment").items()}
+        text = typed_in(sources, asked, at("input"))
         line = []
         for word in asked.entry.address.split():
             value = given.pop(word, word)
@@ -75,7 +88,16 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
             if value is not LEFT_OUT and value is not False:
                 line += [name] if value is True else [name, str(value)]
     line = asked.sent(line) if asked.sent else line
-    return Sent(shlex.join(line), app.command(line))
+    said = " ".join([*(f"{name}={shlex.quote(value)}" for name, value in settings.items()), shlex.join(line)])
+    return Sent(said + (f" < {brief(text)}" if text else ""), app.command(line, text, settings))
+
+
+def typed_in(sources: Mapping[str, words.From], asked: Asked, given: dict[str, Any]) -> str:
+    """Standard input: the text itself when the input has no name there, else one JSON object of the names."""
+    whole = next((name for name, source in sources.items() if source.of[0] == "input" and "name" not in source.k), None)
+    if whole is not None:
+        return str(given.get(whole, ""))
+    return json.dumps(nested(given)) if any(source.of[0] == "input" for source in sources.values()) else ""
 
 
 def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
@@ -100,7 +122,9 @@ def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
     goes = Request(method, path, headers, body)
     goes = asked.sent(goes) if asked.sent else goes
     text = f"{goes.method} {goes.path}" + (f" {brief(goes.body.decode())}" if goes.body is not None else "")
-    return Sent(text, app.call(goes.method, goes.path, goes.headers, goes.body))
+    came = app.call(goes.method, goes.path, goes.headers, goes.body)
+    return Sent(text, came, {"method": goes.method, "path": goes.path.partition("?")[0], "address": goes.path, "status": came.code,
+                             "pattern": goes.path if asked.other else asked.entry.address.partition(" ")[2]})
 
 
 def nested(flat: Mapping[str, Any]) -> dict[str, Any]:

@@ -1,21 +1,14 @@
-import shutil
-import threading
-from types import SimpleNamespace
-
 import pytest
 
 from layered_breaks import BOOKS
-from layered_crud_app import CrudApp, served
+from layered_crud_app import CrudApp
 from layered_lender_app import LenderApp
+from layered_stack import CRUD, MODULE
 from ostler.book.cli import main
 from ostler import words
 from ostler.layered import checking
 from ostler.layered.play import report
 from ostler.layered.play.session import Session
-from ostler.servicebook.stack import Part
-
-CRUD = BOOKS / "crud"
-MODULE = "services.acme.crud"
 
 
 def played(broken=""):
@@ -60,37 +53,6 @@ def test_a_command_that_takes_a_held_id_is_played_on_what_the_app_holds():
 @pytest.mark.parametrize(("broken", "entry"), [("twice", "LendCommand"), ("late", "LendCommand"), ("bare", "ListCommand")])
 def test_an_app_that_lends_otherwise_is_found(broken, entry):
     assert entry in {each.entry for each in lent(broken).findings}
-
-
-@pytest.fixture
-def on_a_stack(tmp_path, monkeypatch):
-    """The command `run`, on a stack whose containers are a server and a function of this process."""
-    folder = tmp_path / "services" / "acme" / "crud"
-    shutil.copytree(CRUD, folder)
-    monkeypatch.setattr("ostler.book.cli.book_root", lambda _: str(tmp_path))
-    servers = []
-
-    def begin(app, serves=(MODULE,)):
-        server = served(app)
-        servers.append(server)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        web = Part("web", "", "", address="web", serves=serves)
-        rows = Part("rows", "", "", keeps=serves)
-        tool = Part("tool", "", "", program=True, serves=serves)
-        came = []
-        stack = SimpleNamespace(
-            file=tmp_path / "stack.yml", parts={"web": web, "tool": tool, "rows": rows}, settings=lambda _: {},
-            up=lambda: came.append("up"), down=lambda: came.append("down"),
-            at=lambda _: f"http://web.localhost:{server.server_port}", run=lambda _, words, __: app.command(words),
-            stop=lambda part: app.cut(), start=lambda part: app.restore(), answering=list,
-        )
-        monkeypatch.setattr("ostler.layered.commands.open_v1_stack", lambda *_, **__: stack)
-        return came
-
-    yield begin
-    for server in servers:
-        server.shutdown()
-        server.server_close()
 
 
 def test_run_plays_on_an_empty_copy_and_takes_it_down(on_a_stack, capsys):

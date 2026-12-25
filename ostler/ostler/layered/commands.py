@@ -12,7 +12,7 @@ from ostler import words
 from ostler._vendor.stablemate_core import books
 from ostler.book.index import services_of
 from ostler.layered import changes, checking, sources, telling, wiring
-from ostler.layered.play import report
+from ostler.layered.play import code, report
 from ostler.layered.play.browser import Browser
 from ostler.layered.play.look import Camera
 from ostler.layered.play.matching import Difference
@@ -51,6 +51,9 @@ def run(root: Path, args: argparse.Namespace) -> int:
         return refused(f"{args.service} has no entry {', '.join(lost)}")
     with staged(root, args, ns) as (app, window):
         played = Session(ns, folder, app, app.settings(ns), app.outside(), window).play(only)
+        if not only:
+            code.compare_rules(app, ns, played)
+            code.lines_left(app, lambda: changes.opened(root, args).in_book(), played)
     unseen = Difference("look: the book keeps no picture of this page. Take them with `ostler book look`", gap=True)
     bare = [name for name in sorted(pages_of(ns)) if (not only or name in only) and not (folder / "look" / name).is_dir()]
     played.findings += [Finding(name, "look", [unseen]) for name in bare]

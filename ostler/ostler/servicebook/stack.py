@@ -168,6 +168,10 @@ class Stack:
     def stop(self, part: Part) -> None:
         self.cut(part) if part in self.answering() else self._compose("stop", "--timeout", "5", part.name)
 
+    def end(self, part: Part) -> None:
+        """Tells a service itself to stop, as a deployment does, and waits until it has ended."""
+        self._compose("stop", "--timeout", "10", part.name)
+
     def start(self, part: Part) -> None:
         self.restore(part) if part in self.answering() else self._compose("up", "--detach", "--no-deps", "--wait", part.name)
 
@@ -196,6 +200,10 @@ class Stack:
         told = run(["docker", "logs", "--tail", str(lines), f"{self.project}-{name}-1"])
         return (told.out + told.err).strip()
 
+    def printed(self, name: str) -> Ran:
+        """The whole log of a service, its two outputs apart."""
+        return run(["docker", "logs", f"{self.project}-{name}-1"])
+
     def image(self, name: str) -> str:
         return str(self.definition(name)["image"])
 
@@ -209,10 +217,11 @@ class Stack:
             command += ["--env", f"{key}={value}"]
         return [*command, self.image(name), *words]
 
-    def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
+    def run(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, text: str = "") -> Ran:
+        """Runs a program to its end, with `text` on its standard input."""
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
-        return run([*command[:2], "--rm", *command[2:]], timeout=120)
+        return run([*command[:2], "--rm", *(["--interactive"] if text else []), *command[2:]], timeout=120, text=text or None)
 
     def prepare(self, job: str, settings: Mapping[str, str]) -> Ran:
         """Runs a seed job with its own command and the settings a journey gives it. A job that fails stops the journey."""
@@ -378,5 +387,5 @@ def read_stack(
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
                                  bool(body.get("desktop") or body.get("mobile")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
                                  body.get("forwards") or {}, tuple(body.get("serves") or ()), tuple(body.get("keeps") or ()),
-                                 tuple(body.get("stands_in_for") or ()))
+                                 tuple(body.get("stands_in_for") or ()), tuple(body.get("coverage") or ()), tuple(body.get("works_out") or ()))
     return stack

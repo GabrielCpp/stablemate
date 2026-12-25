@@ -83,7 +83,7 @@ class Loose(LenderApp):
         super().__init__()
         self.way = way
 
-    def command(self, words):
+    def command(self, words, text="", settings=None):
         if self.way == "unknown":
             words = [each for each in words if each != "--no-such-option"]
         if self.way == "equals":

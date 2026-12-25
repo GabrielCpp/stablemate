@@ -14,9 +14,10 @@ from ostler.layered.links import core_of, root
 from ostler.layered.play import cases
 from ostler.layered.play.asking import Asked
 from ostler.layered.play.browser import Window
-from ostler.layered.play.calling import App, held, send
+from ostler.layered.play.calling import App, Came, Sent, held, send
 from ostler.layered.play.draws import Unsaid
 from ostler.layered.play.expecting import Expected, expected
+from ostler.layered.play.logs import Logs, judged, of_the_run
 from ostler.layered.play.look import Camera
 from ostler.layered.play.matching import Difference, lined_up
 from ostler.layered.play.memory import Call, Memory
@@ -55,6 +56,8 @@ class Played:
     reached: set[tuple[str, str]] = field(default_factory=set)
     never: list[str] = field(default_factory=list)
     left: dict[str, str] = field(default_factory=dict)
+    unrun: dict[str, str] | None = None
+    """The lines of the app no step ran, by file. None when the stack has nothing that counts them."""
     whole: bool = True
 
     @property
@@ -75,13 +78,17 @@ class Session:
         service = wiring.sub_of(ns, words.Service)[0]
         self.entries: list[Any] = [entry for entry in service.entries if issubclass(entry, words.Entry)]
         self.screens = [entry for entry in self.entries if issubclass(entry, words.Screen)]
-        self.looks = [entry for entry in self.entries if core_of(entry) and not cases.changes(ns, entry)]
+        self.looks = [entry for entry in self.entries if core_of(entry) and not of_the_run(entry) and not cases.changes(ns, entry)]
+        self.apart = [*self.screens, *(entry for entry in self.entries if of_the_run(entry))]
+        self.unlogged = service.without.get("logs", "")
+        self.logs = Logs(ns)
         self.odd = Oddly(ns, self.entries, self.base, self.pick)
         self.seen: set[tuple[str, str]] = set()
         self.only: Collection[str] = ()
 
     def play(self, only: Collection[str] = ()) -> Played:
         self.only, self.played.whole = only, not only
+        self.around_the_run("starts")
         for asked in self.steps():
             if len(self.played.findings) >= ENOUGH:
                 break
@@ -89,6 +96,8 @@ class Session:
                 self.step(asked)
         self.on_pages(only)
         self.without_store(only)
+        self.around_the_run("stops")
+        self.log()
         for name, why in self.missed(only):
             if why:
                 self.played.left[name] = why
@@ -97,6 +106,38 @@ class Session:
         for entry in self.entries:
             self.explained(entry)
         return self.played
+
+    def around_the_run(self, moment: str) -> None:
+        """What the app does by itself as it starts or stops. Its lines are held when the log is read."""
+        for entry in (each for each in self.apart if of_the_run(each) and each.address == moment and self.wanted(each)):
+            try:
+                says = expected(self.ns, Asked(entry, self.base(entry), ""), self.memory)
+                judged(says)
+            except Unsaid as gone:
+                self.unsaid(entry, gone)
+                continue
+            self.lines(entry, Sent(f"the app {moment}", Came(0)), says)
+            self.memory.settle()
+            self.played.reached.add((entry.__name__, says.end.__name__ if says.end else ""))
+
+    def lines(self, entry: Any, sent: Sent, says: Expected) -> None:
+        """Keeps the lines a step prints in the log, where the book speaks of one."""
+        if self.played.whole and not self.unlogged:
+            try:
+                self.logs.note(entry.__name__, sent, says, self.memory.draws)
+            except Unsaid as gone:
+                self.unsaid(entry, gone)
+
+    def log(self) -> None:
+        """Holds the whole log of the app against the lines each step should have printed."""
+        if self.only or len(self.played.findings) >= ENOUGH:
+            return
+        if self.unlogged:
+            self.played.left["the log of the app"] = self.unlogged
+            return
+        came = self.app.printed()
+        for entry, step, difference in self.logs.held(*came) if came else ():
+            self.found(Finding(entry, step, [difference]))
 
     def explained(self, entry: Any) -> None:
         """Takes the reason of an entry for what could not be judged, and refuses the reason of an end that was met."""
@@ -138,7 +179,7 @@ class Session:
             yield Asked(entry, self.base(entry), "again")
         for entry in adding:
             yield from self.varied(entry)
-        for entry in (one for one in self.entries if one not in adding and one not in deleting and one not in self.screens):
+        for entry in (one for one in self.entries if one not in adding and one not in deleting and one not in self.apart):
             if entry.address == ANYTHING_ELSE:
                 yield from self.elsewhere(entry)
             else:
@@ -148,7 +189,7 @@ class Session:
             yield Asked(entry, self.base(entry), "")
             yield from self.varied(entry)
         told: set[Any] = set()
-        for entry in (one for one in self.entries if one not in self.screens):
+        for entry in (one for one in self.entries if one not in self.apart):
             for move, answer in self.answers(entry):
                 if (move, answer) in told and move not in dict(cases.outside(self.ns, core_of(entry))):
                     continue
@@ -172,7 +213,7 @@ class Session:
             return
         try:
             for entry in self.entries:
-                if core_of(entry) and (not only or entry.__name__ in only):
+                if core_of(entry) and entry not in self.apart and (not only or entry.__name__ in only):
                     self.step(Asked(entry, self.base(entry), "while its store is gone", told=stores), back=True)
         finally:
             self.app.restore()
@@ -233,6 +274,7 @@ class Session:
             self.memory.settle()
             self.unsaid(entry, gone)
             return
+        self.lines(entry, sent, says)
         self.memory.settle()
         self.played.steps[surface] = self.played.steps.get(surface, 0) + 1
         end = says.end.__name__ if says.end else ""

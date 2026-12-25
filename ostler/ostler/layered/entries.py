@@ -55,7 +55,7 @@ class Act(Said):
 @word(
     "in",
     "Where an input comes from: 'path', 'query', 'header', 'body', 'cookie', 'argument', 'input', 'environment', 'message', 'held'.",
-    name="its name there, when it is not the name used here. A dot goes one name down in a body or a message, as in 'tool_input.command'",
+    name="its name there, when it is not the name used here. A dot goes one name down in a body or a message, as in 'tool_input.command'. Standard input is one JSON object when each `input` has a `name`, and with none it is the whole text",
     of="the field it is. The check ties it to every place that gives or takes that field",
     wrong="the Result of a bad value, and of a missing one when nothing else is said. Its answer may name the input, and shows it as it came",
     missing="the Result when nobody gave one, where it differs from `wrong`",
@@ -183,7 +183,7 @@ class Screen(Entry):
 
 @word(
     "in",
-    "What a group of entries shares. Set `entries`: 'all', a tuple of them, or the start of their addresses. Set `open_to`, `takes` (what the core of `open_to` reads), `answers`, `adds` (a Shows whose facts are put on every answer), `on`, `unplayed` and `frame` (a layout with Inside()). For a call it also sets `under` (what stands before each address, such as '/api', or '' for nothing), `body` (a Body), `again` (which value counts when a name of the query or an option is given twice: 'first', 'last' or a Result), `other_method` (the Shows for an address asked with a method it does not have, or 'anything else' when that entry answers. {methods} is the methods it has, by letter, and {methods_and_head} counts HEAD where there is a GET) and `origins` (an Origins). For a command it also sets `options` (an Options). The answers of `other_method` and of the `asks` of an Origins say every header themselves. What an entry says itself wins.",
+    "What a group of entries shares. Set `entries`: 'all', a tuple of them, or the start of their addresses. Set `open_to`, `takes` (what the core of `open_to` reads), `answers`, `adds` (a Shows whose facts are put on every answer, or a tuple with a Shows on `command` for the line each of them prints, where {method}, {path}, {address} with its query, {pattern} with its blanks open and {status} name the call), `on`, `unplayed` and `frame` (a layout with Inside()). For a call it also sets `under` (what stands before each address, such as '/api', or '' for nothing), `body` (a Body), `again` (which value counts when a name of the query or an option is given twice: 'first', 'last' or a Result), `other_method` (the Shows for an address asked with a method it does not have, or 'anything else' when that entry answers. {methods} is the methods it has, by letter, and {methods_and_head} counts HEAD where there is a GET) and `origins` (an Origins). For a command it also sets `options` (an Options). The answers of `other_method` and of the `asks` of an Origins say every header themselves. What an entry says itself wins.",
 )
 class Around:
     entries = "all"
