@@ -140,6 +140,7 @@ def load(path):
             came[name] = at
             ns[name] = getattr(found[at], name)
     ns["__files__"] = came
+    join_parts(ns, came, {f.relative_to(root).as_posix(): f.read_text() for f in files(root)})
     return ns
 
 
@@ -159,17 +160,46 @@ def check(path, ns):
     root = pathlib.Path(path)
     came = ns["__files__"]
     texts = {f.relative_to(root).as_posix(): f.read_text() for f in files(root)}
-    asked: dict[tuple[str, str], set[str]] = {}
+    asked = takers(texts)
     service = [v for n, v in ns.items() if came.get(n) == "service.py"]
     if len(service) != 1 or not (isinstance(service[0], type) and issubclass(service[0], words.Service)):
         yield "service.py holds one Service and nothing else"
         return
-    yield from forbidden_imports(texts, asked)
+    yield from forbidden_imports(texts)
     yield from misplaced_files(ns, came, texts, asked)
     yield from unlisted(ns, came, service[0])
     yield from long_samples(texts)
     yield from long_files(texts)
     yield from unused_files(came, texts, asked)
+
+
+def takers(texts: dict[str, str]) -> dict[tuple[str, str], set[str]]:
+    """Who takes each name from each file."""
+    asked: dict[tuple[str, str], set[str]] = {}
+    for at, text in texts.items():
+        for node in ast.walk(tree(text)):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                for alias in node.names:
+                    asked.setdefault((imported_file(at, node), alias.name), set()).add(at)
+    return asked
+
+
+def one_taker(at: str, asked: dict[tuple[str, str], set[str]]) -> str | None:
+    """The one file that takes from a shared file, or nothing when several do."""
+    by = {who for (there, _), who_takes in asked.items() if there == at for who in who_takes}
+    return by.pop() if at.startswith("shared/") and len(by) == 1 else None
+
+
+def join_parts(ns: dict[str, Any], came: dict[str, str], texts: dict[str, str]) -> None:
+    """Gives a page what its parts declare in their own files, as if it stood on the page."""
+    asked = takers(texts)
+    pages = {came[n]: v for n, v in ns.items() if n in came and isinstance(v, type) and issubclass(v, (words.Screen, words.Around))}
+    for name, at in came.items():
+        user = at if at in pages else one_taker(at, asked)
+        while user and user not in pages:
+            user = one_taker(user, asked)
+        if user and not callable(ns[name]) and not hasattr(pages[user], name):
+            setattr(pages[user], name, ns[name])
 
 
 def imported_file(at: str, node: ast.ImportFrom) -> str:
@@ -179,15 +209,13 @@ def imported_file(at: str, node: ast.ImportFrom) -> str:
     return base.joinpath(*(node.module or "").split(".")).as_posix() + ".py"
 
 
-def forbidden_imports(texts: dict[str, str], asked: dict[tuple[str, str], set[str]]) -> Iterator[str]:
-    """Notes in asked who takes what from where, and gives the imports a folder may not make."""
+def forbidden_imports(texts: dict[str, str]) -> Iterator[str]:
+    """The imports a folder may not make."""
     for at, text in texts.items():
         for node in ast.walk(tree(text)):
             if not (isinstance(node, ast.ImportFrom) and node.level):
                 continue
             there = imported_file(at, node)
-            for alias in node.names:
-                asked.setdefault((there, alias.name), set()).add(at)
             source, target = at.split("/")[0], there.split("/")[0]
             if source in MAY and target not in MAY[source]:
                 yield f"{at} takes {node.names[0].name} from {target}/. What stands in {source}/ knows only {', '.join(sorted(MAY[source]))}"
@@ -222,7 +250,7 @@ def extra_items(
 ) -> Iterator[str]:
     """The items of a file beyond the one it is named after that need their own."""
     core = isinstance(ns[chief], type) and issubclass(ns[chief], words.Core)
-    of_one_page = at.startswith("shared/") and len({who for (there, _), by in asked.items() if there == at for who in by}) == 1
+    of_one_page = one_taker(at, asked) is not None
     for name in here:
         value = ns[name]
         if name == chief:

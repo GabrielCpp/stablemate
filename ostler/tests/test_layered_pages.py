@@ -1,3 +1,6 @@
+import re
+import shutil
+import textwrap
 import threading
 from typing import Any, cast
 
@@ -27,17 +30,47 @@ def standin():
 def played(standin):
     apps = []
 
-    def play(broken=""):
+    def play(broken="", book=TICKET):
         app = started(standin, broken)
         apps.append(app)
-        ns = checking.opened(TICKET)
+        ns = checking.opened(book)
         with Browser(f"http://127.0.0.1:{app.server_port}") as window:
-            return Session(ns, TICKET, cast(Any, None), {ns["token"]: "s3cret"}, Outside(standin, ("TrackerTicket",)), window).play()
+            return Session(ns, book, cast(Any, None), {ns["token"]: "s3cret"}, Outside(standin, ("TrackerTicket",)), window).play()
 
     yield play
     for app in apps:
         app.shutdown()
         app.server_close()
+
+
+def in_parts(book):
+    """The ticket page with its title editor in a file of its own."""
+    page = book / "entries/ticket_page.py"
+    text = page.read_text()
+    kept = text[text.index("    renaming = Runs"):text.index("    title = Heading")]
+    controls = "".join(re.findall(r"    (?:edit|box) = .*\n", text))
+    acts = text[text.index("    shut = ("):].replace("    says_nothing_on = (Unchanged,)\n", "")
+    head = "from ostler.words import *\n" + "".join(re.findall(r"from \.\.\S*(?:values.ticket|rename_ticket) .*\n", text)).replace("from ..", "from ...")
+    part = book / "shared/ticket_page/title_editor.py"
+    part.parent.mkdir(parents=True)
+    whole = "title_editor = When(editing, box, otherwise=(Heading(Ticket.title), edit))\n"
+    part.write_text(head + textwrap.dedent(kept + controls + acts).replace("\nacts = ", "\ntitle_acts = ") + whole)
+    for gone in (kept, controls.splitlines(True)[0], controls.splitlines(True)[1], text[text.index("    shut = ("):]):
+        text = text.replace(gone, "")
+    text = text.replace("When(editing, box, otherwise=(title, edit))", "title_editor")
+    text += "    says_nothing_on = (Unchanged,)\n    acts = title_acts\n"
+    page.write_text(text.replace("\nclass ", "from ..shared.ticket_page.title_editor import renaming, title_acts, title_editor\n\nclass ", 1))
+    return book
+
+
+@pytest.mark.parametrize(("broken", "says"), [("", ""), ("reason", "The title is locked."), ("trim", "SendTitle body.fields.summary")])
+def test_a_page_whose_part_keeps_its_state_in_a_file_plays_the_same(played, tmp_path, broken, says):
+    shutil.copytree(TICKET, tmp_path / "book")
+    came = played(broken, in_parts(tmp_path / "book"))
+    found = [each.text for finding in came.findings for each in finding.differences]
+
+    assert came.never == [] and [*came.unsaid] == [] and came.steps["page"] > 20
+    assert any(says in text for text in found) if broken else found == []
 
 
 def test_a_page_that_does_what_its_book_says_is_green(played):
