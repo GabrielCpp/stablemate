@@ -158,7 +158,6 @@ class Dev(Workflow):
         elif work.note not in ("", CUT_CONTINUE_NOTE):
             write_brief(report="")
         seat: dict[str, Any] = {
-            "args": args,
             "returns": turn.returns,
             "power": "max",
             "timeout": self._turn_s,
@@ -171,8 +170,18 @@ class Dev(Workflow):
         }
         try:
             if fresh:
-                return self.agent(turn.prompt, **seat)
-            return self.agent("dev/prompts/dev-follow-up.md", **seat)
+                return self.agent(turn.prompt, args=args, **seat)
+            return self.agent(
+                "dev/prompts/dev-follow-up.md",
+                args={
+                    "story_id": self.ctx.story_id,
+                    "brief_path": str(brief),
+                    "note": work.note,
+                    "report": args["report"],
+                    "result_schema": args["result_schema"],
+                },
+                **seat,
+            )
         finally:
             record_brief(brief, self.chain_session(chain))
 

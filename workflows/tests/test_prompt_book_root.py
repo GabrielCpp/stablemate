@@ -60,7 +60,7 @@ def test_every_flow_that_renders_service_books_passes_it(owner: Any) -> None:
 
 @pytest.mark.parametrize(
     "owner",
-    [Dev._story_args, Qa._owner_args],  # pyright: ignore[reportPrivateUsage]
+    [Dev._story_args, Qa._check_args],  # pyright: ignore[reportPrivateUsage]
     ids=["dev", "qa"],
 )
 def test_the_flows_that_read_the_books_take_their_paths_from_book_args(owner: Any) -> None:
