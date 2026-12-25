@@ -13,6 +13,7 @@ from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder.review.report import render
 from workhorse_workflows.coder import blueprint
+from workhorse_workflows.coder.run_branch.commit import after_setup
 from workhorse_workflows.coder.run_branch.story_base import story_base, without_other_stories
 from workhorse_workflows.coder.review.value import CheckoutState, RepoRange, ReviewOutcome, ReviewTarget
 from workhorse_workflows.kit import (
@@ -90,6 +91,7 @@ def resolve_review_target(
             continue
         found = True
         try:
+            ref = after_setup(path, ref)
             ahead = _ahead(path, ref)
             dirty = bool(_porcelain(path).strip())
             own, among = without_other_stories(Path(path), ref, refs) if refs else ([], 0)

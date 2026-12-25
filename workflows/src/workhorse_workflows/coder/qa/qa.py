@@ -10,7 +10,7 @@ from workhorse.pyflow import AgentTimeout, Continue, Done, Workflow, WorkflowFai
 
 from workhorse_workflows.coder.qa.apps import module_name, service_app, service_apps, unproven_changes
 from workhorse_workflows.coder.qa.base import play_base, read_base_play, write_qa_review
-from workhorse_workflows.coder.qa.check import close_check, defect_case, hold_tests, open_check, prove_tests, read_check, remark_item
+from workhorse_workflows.coder.qa.check import close_check, defect_case, hold_tests, open_check, prove_tests, read_check, remark_item, without_generated
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.decisions import book_decisions, gaps_text, read_flag_differences
 from workhorse_workflows.coder.qa.dependents import play_dependents
@@ -305,6 +305,7 @@ class Qa(Workflow):
             return Continue(result, self.operator, question=result.notes, state="check", value=work, carry=carry)
         if gaps := review_gaps(result, len(criteria), len(reds), len(flags)):
             return Continue(result, self.check, work=work.facing([gate("the check", gaps)]), **carry)
+        result = without_generated(result, change.repos)
         with scoped_envs(target.env):
             proof = self.call(prove_tests, self.ctx.spec_dir, result, services, self.ctx.story_slug, self.ctx.story_id, self._preexisting())
         if proof.refused:

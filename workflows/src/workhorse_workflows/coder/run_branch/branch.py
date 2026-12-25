@@ -10,16 +10,19 @@ from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.coder.run_branch import relaunch, base_branch as stacking
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.dev.value import BranchOutcome
+from workhorse_workflows.coder.run_branch.commit import SETUP_SUBJECT
 from workhorse_workflows.coder.run_branch.record import record_cut
 from workhorse_workflows.coder.run_branch.value import StoryCheckout
 from workhorse_workflows.coder.work_item.story import resolve_story
 from workhorse_workflows.kit import (
     branch_exists,
+    commit_paths,
     current_branch,
     default_branch,
     find_docs_root,
     find_repo_root,
     local_branch_exists,
+    open_repo,
     resolve_workspace,
     run_tool,
 )
@@ -167,9 +170,10 @@ def repo_folders(repo_dir: str, workspace: str) -> list[Path]:
 
 
 def _install_checkout(logger: logging.Logger, tree: Path) -> None:
-    """Run the install the operator's checkout had in a fresh worktree, so the files it generates are there before the story's first snapshot."""
+    """Run the install the operator's checkout had in a fresh worktree, and commit the files it generates apart from the story's work."""
     if not (tree / "agents.yml").is_file():
         return
+    clean = not open_repo(tree).is_dirty(untracked_files=True)
     try:
         done = run_tool(["farrier", "install", "--repo", str(tree)], tree)
     except OSError as exc:
@@ -177,6 +181,9 @@ def _install_checkout(logger: logging.Logger, tree: Path) -> None:
         return
     if done.returncode != 0:
         logger.warning("farrier install failed in %s: %s", tree, (done.stderr or done.stdout).strip())
+        return
+    if clean and open_repo(tree).is_dirty(untracked_files=True):
+        commit_paths(tree, SETUP_SUBJECT, ".", verify=False)
 
 
 def _place(main: Path, branch: str, parent: str, trunk: str, default: str, run_dir: str) -> bool:

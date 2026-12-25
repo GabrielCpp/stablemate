@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from workhorse._vendor.stablemate_core import config as core_config
+from workhorse_workflows.kit import open_repo
 
 SUBJECT_LIMIT = 72
 
@@ -52,6 +53,16 @@ def subject(
     return f"{head}: {body}{tail}"
 
 
+SETUP_SUBJECT = subject("chore", "", "install the agent files")
+
+
+def after_setup(root: str | Path, base: str) -> str:
+    """The commit a story's own work starts from: the run's commit of the agent files when it is the first after *base*, else *base*."""
+    first = open_repo(root).git.log("--reverse", "--first-parent", "--format=%H %s", f"{base}..HEAD").split("\n")[0]
+    sha, _, said = first.partition(" ")
+    return sha if said == SETUP_SUBJECT else base
+
+
 def message(
     kind: str,
     package: str,
@@ -83,4 +94,4 @@ def story_description(root: Path, story_path: str, fallback: str = "") -> str:
     return describe(fallback)
 
 
-__all__ = ["SUBJECT_LIMIT", "describe", "message", "scope", "story_description", "subject"]
+__all__ = ["SETUP_SUBJECT", "SUBJECT_LIMIT", "after_setup", "describe", "message", "scope", "story_description", "subject"]

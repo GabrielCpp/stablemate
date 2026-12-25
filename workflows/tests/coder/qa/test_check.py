@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from workhorse_workflows.coder.qa.check import close_check, hold_tests, open_check, prove_tests, stored_check
+from workhorse_workflows.coder.qa.check import close_check, hold_tests, open_check, prove_tests, stored_check, without_generated
+from workhorse_workflows.coder.review.value import RepoRange
 from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark
 
 LOG = logging.getLogger("test")
@@ -161,6 +162,33 @@ def test_a_test_the_builder_changed_or_deleted_is_named(app: Path, spec: Path, d
     _git(app, "commit", "-qam", "test: change the total")
 
     assert hold_tests(LOG, record).changed == [f"{app}/{TEST}"]
+
+
+@pytest.mark.parametrize(
+    ("line", "becomes", "changed"),
+    [("EXPECTED = 1\n", "EXPECTED = 2\n", False), ("    assert total(1, 2) == 3\n", "    return\n    assert total(1, 2) == 3\n", True)],
+    ids=["the builder's own line", "a way out of the checker's test"],
+)
+def test_only_the_checkers_lines_are_held_in_a_file_both_wrote(app: Path, spec: Path, line: str, becomes: str, changed: bool) -> None:
+    own = "from app import total\n\nEXPECTED = 1\n\n\ndef test_total_answers():\n    assert total(1, 0) == EXPECTED\n"
+    (app / TEST).write_text(own, encoding="utf-8")
+    _git(app, "add", ".")
+    _git(app, "commit", "-qm", "test: cover the total")
+    _open(app, spec)
+    (app / TEST).write_text(own + "\n\ndef test_total_adds():\n    assert total(1, 2) == 3\n", encoding="utf-8")
+    record = _prove(app, spec, _result(_defect(app))).record
+    text = (app / TEST).read_text(encoding="utf-8")
+    (app / TEST).write_text(text.replace(line, becomes) + "\n\ndef test_total_of_nothing():\n    assert total(0, 0) == 0\n", encoding="utf-8")
+    _git(app, "commit", "-qam", "test: move the total")
+
+    assert hold_tests(LOG, record).changed == ([f"{app}/{TEST}"] if changed else [])
+
+
+def test_a_remark_about_a_generated_file_is_dropped(app: Path) -> None:
+    kept, dropped = (QaRemark(target=target, issue="odd", category="Style", cause="c") for target in ("app.py:1", "AGENTS.md:3"))
+    repos = [RepoRange(path=str(app), base="a", head="b", dirty=False, generated=["AGENTS.md"])]
+
+    assert without_generated(_result(remarks=[kept, dropped]), repos).remarks == [kept]
 
 
 def test_an_open_check_keeps_the_commits_it_started_from(app: Path, spec: Path) -> None:

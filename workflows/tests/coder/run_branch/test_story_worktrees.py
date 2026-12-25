@@ -14,6 +14,7 @@ from workhorse.catalog import entry_for
 from workhorse_workflows.coder.launch import command as coder_workflow
 from workhorse_workflows.coder.run_branch import (
     branch as branches,
+    commit as commits,
     record as delivery,
     base_branch as stacking,
     story_commit,
@@ -150,6 +151,8 @@ def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
 
     opened = branches.open_story(logger, STORY, repo_dir=str(planned))
     tree = Path(opened.worktree)
+    start = git(planned, "rev-parse", "HEAD").stdout.strip()
+    setup = git(tree, "rev-parse", "HEAD").stdout.strip()
     snapshot = leftover.snapshot_worktree_state(logger, roots=[str(tree)])
     (tree / "Makefile").write_text("generated\n", encoding="utf-8")
     verdict = story_commit.check_repos_clean(
@@ -157,6 +160,9 @@ def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
     )
 
     assert verdict.dirty == []
+    assert git(tree, "diff", "--name-only", start, setup).stdout.split() == ["Makefile"]
+    assert commits.after_setup(tree, start) == setup
+    assert commits.after_setup(tree, setup) == setup
 
 
 def test_the_books_branch_is_cut_from_the_artifacts_trunk_and_no_epic_branch_exists(

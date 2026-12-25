@@ -9,11 +9,12 @@ from ostler.refs import is_test_source
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.qa.apps import book_dir, service_app
 from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, TestsHeld
+from workhorse_workflows.coder.review.value import RepoRange
 from workhorse_workflows.coder.run_branch import commit as commits
 from workhorse_workflows.coder.run_branch.leftover import is_product, not_product_roots, untouched_since
 from workhorse_workflows.coder.work_item import Item, Work, case, story_folder
 from workhorse_workflows.kit import commit_paths, find_book_package, find_book_root, open_repo, resolve_workspace
-from workhorse_workflows.kit.agent_files import changed_paths
+from workhorse_workflows.kit.agent_files import changed_paths, is_generated_target
 from workhorse_workflows.kit.book_files import is_compiled
 from workhorse_workflows.kit.git import head_sha
 from workhorse_workflows.kit.tools import run_tool
@@ -190,7 +191,6 @@ def close_check(logger: logging.Logger, spec_dir: str) -> CheckRecord:
     return _save(spec_dir, record.model_copy(update={"closed": True}))
 
 
-@blueprint.node
 def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
     """Whether every run of lines the checker wrote into *rel* still stands there, unbroken. The builder may change the lines around them."""
     written = open_repo(root).git.diff("--unified=0", "--no-renames", "--no-color", "--no-ext-diff", built, checked, "--", rel)
@@ -201,6 +201,7 @@ def _still_written(root: Path, rel: str, built: str, checked: str) -> bool:
     return all("\n" + "\n".join(run) + "\n" in now for run in runs if run)
 
 
+@blueprint.node
 def hold_tests(logger: logging.Logger, record: CheckRecord) -> TestsHeld:
     """Compare the checker's tests with the commit that wrote them, and run each one again."""
     changed = [
@@ -226,6 +227,12 @@ def defect_case(work: Work, defect: QaDefect) -> Item:
     return found
 
 
+def without_generated(result: QaCheckResult, repos: list[RepoRange]) -> QaCheckResult:
+    """The result less each remark about a file farrier generated, which nobody reviews."""
+    kept = [mark for mark in result.remarks if not any(is_generated_target(mark.target, r.path, r.generated) for r in repos)]
+    return result.model_copy(update={"remarks": kept})
+
+
 def remark_item(work: Work, remark: QaRemark) -> Item:
     """The remark as the debt register files it."""
     found = case(work, remark.target, remark.issue)
@@ -242,5 +249,6 @@ __all__ = [
     "prove_tests",
     "read_check",
     "remark_item",
+    "without_generated",
     "stored_check",
 ]
