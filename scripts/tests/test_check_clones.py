@@ -537,7 +537,7 @@ def test_main_points_a_copy_between_test_files_at_the_shared_helper_rule(repo: P
 
     err = capsys.readouterr().err
     assert code == 1
-    assert "rule 14 of the testing-design skill" in err
+    assert "rule 14 of the testing skill" in err
 
 
 def test_main_leaves_the_shared_helper_rule_out_of_a_production_copy(repo: Path, capsys):
