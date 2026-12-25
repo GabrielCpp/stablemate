@@ -350,7 +350,7 @@ Each line the check prints names the part of the book and what it leaves unsaid.
 - `try`: a word, a value or an argument the format does not have.
 - `effects`: a page, a control or a move that leaves something unsaid.
 - `links`: a value nobody gives, or one stored and never read.
-- `rules`: a rule that stops on an input its fields allow. The rule must give a result or `None`.
+- `rules`: a rule used outside `rules/` that stops on an input its fields allow. It must give a result or `None`. A rule that only other rules use gets what they hand it, so it is not tried and needs no `try`.
 - `trip`: a saved value whose way back to the screen is not said, such as a page that saves and never reads again.
 
 A writer runs the check, and a builder can trust that a book passed it. It refuses:
@@ -360,6 +360,7 @@ A writer runs the check, and a builder can trust that a book passed it. It refus
 - a rule with no example, or with an example it does not give
 - a rule that reads the clock, a file or another library
 - a rule that nothing uses
+- a rule with over 3000 letters of examples. Give the smallest sample that shows each case, and give a sample that several rules share its own file in `rules/`
 - a file with two items, one with the wrong name or in the wrong folder, and one that nothing uses
 - an entry that `service.py` does not list
 - a Result that an entry does not answer
