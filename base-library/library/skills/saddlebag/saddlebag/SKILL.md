@@ -172,24 +172,29 @@ When a login says permission denied:
    machine.
 3. Run the login again.
 
+Agents have one SSH key of their own, which `device add` makes and each machine's keyring
+keeps. The operator's own key is theirs alone. It logs in to a new machine once, and you
+never read it, copy it or store it.
+
 The operator asks for a machine to be added or removed, and you run the command, from a
-machine where 1Password is open. They approve the 1Password prompt and do nothing else.
+machine that keeps the agents' key. They approve the SSH login to a new machine, and
+GitHub's page the first time.
 
 ```bash
-saddlebag device add HOST             # an SSH name or user@address that accepts their 1Password key
+saddlebag device add HOST             # an SSH name or user@address that accepts their SSH login
 saddlebag device add --here           # the machine you run on
 saddlebag device remove HOST          # they still have it
 saddlebag device remove HOST --lost   # it is gone: replaces the key on GitHub and everywhere else
 ```
 
 - `add` ends with real logins and exits 0 only when they pass. Running it again is safe.
-- `add` stops when 1Password holds several SSH keys, and names them. Pass the one the
-  operator means with `--from op://VAULT/ITEM`.
+- `add` stops when this machine does not keep the agents' key, and names the machines that
+  may. Run the command it prints on one of them.
 - Run `--lost` only when the operator says the machine is lost. GitHub asks them once in the
   browser. Report every machine and server the command names, because the old key still
   works there.
-- The private key stays between 1Password and the store. When you pipe it, pipe it straight:
-  `op read "KEY?ssh-format=openssh" | saddlebag secret set NAME --field ssh-key`.
+- For a store that no `device add` reaches, `saddlebag secret set NAME --new-key` makes a key
+  there and prints its public line.
 
 saddlebag's README holds the setup for agents in containers, under "SSH for containers".
 
@@ -362,7 +367,7 @@ permanent, so ask the operator before you run it.
 | `warning: the catalogue lists a value for <name>/<field> that the keyring no longer holds` | The item was deleted in the keyring UI. Hand the operator the `secret set` line for that field. |
 | `<name> has no <field>. Store one with: ...` | Hand the operator the quoted `secret set` line. |
 | `<name> has another SSH key. Pass --replace ...` | The operator decides whether the new key takes its place. |
-| `1Password refused: ...` | 1Password is closed, its command line is off, or nobody approved. Ask the operator to approve, then run the command again. |
+| `HOST does not keep the key your agents use, ...` | Run the `device add` it prints on a machine it names. Add `--lost` only when the operator says that machine is gone. |
 | `no serve answers SSH here. ...` | Run `saddlebag device add` for that machine again, or have the operator sign in at it. |
 | `no such secret: <name>` | `saddlebag list` with the environment's tags, and pick by description. |
 | `no secret carries all of those tags` | `saddlebag tags` shows the pairs in use. Drop or correct a tag. |
