@@ -149,6 +149,8 @@ Run one `ostler book run` at a time. [references/commands.md](references/command
 
 Write the new behaviour in the book and its why under `decisions/`, in the same change as the code. Done when `check --app` prints nothing and `run` is green on the story's code.
 
+A story never moves a book. When its book is in an older form, write the change in that form, from [references/older-form/book.md](references/older-form/book.md) with its [words](references/older-form/words.md), [example](references/older-form/example.md) and [commands](references/older-form/commands.md).
+
 ### Move an older book
 
 A book whose `service.py` has no `from ostler.words import *` is in an older form. It has fewer facts than this one asks for: no layout, no order, no word for a silent partner. Treat it as notes. Write the first book as above, take names, decisions and rules from the older one, and read the code for the rest. Each decision keeps its file, and its `elements:` line gets the new names. Swap the folders when the new book passes its check, and delete the older one in the same commit.
