@@ -28,6 +28,10 @@ class Expected:
                 return shows.k[name]
         return None
 
+    def own(self, name: str) -> dict[str, Any]:
+        """What the end says itself, without what an Around adds."""
+        return {each: value for shows in self.shows for each, value in (shows.k.get(name) or {}).items()}
+
     def merged(self, name: str) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for shows in (*self.adds, *self.shows):
@@ -50,11 +54,17 @@ def shows_of(ns: dict[str, Any], entry: Any, end: type) -> tuple[words.Shows, ..
 
 
 def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
-    entry = asked.entry
+    entry = asked.instead or asked.entry
     around = arounds(ns, entry)
-    adds = tuple(a.adds for a in around if getattr(a, "adds", None) is not None)
-    given: dict[str, Any] = {}
+    adds = (*(a.adds for a in around if getattr(a, "adds", None) is not None), *asked.adds)
+    given: dict[str, Any] = dict(asked.given)
     ends: list[Any] = []
+
+    def says(gives: tuple[words.Shows, ...], beside: tuple[words.Shows, ...]) -> Expected:
+        return Expected(None, gives, beside, Told(ends[::-1], given, memory, free=freed(entry)))
+
+    if asked.gives and not (asked.instead or asked.gated):
+        return says(asked.gives, ())
 
     def ended(end: type) -> Expected:
         return Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory, free=freed(entry)))
@@ -69,16 +79,17 @@ def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
         if type(ends[-1]) is not lets:
             return ended(type(ends[-1]))
         given.update(vars(ends[-1]))
+    if asked.gives:
+        return says(asked.gives, adds if asked.instead else ())
+    if asked.ends is not None:
+        return ended(asked.ends)
     taken, wrong = taken_in(entry.takes or {}, asked.sends)
     given.update(taken)
     if wrong is not None:
         return ended(wrong)
     core = core_of(entry)
     if core is None:
-        return Expected(None, many_shows(entry.gives), adds, Told(ends[::-1], given, memory, free=freed(entry)))
+        return says(words.many(entry.gives), adds)
     ends.append(run(core, given, memory))
     return ended(type(ends[-1]))
 
-
-def many_shows(gives: Any) -> tuple[words.Shows, ...]:
-    return gives if isinstance(gives, tuple) else (gives,)

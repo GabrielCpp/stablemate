@@ -64,19 +64,21 @@ class Looks(Said):
     entries="every Entry of the book",
     shared="every Around of the book",
     looks="the `Looks` its screens are kept at",
+    without="what the app does not have, with the reason: {'start', 'stop', 'settings' or 'logs': why}. A log that is there and that nobody compares says so here",
 )
 class Service:
     entries = ()
     shared = ()
     looks = Looks()
+    without = {}
 
     def __init_subclass__(cls):
         super().__init_subclass__()
         if not (cls.__doc__ or "").strip():
             raise Refused(f"{cls.__name__} says in one sentence what the service does")
         for attribute in vars(cls):
-            if attribute[0] != "_" and attribute not in ("entries", "shared", "looks"):
-                near(f"{cls.__name__}.{attribute}", ("entries", "shared", "looks"))
+            if attribute[0] != "_" and attribute not in ("entries", "shared", "looks", "without"):
+                near(f"{cls.__name__}.{attribute}", ("entries", "shared", "looks", "without"))
         for name, base in (("entries", Entry), ("shared", Around)):
             for listed in getattr(cls, name):
                 if not (isinstance(listed, type) and issubclass(listed, base)):

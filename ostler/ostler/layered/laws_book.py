@@ -153,10 +153,10 @@ def unopenable_app(ns: dict[str, Any]) -> Iterator[str]:
 
 
 def held_text(entry: Any) -> str:
-    """The text of everything an entry holds, apart from `free`."""
+    """The text of everything an entry holds, apart from its reasons."""
     return " ".join(
         str(part)
-        for x in walking.walk([v for name, v in vars(entry).items() if name != "free"])
+        for x in walking.walk([v for name, v in vars(entry).items() if name not in ("free", "unplayed")])
         for part in [getattr(x, "of", ""), getattr(x, "k", "")]
     )
 

@@ -10,7 +10,7 @@ from typing import Any, Protocol
 from urllib.parse import quote, urlencode
 
 from ostler import words
-from ostler.layered.play.asking import LEFT_OUT, Asked, place_name
+from ostler.layered.play.asking import LEFT_OUT, Asked, Request, place_name
 from ostler.layered.play.draws import Draws, Unsaid
 from ostler.layered.play.expecting import Expected
 from ostler.layered.play.matching import Difference, brief, differences
@@ -18,8 +18,7 @@ from ostler.layered.play.showing import filled, listed, told_as
 
 BLANK = re.compile(r"{(\w+)}")
 OF_THE_WIRE = {
-    "connection", "content-encoding", "content-length", "content-type", "date", "keep-alive", "server",
-    "transfer-encoding", "x-powered-by",
+    "connection", "content-length", "date", "keep-alive", "server", "transfer-encoding", "x-powered-by",
 }
 KNOWN = {"status", "body", "header"}
 KNOWN_ON_COMMAND = {"out", "err", "exit"}
@@ -75,6 +74,7 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
         for name, value in given.items():
             if value is not LEFT_OUT and value is not False:
                 line += [name] if value is True else [name, str(value)]
+    line = asked.sent(line) if asked.sent else line
     return Sent(shlex.join(line), app.command(line))
 
 
@@ -97,8 +97,10 @@ def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
     if any(source.of[0] == "body" for source in sources.values()):
         headers.setdefault("Content-Type", "application/json")
         body = json.dumps(nested(parts["body"])).encode()
-    text = f"{method} {path}" + (f" {brief(body.decode())}" if body is not None else "")
-    return Sent(text, app.call(method, path, headers, body))
+    goes = Request(method, path, headers, body)
+    goes = asked.sent(goes) if asked.sent else goes
+    text = f"{goes.method} {goes.path}" + (f" {brief(goes.body.decode())}" if goes.body is not None else "")
+    return Sent(text, app.call(goes.method, goes.path, goes.headers, goes.body))
 
 
 def nested(flat: Mapping[str, Any]) -> dict[str, Any]:
@@ -173,6 +175,8 @@ def _on_call(says: Expected, came: Came, draws: Draws) -> list[Difference]:
         except ValueError:
             out.append(Difference(f"body: the book says an object, the app gave {brief(came.out)}"))
     headers = {name.lower(): value for name, value in says.merged("header").items()}
+    if body is None and "content-type" not in {name.lower() for name in says.own("header")}:
+        headers.pop("content-type", None)
     gave = {name.lower(): value for name, value in came.headers.items()}
     for name, shape in headers.items():
         if name not in gave:

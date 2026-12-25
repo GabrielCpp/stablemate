@@ -9,6 +9,8 @@ from ostler.layered.grammar import Reading, Refused, Said, near, span, told, wor
 from ostler.layered.places import Place
 from ostler.layered.surfaces import Surface, page
 
+SHARED = ("under", "body", "again", "other_method", "origins", "options")
+
 
 def blanks(where, entry, given):
     """Every {blank} of an entry's address is filled, and nothing else is."""
@@ -96,7 +98,7 @@ class Shows(Said):
 
 @word(
     "in",
-    "One way in. Set `on` to its surface, `address` (what the caller names, or the Place whose messages or changes start it), `open_to`, `takes`, `runs`, and `answers` with a Shows for each Result, or a tuple of Shows when an end also says something elsewhere, such as a line on standard error. `says_nothing_on` lists each Result nobody is told of. `free` names what may differ between two runs or two apps, as in `free = {\"seconds\": \"it counts from when the page loaded\"}`. Each name is a blank, a field, a header or a part that this one holds, and its value says why nobody who meets it would care. `acts` lists what it does at a time or on an event, as in `Act(clock, \"at\", ...)`. `at_most` is how many run at once in one copy of the app, such as '10 at once', and the next one waits. `within` is the longest time for one answer. An entry that decides nothing sets `gives`, one Shows, in place of `runs` and `answers`. The address 'anything else' is what no other entry of the surface has. On a command it may take one argument, which is all that was typed after the program. Where the commands of the book start with different words, it is the whole line. `open_to` is 'everyone', or the Result that lets a caller in: the core that ends in it runs first, and each of its other ends is answered too.",
+    "One way in. Set `on` to its surface, `address` (what the caller names, or the Place whose messages or changes start it), `open_to`, `takes`, `runs`, and `answers` with a Shows for each Result, or a tuple of Shows when an end also says something elsewhere, such as a line on standard error. `says_nothing_on` lists each Result nobody is told of. `free` names what may differ between two runs or two apps, as in `free = {\"seconds\": \"it counts from when the page loaded\"}`. Each name is a blank, a field, a header or a part that this one holds, and its value says why nobody who meets it would care. `unplayed` says why no play can meet an end, as in `unplayed = {CardStolen: 'only the bank can refuse a card so'}`, or one text for the whole entry. `acts` lists what it does at a time or on an event, as in `Act(clock, \"at\", ...)`. `at_most` is how many run at once in one copy of the app, such as '10 at once', and the next one waits. `within` is the longest time for one answer. An entry that decides nothing sets `gives`, one Shows, in place of `runs` and `answers`. The address 'anything else' is what no other entry of the surface has. On a command it may take one argument, which is all that was typed after the program. Where the commands of the book start with different words, it is the whole line. `open_to` is 'everyone', or the Result that lets a caller in: the core that ends in it runs first, and each of its other ends is answered too.",
 )
 class Entry:
     on = None
@@ -124,6 +126,8 @@ class Entry:
         "free",
         "open_to",
         "gives",
+        "unplayed",
+        *SHARED,
     )
 
     def __init_subclass__(cls):
@@ -179,7 +183,7 @@ class Screen(Entry):
 
 @word(
     "in",
-    "What a group of entries shares. Set `entries`: 'all', a tuple of them, or the start of their addresses. Set `open_to`, `takes` (what the core of `open_to` reads), `answers`, `adds` (a Shows whose facts are put on every answer), `on` and `frame` (a layout with Inside()). What an entry says itself wins.",
+    "What a group of entries shares. Set `entries`: 'all', a tuple of them, or the start of their addresses. Set `open_to`, `takes` (what the core of `open_to` reads), `answers`, `adds` (a Shows whose facts are put on every answer), `on`, `unplayed` and `frame` (a layout with Inside()). For a call it also sets `under` (what stands before each address, such as '/api', or '' for nothing), `body` (a Body), `again` (which value counts when a name of the query or an option is given twice: 'first', 'last' or a Result), `other_method` (the Shows for an address asked with a method it does not have, or 'anything else' when that entry answers. {methods} is the methods it has, by letter, and {methods_and_head} counts HEAD where there is a GET) and `origins` (an Origins). For a command it also sets `options` (an Options). The answers of `other_method` and of the `asks` of an Origins say every header themselves. What an entry says itself wins.",
 )
 class Around:
     entries = "all"
@@ -192,7 +196,7 @@ class Around:
     acts = ()
 
     def __init_subclass__(cls):
-        known = ("entries", "on", "takes", "answers", "open_to", "adds", "frame", "acts")
+        known = ("entries", "on", "takes", "answers", "open_to", "adds", "frame", "acts", "unplayed", *SHARED)
         for name in vars(cls):
             if name[0] != "_" and name not in known:
                 near(f"{cls.__name__}.{name}", known)

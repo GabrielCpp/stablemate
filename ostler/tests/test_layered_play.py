@@ -133,11 +133,34 @@ def test_an_entry_answered_only_by_what_it_shares_is_tried_once_it_is_played():
     assert not [each for each in came.missed([entry.__name__])]
 
 
-def test_a_green_play_says_how_much_it_never_tried():
+def test_an_end_nobody_met_keeps_a_play_of_the_whole_book_from_green():
     came = played()
     came.never = ["GetNote, NoteGone"]
 
-    assert report.text(MODULE, "local", came).startswith(f"{MODULE} on local: green, 0 wrong, 0 gaps, 1 never tried\n")
+    assert not came.green
+    assert report.text(MODULE, "local", came).startswith(f"{MODULE} on local: not green, 0 wrong, 0 gaps, 1 never tried\n")
+    came.whole = False
+    assert came.green
+
+
+def test_an_end_that_says_why_no_play_meets_it_is_told_and_leaves_the_play_green():
+    session = Session(checking.opened(CRUD), CRUD, CrudApp())
+    entry = next(each for each in session.entries if each.__name__ == "GetNote")
+    gone = type("CardStolen", (words.Result,), {})
+    entry.answers = {**entry.answers, gone: entry.answers[next(iter(entry.answers))]}
+    entry.unplayed = {gone: "only the bank refuses a card so"}
+    came = session.play()
+
+    assert came.green and came.never == []
+    assert "GetNote, CardStolen: only the bank refuses a card so" in report.text(MODULE, "local", came)
+
+
+def test_a_reason_for_an_end_that_a_play_meets_is_out_of_date():
+    session = Session(checking.opened(CRUD), CRUD, CrudApp())
+    entry = next(each for each in session.entries if each.__name__ == "GetNote")
+    entry.unplayed = {next(iter(entry.answers)): "nobody can have a note here"}
+
+    assert "no longer holds" in str(session.play().findings)
 
 
 def test_words_no_command_takes_reach_the_entry_that_answers_them():

@@ -102,6 +102,7 @@ from ostler.layered.rule import TOOLS as TOOLS
 from ostler.layered.rule import handed as handed
 from ostler.layered.rule import plain as plain
 from ostler.layered.rule import rule
+from ostler.layered.shared_words import Body, Options, Origins
 from ostler.layered.sure import Ours as Ours
 from ostler.layered.sure import Sure as Sure
 from ostler.layered.sure import asked, assumed, ours, refused, seen
@@ -149,6 +150,7 @@ __all__ = [
     "At",
     "Badge",
     "Between",
+    "Body",
     "Button",
     "ByKind",
     "Check",
@@ -183,6 +185,8 @@ __all__ = [
     "Looks",
     "Move",
     "Note",
+    "Options",
+    "Origins",
     "Over",
     "Pages",
     "Paragraph",

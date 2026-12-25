@@ -11,6 +11,7 @@ from ostler.servicebook.stack import Part
 MODULE = "services.acme.shop"
 HEAD = "<!doctype html><meta charset=utf-8><link rel=icon href='data:,'><title></title>"
 LOGO = "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'></svg>"
+WITHOUT = dict.fromkeys(("start", "stop", "settings", "logs"), "pages alone need none of it")
 NOWHERE = '''class Nowhere(Screen):
     """No page."""
     address = "anything else"; open_to = "everyone"
@@ -104,7 +105,7 @@ def ask(tmp_path, serve, monkeypatch, capsys):
             (book / "entries" / f"{name.lower()}.py").write_text("from ostler.words import *\n" + one)
         listed = "".join(f"from .entries.{name.lower()} import {name}\n" for name in named)
         (book / "service.py").write_text(
-            f'from ostler.words import *\n{listed}class Shop(Service):\n    """Shows pages."""\n    entries = ({", ".join(named)},)\n')
+            f'from ostler.words import *\n{listed}class Shop(Service):\n    """Shows pages."""\n    entries = ({", ".join(named)},)\n    without = {WITHOUT}\n')
         at = {"web": serve(pages), **others}
         parts = {name: Part(name, "", "", address=name, serves=(MODULE,) if name == "web" else ()) for name in at}
         stack = SimpleNamespace(

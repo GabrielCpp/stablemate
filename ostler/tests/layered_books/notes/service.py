@@ -11,3 +11,6 @@ class NotesService(Service):
     """Keeps each person's notes behind a sign-in of another company, with one feature that is on for some."""
     entries = (GetNote, PostNote, DeleteNote, AnythingElse, AddByCommand, OtherWords)
     shared = (EveryCall,)
+    without = {"start": "it prints nothing and does no work of its own",
+               "stop": "a call that runs is cut off like any other",
+               "logs": "it prints no line while it runs"}
