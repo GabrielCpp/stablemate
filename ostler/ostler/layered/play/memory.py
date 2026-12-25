@@ -123,7 +123,7 @@ class Memory:
             raise Unsaid(f"{kind.__name__}, which does `{kind.does}`")
         hit = self._picked(kind, given, table)
         if not hit and EMPTY in kind.answers:
-            return Reply(EMPTY)
+            return Reply(EMPTY, refused=kind.answers[EMPTY] == "refused")
         if kind.does == "delete":
             self.tables[place] = [row for row in table if not any(row is gone for gone in hit)]
             return self._told(kind, hit)
@@ -153,7 +153,7 @@ class Memory:
                 other.get(name) == row[name] and row[name] is not None for other in table
             ):
                 if TAKEN in kind.answers:
-                    return Reply(TAKEN)
+                    return Reply(TAKEN, refused=kind.answers[TAKEN] == "refused")
                 raise Unsaid(f"{kind.__name__} with a {name} that is there, and no answer `taken`")
         table.append(row)
         return self._told(kind, [row])

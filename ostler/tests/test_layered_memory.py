@@ -49,3 +49,9 @@ def test_a_setting_an_entry_takes_reaches_the_core_as_its_value():
     memory = Memory(BOOKS / "cloud")
 
     assert run(WhereItStands, {"where": region}, memory).where == "us-east-1"
+
+
+def test_a_read_of_a_file_that_is_not_there_is_refused_where_the_book_says_so():
+    read = checking.opened(BOOKS / "agent")["ReadPrompt"]
+
+    assert Memory(BOOKS / "agent").play(read()).refused
