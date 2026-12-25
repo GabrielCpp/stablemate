@@ -23,6 +23,7 @@ from ostler.servicebook.shell import Ran, run
 from ostler.servicebook.standing import standing_in
 from ostler.servicebook.waiting import patience, patiently
 from ostler.servicebook.templates import StackError, Told, filled
+from ostler.stack_detect import V1_SERVICE_KEYS
 
 IMAGE = "python:3.12-slim"
 OUTPUTS = "/stablemate/outputs.env"
@@ -371,6 +372,8 @@ def read_stack(
                   accounts=dict(told.get("accounts") or {}), seeds=seeds, copy_dir=copy_dir, project_name=project_name)
     stack.parts.update({name: Part(name, seed.why, seed.define or f"services/{name}.yml.j2", program=True) for name, seed in seeds.items()})
     for name, body in told["services"].items():
+        if unread := sorted(set(body) - V1_SERVICE_KEYS):
+            raise StackError(f"{file}: service `{name}`: `{unread[0]}` is not a service key ({', '.join(sorted(V1_SERVICE_KEYS))})")
         stack.parts[name] = Part(name, body["about"], body.get("define", f"services/{name}.yml.j2"), body.get("address"),
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
                                  bool(body.get("desktop") or body.get("mobile")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
