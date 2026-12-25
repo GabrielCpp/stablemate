@@ -9,6 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from _workspace import Workspace
+from workhorse._vendor.stablemate_core import config
 from workhorse.catalog import entry_for
 
 from workhorse_workflows.coder.launch import command as coder_workflow
@@ -163,6 +165,30 @@ def test_a_fresh_worktree_whose_hook_generates_files_does_not_park_the_story(
     assert git(tree, "diff", "--name-only", start, setup).stdout.split() == ["Makefile"]
     assert commits.after_setup(tree, start) == setup
     assert commits.after_setup(tree, setup) == setup
+
+
+def test_every_code_repo_of_a_workspace_opens_with_its_generated_files_committed_apart(
+    workspace: Workspace,
+    logger: logging.Logger,
+    git: Git,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for repo in (workspace.api, workspace.web):
+        (repo / "agents.yml").write_text("library: x\n", encoding="utf-8")
+        git(repo, "add", "agents.yml")
+        git(repo, "commit", "-qm", "add agents.yml")
+    _farrier_that_writes(tmp_path, monkeypatch)
+
+    branches.branch_code_repos(logger, branch="ACME-3", repo_dir=str(workspace.api), workspace="acme")
+
+    for repo in (workspace.api, workspace.web):
+        start = git(repo, "rev-parse", "HEAD").stdout.strip()
+        tree = config.checkout_on(repo, "ACME-3")
+        setup = git(tree, "rev-parse", "HEAD").stdout.strip()
+        assert git(tree, "status", "--porcelain").stdout == ""
+        assert git(tree, "diff", "--name-only", start, setup).stdout.split() == ["Makefile"]
+        assert commits.after_setup(tree, start) == setup
 
 
 def test_the_books_branch_is_cut_from_the_artifacts_trunk_and_no_epic_branch_exists(

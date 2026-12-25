@@ -303,6 +303,7 @@ def branch_code_repos(
             continue
         except RuntimeError as exc:
             raise WorkflowFailed(f"cannot open a worktree of {branch} in {repo_name}: {exc}") from exc
+        _install_checkout(logger, tree)
         files = relaunch.relaunch_code(logger, main, branch, trunk) if existed else []
         if files:
             parked.append(relaunch.conflict_question(branch, repo_name, files))
