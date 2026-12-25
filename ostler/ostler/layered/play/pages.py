@@ -13,6 +13,7 @@ from ostler.layered.play import cases
 from ostler.layered.play.browser import Lost, Shown, Window, until
 from ostler.layered.play.draws import Draws, Unsaid
 from ostler.layered.play.drawn import WORDS, Line, lines, together
+from ostler.layered.play.look import Camera
 from ostler.layered.play.matching import Difference, brief, fitted
 from ostler.layered.play.memory import usual
 from ostler.layered.play.outside import Outside, is_flag, refuse_unknown
@@ -41,7 +42,8 @@ class Walked:
 
 
 class Pages:
-    def __init__(self, ns: dict[str, Any], pick: cases.Picker, window: Window, outside: Outside | None) -> None:
+    def __init__(self, ns: dict[str, Any], pick: cases.Picker, window: Window, outside: Outside | None, camera: Camera | None = None) -> None:
+        self.camera = camera
         self.ns, self.pick, self.memory = ns, pick, pick.memory
         self.window, self.outside = window, outside
         self.tried: dict[Any, list[tuple[str, str]]] = {}
@@ -182,12 +184,18 @@ class Pages:
             self.window.open(NOWHERE if entry.address == "anything else" else sheet.address)
         if held and self.outside:
             found = self.compared(meanwhile or [])
+            self.pictured(entry, meanwhile or [], [*done, "while it waits"], found)
             self.outside.release()
             if found:
                 done.append("while it waits")
                 return found + self.outside.held(calls, self.memory)
         found = self.compared(lines(sheet), sheet, moved=sheet.focus is not focus)
+        self.pictured(entry, lines(sheet), done, found)
         return found + (self.outside.held(calls, self.memory) if self.outside else [])
+
+    def pictured(self, entry: Any, shown: list[Line], done: list[str], found: list[Difference]) -> None:
+        if self.camera and not found:
+            self.camera.take(entry, shown, done)
 
     def where(self, sheet: Sheet, event: Event) -> tuple[Line, int] | None:
         """The line an event is for, and which one it is among those a person would call the same."""

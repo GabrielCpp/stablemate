@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from typing import Any
 
 from ostler import words
 from ostler._vendor.stablemate_core import books
@@ -13,8 +14,10 @@ from ostler.book.index import services_of
 from ostler.layered import changes, checking, sources, telling, wiring
 from ostler.layered.play import report
 from ostler.layered.play.browser import Browser
+from ostler.layered.play.look import Camera
+from ostler.layered.play.matching import Difference
 from ostler.layered.play.placed import Placed
-from ostler.layered.play.session import Session
+from ostler.layered.play.session import Finding, Session
 from ostler.layered.shelf import folder_of, is_layered, listed, refused
 from ostler.servicebook.stack import StackError
 from ostler.stack import open_v1_stack
@@ -44,24 +47,63 @@ def run(root: Path, args: argparse.Namespace) -> int:
     only = {name.strip() for each in args.only for name in each.split(",")}
     if lost := sorted(only - {name for name, value in ns.items() if isinstance(value, type) and issubclass(value, words.Entry)}):
         return refused(f"{args.service} has no entry {', '.join(lost)}")
-    stack = None
-    try:
-        stack = open_v1_stack(root, args.service.split(".")[1], copy_name=args.copy or f"play-{folder.name}", code=Path.cwd())
-        app = Placed(stack, args.service)
-        stack.down()
-        stack.up()
-        with Browser(app.page()) if wiring.sub_of(ns, words.Screen) else nullcontext() as window:
-            played = Session(ns, folder, app, app.settings(ns), app.outside(), window).play(only)
-    except StackError as gone:
-        print(f"could not judge: {gone}", file=sys.stderr)
-        return NOT_JUDGED
-    finally:
-        if stack is not None:
-            stack.down()
+    with staged(root, args, ns) as (app, window):
+        played = Session(ns, folder, app, app.settings(ns), app.outside(), window).play(only)
+    unseen = Difference("look: the book keeps no picture of this page. Take them with `ostler book look`", gap=True)
+    bare = [name for name in sorted(pages_of(ns)) if (not only or name in only) and not (folder / "look" / name).is_dir()]
+    played.findings += [Finding(name, "look", [unseen]) for name in bare]
     if args.out:
         report.write(args.service, played, Path(args.out))
     print(report.text(args.service, "local", played))
     return 0 if played.green else 1
+
+
+def look(root: Path, args: argparse.Namespace) -> int:
+    """Takes the look of each page from the running app into the book, and names each file that changed."""
+    folder = folder_of(root, args.service)
+    if check(root, args):
+        return 1
+    ns = checking.opened(folder)
+    pages = pages_of(ns)
+    only = {name.strip() for each in args.only for name in each.split(",")}
+    if not pages or only - pages:
+        return refused(f"{args.service} has no page {', '.join(sorted(only - pages))}".rstrip())
+    looks = wiring.sub_of(ns, words.Service)[0].looks
+    with staged(root, args, ns) as (app, window):
+        assert window is not None
+        camera = Camera(folder / "look", window, looks)
+        played = Session(ns, folder, app, app.settings(ns), app.outside(), window, camera).play(only or pages)
+        camera.files()
+    wrong = [f"not taken  {each.entry}, {each.step}: the page is not what the book says" for each in played.findings if each.entry in pages]
+    left = [f"left over  {file.relative_to(folder)}, which no case makes any more" for file in camera.left()] if not wrong else []
+    print("\n".join([*camera.told, *left, *wrong]) or "Each look is the one the book holds.")
+    return 1 if wrong else 0
+
+
+def pages_of(ns: dict[str, Any]) -> set[str]:
+    return {screen.__name__ for screen in wiring.sub_of(ns, words.Screen) if screen.on is words.page}
+
+
+@contextmanager
+def staged(root: Path, args: argparse.Namespace, ns: dict[str, Any]) -> Iterator[tuple[Placed, Browser | None]]:
+    """A copy of the stack that starts empty and is taken down after, with a browser when the book has a screen."""
+    copy = args.copy or f"play-{args.service.rpartition('.')[2]}"
+    stack = open_v1_stack(root, args.service.split(".")[1], copy_name=copy, code=Path.cwd())
+    try:
+        app = Placed(stack, args.service)
+        stack.down()
+        stack.up()
+        with Browser(app.page()) if wiring.sub_of(ns, words.Screen) else nullcontext() as window:
+            yield app, window
+    finally:
+        stack.down()
+
+
+def add_parsers(sub: Any) -> None:
+    taken = sub.add_parser("look", help="take a picture and the measures of each page from the running app into the book, and name each that changed")
+    taken.add_argument("service")
+    taken.add_argument("--only", action="append", default=[], metavar="PAGE", help="only these pages; repeatable")
+    taken.add_argument("--copy", default="", metavar="NAME", help="which copy of the stack is played on")
 
 
 VERBS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
@@ -71,6 +113,7 @@ VERBS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "decisions": telling.decided,
     "explain": telling.explain,
     "index": telling.indexed,
+    "look": look,
     "missing": changes.missing,
     "run": run,
     "stale": changes.stale,
@@ -102,3 +145,6 @@ def main(args: argparse.Namespace, root: str) -> int | None:
         return VERBS[args.command](Path(root), args)
     except words.Refused as gone:
         return refused(str(gone))
+    except StackError as gone:
+        print(f"could not judge: {gone}", file=sys.stderr)
+        return NOT_JUDGED

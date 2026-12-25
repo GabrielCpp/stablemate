@@ -173,6 +173,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     add_pages_parser(sub)
     add_system_parser(sub)
     new_form.add_parsers(sub)
+    layered.add_parsers(sub)
     explain = sub.add_parser("explain", help="everything the book says of one endpoint, action, screen, journey or component")
     explain.add_argument("service")
     explain.add_argument("name", help="a class name, or Screen.attribute for a component of a screen")

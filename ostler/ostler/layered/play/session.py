@@ -17,6 +17,7 @@ from ostler.layered.play.browser import Window
 from ostler.layered.play.calling import App, held, send
 from ostler.layered.play.draws import Unsaid
 from ostler.layered.play.expecting import Expected, expected
+from ostler.layered.play.look import Camera
 from ostler.layered.play.matching import Difference, lined_up
 from ostler.layered.play.memory import Call, Memory
 from ostler.layered.play.outside import Outside, refuse_unknown
@@ -58,7 +59,8 @@ class Played:
 
 class Session:
     def __init__(self, ns: dict[str, Any], book: Path, app: App, settings: dict[Any, Any] | None = None,
-                 outside: Outside | None = None, window: Window | None = None) -> None:
+                 outside: Outside | None = None, window: Window | None = None, camera: Camera | None = None) -> None:
+        self.camera = camera
         self.ns, self.app, self.outside, self.window = ns, app, outside, window
         self.memory = Memory(book)
         self.memory.settings = settings or {}
@@ -86,7 +88,7 @@ class Session:
         if screens and self.window is None:
             self.played.unsaid.update({f"{entry.__name__}: a page, which no address of the stack shows": "" for entry in screens})
         elif screens and self.window:
-            pages = Pages(self.ns, self.pick, self.window, self.outside)
+            pages = Pages(self.ns, self.pick, self.window, self.outside, self.camera)
             for entry in screens:
                 sends = {} if entry.address == ANYTHING_ELSE else self.base(entry)
                 for came in pages.play(entry, sends, ENOUGH - len(self.played.findings)):

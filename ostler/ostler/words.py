@@ -58,7 +58,7 @@ from ostler.layered.entries import (
 from ostler.layered.entries import blanks as blanks
 from ostler.layered.entries import many as many
 from ostler.layered.entries import opens as opens
-from ostler.layered.front import Engine, Service, World
+from ostler.layered.front import Engine, Looks, Service, World
 from ostler.layered.grammar import RULES as RULES
 from ostler.layered.grammar import WORDS as WORDS
 from ostler.layered.grammar import Reading as Reading
@@ -180,6 +180,7 @@ __all__ = [
     "Link",
     "Listed",
     "Loads",
+    "Looks",
     "Move",
     "Note",
     "Over",

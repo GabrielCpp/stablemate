@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ostler.layered.entries import Around, Entry
+from ostler.layered.entries import Around, Entry, many
 from ostler.layered.grammar import Refused, Said, near, word
 from ostler.layered.surfaces import command
 
@@ -38,23 +38,45 @@ class Engine(Said):
     pass
 
 
+SIZES = {"phone": (390, 844), "tablet": (820, 1180), "laptop": (1280, 800), "wide": (1920, 1080)}
+THEMES = ("light", "dark")
+
+
+@word(
+    "the book",
+    "The settings each screen is kept at, in `looks` of the Service. `ostler book look` takes one picture of each case at each of them. Left out, a laptop in a light theme.",
+    size="'phone' 390 by 844 pixels, 'tablet' 820 by 1180, 'laptop' 1280 by 800, 'wide' 1920 by 1080, or several of them",
+    theme="'light', 'dark' or both",
+)
+class Looks(Said):
+    def __init__(self, *of, **facts):
+        super().__init__(*of, **facts)
+        self.sizes, self.themes = many(facts.get("size", "laptop")), many(facts.get("theme", "light"))
+        for given, known in ((self.sizes, SIZES), (self.themes, THEMES)):
+            for name in given:
+                if name not in known:
+                    near(name, known)
+
+
 @word(
     "the book",
     "The front page of a book, in `service.py`. That file imports each entry and lists it here. Its sentence says what the service does for the people who use it.",
     entries="every Entry of the book",
     shared="every Around of the book",
+    looks="the `Looks` its screens are kept at",
 )
 class Service:
     entries = ()
     shared = ()
+    looks = Looks()
 
     def __init_subclass__(cls):
         super().__init_subclass__()
         if not (cls.__doc__ or "").strip():
             raise Refused(f"{cls.__name__} says in one sentence what the service does")
         for attribute in vars(cls):
-            if attribute[0] != "_" and attribute not in ("entries", "shared"):
-                near(f"{cls.__name__}.{attribute}", ("entries", "shared"))
+            if attribute[0] != "_" and attribute not in ("entries", "shared", "looks"):
+                near(f"{cls.__name__}.{attribute}", ("entries", "shared", "looks"))
         for name, base in (("entries", Entry), ("shared", Around)):
             for listed in getattr(cls, name):
                 if not (isinstance(listed, type) and issubclass(listed, base)):

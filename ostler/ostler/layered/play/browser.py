@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from itertools import product
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -18,6 +19,27 @@ BOXES = ("textbox", "searchbox", "spinbutton", "combobox", "slider", "listbox")
 ANNOUNCED = ("alert", "status")
 SELECTED = "e => typeof e.value === 'string' ? [e.value, e.selectionStart, e.selectionEnd] : null"
 PATIENCE = 5.0
+SHOWS = ("image", "font", "media")
+MEASURED = """() => {
+  const hex = (c) => { const n = (c.match(/[\\d.]+/g) || []).map(Number);
+    return n.length > 3 && n[3] === 0 ? "" : "#" + n.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join(""); };
+  const own = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(" ").replace(/\\s+/g, " ").trim();
+  const out = [];
+  for (const e of document.body.querySelectorAll("*")) {
+    const text = own(e), box = e.getBoundingClientRect(), s = getComputedStyle(e);
+    const drawn = hex(s.backgroundColor) || parseFloat(s.borderTopWidth) > 0;
+    const kept = text || drawn || ["IMG", "INPUT", "SELECT", "TEXTAREA", "SVG", "CANVAS", "VIDEO"].includes(e.tagName.toUpperCase());
+    if (!kept || !box.width || !box.height || s.visibility !== "visible" || s.opacity === "0") continue;
+    const facts = [text ? JSON.stringify(text.slice(0, 40)) : "a box",
+      `at ${Math.round(box.x + scrollX)},${Math.round(box.y + scrollY)} size ${Math.round(box.width)}x${Math.round(box.height)}`];
+    if (text || "value" in e) facts.push(`${s.fontFamily.split(",")[0].replaceAll('"', "")} ${s.fontSize} ${s.fontWeight} ${hex(s.color)}`);
+    if (hex(s.backgroundColor)) facts.push(`on ${hex(s.backgroundColor)}`);
+    if (parseFloat(s.borderTopWidth) > 0) facts.push(`border ${s.borderTopWidth} ${hex(s.borderTopColor)}`);
+    if (parseFloat(s.borderTopLeftRadius) > 0) facts.push(`round ${s.borderTopLeftRadius}`);
+    out.push(facts.join("  "));
+  }
+  return out;
+}"""
 
 
 @dataclass
@@ -49,6 +71,7 @@ class Browser:
 
     def __init__(self, address: str) -> None:
         self.address = address.rstrip("/")
+        self.shows: set[str] = set()
 
     def __enter__(self) -> "Browser":
         from playwright.sync_api import sync_playwright
@@ -57,6 +80,7 @@ class Browser:
         self.browser = self.runs.chromium.launch()
         self.page = self.browser.new_context().new_page()
         self.page.set_default_timeout(PATIENCE * 1000)
+        self.page.on("request", lambda asked: self.shows.add(asked.url) if asked.resource_type in SHOWS else None)
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -93,6 +117,26 @@ class Browser:
 
     def wait(self, seconds: float) -> None:
         self.page.wait_for_timeout(seconds * 1000)
+
+    def looks(self, sizes: Iterable[tuple[int, int]], themes: Iterable[Any]) -> Iterator[tuple[bytes, list[str]]]:
+        """The picture and the measures of the page at each size and theme, then the page as it was."""
+        before = self.page.viewport_size
+        for size, theme in product(sizes, themes):
+            self.page.set_viewport_size({"width": size[0], "height": size[1]})
+            self.page.emulate_media(color_scheme=theme)
+            yield self.page.screenshot(full_page=True, animations="disabled"), self.page.evaluate(MEASURED)
+        self.page.emulate_media(color_scheme="null")
+        if before:
+            self.page.set_viewport_size(before)
+
+    def files(self) -> Iterator[tuple[str, bytes | None]]:
+        """Each picture, font and sound the pages loaded, by its address. One of another company comes without its content."""
+        for address in sorted(self.shows):
+            if address.startswith(self.address + "/"):
+                came = self.page.request.get(address)
+                yield address.removeprefix(self.address), came.body() if came.ok else None
+            elif address.startswith("http"):
+                yield address, None
 
 
 def seen(snapshot: str) -> list[Line]:
