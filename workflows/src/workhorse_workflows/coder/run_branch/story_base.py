@@ -24,7 +24,7 @@ def _story_trailers(message: str) -> set[str]:
 
 
 def trunk_story_base(root: Path, base: str, refs: tuple[str, ...]) -> str:
-    """On trunk itself, the parent of this story's earliest commit; on a stacked branch, past leading foreign stories."""
+    """On trunk itself, the parent of this story's earliest commit; on a stacked branch, the last commit of another story before it."""
     repo = open_repo(root)
     if repo.git.rev_parse(base) != repo.git.rev_parse("HEAD"):
         if not refs:
@@ -35,10 +35,10 @@ def trunk_story_base(root: Path, base: str, refs: tuple[str, ...]) -> str:
         for record in log.split("\x1e")[1:]:
             sha, _, message = record.partition("\x00")
             trailers = _story_trailers(message)
-            if trailers and not (trailers & wanted):
+            if trailers & wanted:
+                break
+            if trailers:
                 current = sha.strip()
-                continue
-            break
         return current
     grep = [f"--grep={ref}" for ref in refs]
     log = repo.git.log("--reverse", "--fixed-strings", *grep, "--format=%x1e%P%x00%B", "HEAD")
