@@ -206,7 +206,7 @@ A surface is where an app meets a person, another program or a machine. An entry
 
 ### On: command
 
-- **Hears.** `run` (the words typed, in the entry's address); `input` (a line or the end of standard input); `signal` (interrupt, terminate, hang up or a resize, in `key`).
+- **Hears.** `run` (the words typed, in the entry's address); `input` (all of standard input, or with `name=` one name of the JSON object it holds); `signal` (interrupt, terminate, hang up or a resize, in `key`).
 - **Shows.** `out` (a line of standard output); `err` (a line of standard error. Each program has one, also a server or a worker); `exit` (the exit number, 0 when left out. A job inside a running server has none); `asks` (a question on the terminal); `colour` (when the output has colour); `progress` (a line written over itself while work goes on).
 - **Moves.** `run` (takes arguments, input, environment, folder. Gives out, err, exit); `start` (the same, and goes on running); `signal` (sends a signal to a started program, named in `key`); `wait` (gives exit); `read` (the lines so far); `write` (to its input); `replace` (becomes that program).
 
