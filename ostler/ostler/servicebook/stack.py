@@ -47,6 +47,7 @@ class Stack:
     ours: bool = False
     copy_dir: Path | None = None
     project_name: str | None = None
+    _exec: dict[str, tuple[str, tuple[str, ...]] | None] = field(default_factory=dict, repr=False)
 
     @property
     def folder(self) -> Path:
@@ -161,6 +162,7 @@ class Stack:
         run(["docker", "run", "--rm", "-v", f"{self.copy}:/copy", IMAGE, "sh", "-c", "rm -rf /copy/*"])
         shutil.rmtree(self.copy, ignore_errors=True)
         self.state = {}
+        self._exec.clear()
 
     def restart(self, part: Part) -> None:
         self._compose("restart", "--timeout", "5", part.name)
@@ -221,8 +223,49 @@ class Stack:
         first, *rest = shlex.split(opens) if isinstance(opens, str) else [*opens] or [""]
         return [*command, *(("--entrypoint", first) if first else ()), self.image(name), *rest, *words]
 
+    def _exec_container(self, name: str) -> tuple[str, tuple[str, ...]] | None:
+        if name in self._exec:
+            return self._exec[name]
+        told = self.definition(name)
+        container = f"{self.project}-{name}-exec-{secrets.token_hex(4)}"
+        start = ["docker", "run", "--detach", "--network", self.network, "--name", container]
+        for volume in told.get("volumes") or ():
+            start += ["--volume", volume]
+        start += ["--entrypoint", "sh", self.image(name), "-c", "trap 'exit 0' TERM; while :; do sleep 60; done"]
+        try:
+            started = run(start, timeout=PROGRAM_SECONDS)
+        except subprocess.TimeoutExpired as late:
+            run(["docker", "rm", "-f", "-v", container])
+            raise StackError(f"{name} had not started after {PROGRAM_SECONDS} seconds") from late
+        if not started or started.code:
+            run(["docker", "rm", "-f", "-v", container])
+            self._exec[name] = None
+            return None
+        opens = told.get("entrypoint") or ()
+        if opens:
+            entry = tuple(shlex.split(opens) if isinstance(opens, str) else opens)
+        else:
+            inspected = run(["docker", "image", "inspect", "--format", "{{json .Config.Entrypoint}}", self.image(name)])
+            parsed = json.loads(inspected.out) if inspected and not inspected.code and inspected.out.strip() else None
+            entry = tuple(parsed) if isinstance(parsed, list) else ()
+        self._exec[name] = (container, entry)
+        return self._exec[name]
+
     def run(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, text: str = "") -> Ran:
         """Runs a program to its end, with `text` on its standard input."""
+        reused = self._exec_container(name)
+        if reused is not None and (reused[1] or words):
+            container, entry = reused
+            command = ["docker", "exec", *(["--interactive"] if text else [])]
+            for key, value in settings.items():
+                command += ["--env", f"{key}={value}"]
+            command += [container, *entry, *words]
+            try:
+                return run(command, timeout=PROGRAM_SECONDS, text=text or None)
+            except subprocess.TimeoutExpired as late:
+                self._exec.pop(name, None)
+                run(["docker", "rm", "-f", "-v", container])
+                raise StackError(f"{shlex.join(words)} had not ended after {PROGRAM_SECONDS} seconds") from late
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
         try:
