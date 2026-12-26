@@ -93,6 +93,40 @@ def test_taken_in_checks_each_element_of_typed_list_field():
     assert wrong is BadTag
 
 
+def test_taken_in_rejects_optional_field_when_check_returns_none():
+    class OptionalItem(words.Record):
+        var = words.Field(str, optional=True)
+
+    @words.rule((("GOOD",), "GOOD"), (("1BAD",), None))
+    def check_var(text: str) -> str | None:
+        return text if text.isidentifier() else None
+
+    cli_takes = {
+        "var": words.From("argument", name="--var", of=OptionalItem.var, starts="", check=check_var, wrong=BadTag),
+    }
+    body_takes = {
+        "var": words.From("body", of=OptionalItem.var, check=check_var, wrong=BadTag),
+    }
+
+    given, wrong = taken_in(cli_takes, {})
+    assert wrong is None
+    assert given["var"] == ""
+
+    given, wrong = taken_in(cli_takes, {"var": "GOOD"})
+    assert wrong is None
+    assert given["var"] == "GOOD"
+
+    _, wrong = taken_in(cli_takes, {"var": "1BAD"})
+    assert wrong is BadTag
+
+    given, wrong = taken_in(body_takes, {"var": None})
+    assert wrong is None
+    assert given["var"] is None
+
+    _, wrong = taken_in(body_takes, {"var": "1BAD"})
+    assert wrong is BadTag
+
+
 def test_read_coerces_typed_list_elements():
     assert read(Item.counts, ["1", "2"], "argument") == [1, 2]
     assert read(Item.counts, "3", "argument") == [3]

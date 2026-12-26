@@ -187,6 +187,7 @@ def taken_in(takes: dict[str, Any], sends: dict[str, Any]) -> tuple[dict[str, An
             return given, missing
         value = read(asked, came, place)
         check = source.k.get("check")
+        rejected = False
         if check is not None:
             if place in TYPED and _list_field(asked):
                 items = came if isinstance(came, (list, tuple)) else [came]
@@ -194,7 +195,8 @@ def taken_in(takes: dict[str, Any], sends: dict[str, Any]) -> tuple[dict[str, An
                 value = None if any(item is None for item in checked) else checked
             else:
                 value = check(str(came)) if place in TYPED else check(value) if typed(asked, value) else None
-        if not fits(asked, value):
+            rejected = came is not None and value is None
+        if rejected or not fits(asked, value):
             if wrong is not None:
                 return {**given, name: came}, wrong
             if place != "path" or value is None:
