@@ -6,9 +6,10 @@ import pytest
 from layered_breaks import BOOKS
 from layered_crud_app import CrudApp
 from layered_stack import MODULE
+from ostler import words
 from ostler.book.cli import main
 from ostler.layered import checking
-from ostler.layered.play.beside import made, rules
+from ostler.layered.play.beside import beside, made, rules
 from ostler.layered.play.calling import Came
 from ostler.layered.play.unrun import unrun
 
@@ -89,3 +90,56 @@ def test_every_rule_of_the_sample_books_gets_many_inputs_the_same_each_time(book
     for rule in rules(checking.opened(BOOKS / book)).values():
         assert made(rule, 50) == made(rule, 50)
         assert len(made(rule, 50)) >= len(rule.examples)
+
+
+def test_made_scales_small_ints_and_handles_default_parameters():
+    @words.rule(((0, 0), 0), ((1, 3), 4), ((2,), 2))
+    def small_count(seed: int, count: int = 0) -> int:
+        return seed + count
+
+    inputs = made(small_count, 200)
+    assert len(inputs) >= 3
+    assert all(abs(n) <= 100 for given in inputs for n in given)
+
+
+def test_beside_skips_fuzzing_unknown_rules_and_bounds_slow_rules(monkeypatch):
+    monkeypatch.setattr("ostler.layered.play.beside.RULE_BUDGET", 0.05)
+
+    @words.rule(((1,), 1), ((2,), 2))
+    def unknown_rule(n: int) -> int:
+        return n
+
+    @words.rule(((1,), 1))
+    def slow_rule(n: int) -> int:
+        try:
+            if n != 1:
+                total = 0
+                while True:
+                    total += 1
+            return n
+        except Exception:
+            return -1
+
+    @words.rule(((b"a",), b"a"))
+    def unserializable_rule(raw: bytes) -> bytes:
+        return raw
+
+    batches: list[list[dict]] = []
+
+    def ask(payload: str) -> str:
+        items = [json.loads(line) for line in payload.splitlines()]
+        batches.append(items)
+        out = []
+        for item in items:
+            if item["rule"] == "unknown_rule":
+                out.append(json.dumps({"unknown": True}))
+            else:
+                out.append(json.dumps({"gives": item["inputs"][0]}))
+        return "\n".join(out) + "\n"
+
+    left: dict[str, str] = {}
+    found = list(beside({"unknown_rule": unknown_rule, "slow_rule": slow_rule, "unserializable_rule": unserializable_rule}, ask, left))
+    assert found == []
+    assert "unknown_rule, beside the app's code" in left
+    assert len(batches) == 1
+    assert {item["rule"] for item in batches[0]} == {"unknown_rule", "slow_rule"}
