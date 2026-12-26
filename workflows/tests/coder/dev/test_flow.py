@@ -17,7 +17,7 @@ from workhorse_workflows.coder.work_item import Outcome, story_folder
 from workhorse_workflows.kit.git import head_sha
 
 from _epics import epics_root
-from coder.dev.conftest import CopyStandIn, ResolveStandIn
+from coder.dev.conftest import BookCheckStandIn, CopyStandIn, ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import EPIC, STORY, make_dev
 
@@ -315,5 +315,25 @@ def test_dev_runs_deterministic_gates_and_records_snapshot(
     saved = json.loads(snapshot.read_text(encoding="utf-8"))
     assert saved == {"heads": {str(workspace["api"].resolve()): head_sha(workspace["api"])}}
     assert git(docs, "status", "--porcelain").stdout == ""
+
+
+def test_dev_runs_book_check_and_loops_on_stale_book(
+    docs: Path,
+    workspace: dict[str, Path],
+    book_checks: BookCheckStandIn,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+) -> None:
+    book_checks.fails("services.api: stale claims ListNotes")
+    agent = FakeAgent(workspace)
+
+    result = drive_flow(make_dev(docs), env(), agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["build", "build"], agent.turns
+    report = str(agent.args_for("build")[1]["report"])
+    assert "Check: ostler book check services.api" in report
+    assert "stale claims ListNotes" in report
+    assert [call["service"] for call in book_checks.calls] == ["api", "web", "api", "web"]
 
 

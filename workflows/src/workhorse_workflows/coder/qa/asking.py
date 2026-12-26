@@ -67,7 +67,10 @@ def read_books(
     found = BookReadings()
     with one_process() as ask:
         if checked:
-            found.checks = {name: book_check(logger, name, repo_dir, workspace, story_id or story_slug, ask=ask) for name in services}
+            found.checks = {
+                name: book_check(logger, name, repo_dir, workspace, story_id or story_slug, story_slug=story_slug, ask=ask)
+                for name in services
+            }
         for name in services:
             if checked and found.checks[name].exit_code:
                 continue

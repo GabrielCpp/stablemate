@@ -34,7 +34,6 @@ from workhorse_workflows.kit.book_files import (
     BOOK_ENV,
     book_command,
     indexed_plan,
-    keeps_stamps,
     left_behind,
     left_behind_refusal,
 )
@@ -221,22 +220,53 @@ def covered_services(
     return CoveredServices(services=covered)
 
 
+def _module_uses_stamps(root: Path, module: str) -> bool:
+    return any(root.joinpath(*module.split("."), kept).is_file() for kept in ("STAMPS", "SOURCES"))
+
+
 @blueprint.node
-def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspace: str = "", story: str = "", ask: Callable[..., BookPlay] | None = None) -> BookPlay:
+def book_check(
+    logger: logging.Logger,
+    service: str,
+    repo_dir: str = "",
+    workspace: str = "",
+    story: str = "",
+    story_slug: str = "",
+    ask: Callable[..., BookPlay] | None = None,
+) -> BookPlay:
     """Build everything each module of the service's book declares, with no stack, and return the first red exit code and output tail. With a story, a stamped book is red too while a claim the story changed is unread."""
     root = find_book_root(repo_dir)
     sa = service_app(repo_dir, workspace, service)
     if sa is None:
         return BookPlay(exit_code=2, output=NO_HOLDER.format(name=service))
+    if story or story_slug:
+        base, resolved_story = story_reading(logger, sa.app, story_slug, story)
+        if not resolved_story and not base and _commits_of(logger, str(sa.app), story or story_slug, ""):
+            resolved_story = story or story_slug
+    else:
+        base, resolved_story = "", ""
     play = BookPlay(exit_code=0, output="")
     for module in book_modules(root, sa.package, service):
         play = (ask or play_tool)(_check_argv(module, str(sa.app)), sa.cwd)
         logger.info("book check of %s exited %d", module, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
-        stamped = keeps_stamps(root, module) and _commits_of(logger, str(sa.app), story, "")
-        if stamped and (read := (ask or play_tool)(_stale_argv(module, str(sa.app), story=story), sa.cwd)).exit_code:
-            return BookPlay(exit_code=read.exit_code, output=f"{module}: `ostler book stale {module} --story {story}` still lists claims to read:\n{read.output}")
+        if not _module_uses_stamps(root, module):
+            continue
+        if resolved_story:
+            read = (ask or play_tool)(_stale_argv(module, str(sa.app), story=resolved_story), sa.cwd)
+            if read.exit_code:
+                return BookPlay(
+                    exit_code=read.exit_code,
+                    output=f"{module}: `ostler book stale {module} --story {resolved_story}` still lists claims to read:\n{read.output}",
+                )
+        elif base:
+            read = (ask or play_tool)(_stale_argv(module, str(sa.app), since=base), sa.cwd)
+            if read.exit_code == STALE_EXIT and _names_a_change(read.output):
+                return BookPlay(
+                    exit_code=read.exit_code,
+                    output=f"{module}: `ostler book stale {module} --since {base}` still lists claims to read:\n{read.output}",
+                )
     return play
 
 
@@ -274,7 +304,7 @@ def stamp_books_verified(
         base, story = read(sa.app)
         for module in book_modules(root, sa.package, name):
             pending = run_tool(_stale_argv(module, app), cwd=sa.cwd, env=BOOK_ENV)
-            stamped = any(root.joinpath(*module.split("."), kept).is_file() for kept in ("STAMPS", "SOURCES"))
+            stamped = _module_uses_stamps(root, module)
             if pending.returncode == 0 and not stamped:
                 logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.stdout else "is current")
                 continue

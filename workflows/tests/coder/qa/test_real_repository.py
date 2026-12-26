@@ -363,3 +363,50 @@ def test_a_book_of_an_outside_system_selects_no_play_and_is_not_a_usage_error(
     assert plan.plan == "none", plan
     assert not plan.only and not plan.by_journey and not plan.uncovered, plan
     assert "services.vendor describes an outside system" in plan.reason, plan
+
+
+def test_book_check_catches_stale_claims_via_since_base_without_story_trailer(
+    repo: Path, git: Git, logger: logging.Logger
+) -> None:
+    _write(repo, "services/__init__.py", "")
+    _write(repo, "services/acme/__init__.py", "")
+    _write(repo, "services/acme/n/__init__.py", "")
+    _write(repo, "services/acme/stack/stack.yml", "services:\n  n:\n    about: the service itself\n    address: n\n")
+    _write(repo, "services/acme/n/service.py", NEW_FORM)
+    _write(repo, "services/acme/n/notes.py", NEW_FORM_ENDPOINT)
+    _write(repo, "src/n/notes.py", "def list_notes():\n    return []\n")
+    _commit(git, repo, "chore: add the book", "services", "src")
+    subprocess.run([sys.executable, "-m", "ostler.book", "stamp", "services.acme.n", "--app", ".", "--audited"], cwd=repo, check=True, capture_output=True)
+    _commit(git, repo, "chore: stamp the book", "services")
+    git(repo, "checkout", "-qb", "story-no-trailer")
+    _write(repo, "src/n/notes.py", "def list_notes():\n    return [2]\n")
+    _commit(git, repo, "feat: change n without trailer", "src/n/notes.py")
+
+    unread = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-1", story_slug="s-1")
+    assert unread.exit_code == 1, unread
+    assert "--since" in unread.output and "still lists claims to read" in unread.output and "ListNotes" in unread.output, unread
+
+    subprocess.run([sys.executable, "-m", "ostler.book", "stamp", "services.acme.n", "ListNotes", "--app", "."], cwd=repo, check=True, capture_output=True)
+    read = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-1", story_slug="s-1")
+    assert read.exit_code == 0, read
+
+
+def test_book_check_checks_sources_backed_book_without_stamps_file(
+    repo: Path, git: Git, logger: logging.Logger
+) -> None:
+    _changed_new_form_book(repo, git)
+    (repo / "services" / "acme" / "n" / "STAMPS").unlink()
+    _write(repo, "services/acme/n/SOURCES", "notes.py  src/n/notes.py::list_notes  deadbeef\n")
+    asked: list[list[str]] = []
+
+    def ask(argv: list[str], cwd: Path) -> BookPlay:
+        asked.append(argv)
+        if "stale" in argv:
+            return BookPlay(exit_code=1, output="## Stale elements\n- ListNotes (src/n/notes.py::list_notes)\n")
+        return BookPlay(exit_code=0, output="")
+
+    unread = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-1", story_slug="s-1", ask=ask)
+
+    assert unread.exit_code == 1, unread
+    assert "still lists claims to read" in unread.output and "ListNotes" in unread.output, unread
+    assert any("stale" in argv and "--story" in argv for argv in asked), asked
