@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import parse_qsl
 
 from ostler import words
-from ostler.layered.play.calling import nested
+from ostler.layered.play.asking import nested
 from ostler.layered.play.draws import ANYTHING, Draws, Unsaid
 from ostler.layered.play.matching import Difference, brief, differences
 from ostler.layered.play.memory import Call, Memory
@@ -89,6 +89,8 @@ def refuse_unknown(calls: list[Call], outside: Outside | None) -> None:
             raise Unsaid(f"{place.__name__}, which no service of the stack stands in for")
         if place.at.surface.name != "call" and not is_flag(call.move):
             raise Unsaid(f"{place.__name__}, a thing outside on {place.at.surface.name}")
+        if call.picked is not None and not call.form:
+            raise Unsaid(f"{type(call.move).__name__} answered {call.picked!r}, which holds no capture")
 
 
 def is_flag(move: Any) -> bool:

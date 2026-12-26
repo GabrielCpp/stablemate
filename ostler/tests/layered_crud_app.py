@@ -125,7 +125,7 @@ class CrudApp:
             del self.rows[key]
         return 204, None, {}
 
-    def printed(self):
+    def printed(self) -> tuple[str, str] | None:
         return None
 
     def command(self, words, text="", settings=None):

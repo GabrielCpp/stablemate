@@ -1,6 +1,7 @@
 """A stack whose containers are a server and functions of this process."""
 import shutil
 import threading
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -29,7 +30,7 @@ def on_a_stack(tmp_path, monkeypatch):
         web = Part("web", "", "", address="web", serves=serves)
         rows = Part("rows", "", "", keeps=serves)
         tool = Part("tool", "", "", program=True, serves=serves)
-        parts = {name: Part(name, "", "", program=True, **{name: serves}) for name in programs}
+        parts = {name: replace(Part(name, "", "", program=True), **{name: serves}) for name in programs}
         came = []
         stack = SimpleNamespace(
             file=tmp_path / "stack.yml", parts={"web": web, "tool": tool, "rows": rows, **parts}, settings=lambda _: {},

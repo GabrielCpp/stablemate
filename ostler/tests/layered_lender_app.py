@@ -1,6 +1,6 @@
 """The app the `lender` sample book describes, with a way to break it once."""
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 from ostler.layered.play.calling import Came
 
@@ -61,7 +61,7 @@ class LenderApp:
             return told
         if item["person"] and self.broken != "twice":
             return Came(3, "", f"{item['title']} is already with {item['person']}.\n")
-        due = date.today() + timedelta(days=days + (self.broken == "late"))
+        due = datetime.now(UTC).date() + timedelta(days=days + (self.broken == "late"))
         item.update(person=person, due=due.isoformat())
         return Came(0, f"{item['title']} is with {person} until {item['due']}\n")
 

@@ -7,7 +7,7 @@ from typing import Any
 from ostler import words
 from ostler.layered import walking, wiring
 from ostler.layered.links import core_of, root
-from ostler.layered.play.asking import LEFT_OUT, TYPED, Asked, fits
+from ostler.layered.play.asking import LEFT_OUT, TYPED, WHOLE, Asked, fits, named_in_body, place_name
 from ostler.layered.play.draws import COUNTED_FROM, Unsaid, fitting
 from ostler.layered.play.expecting import arounds
 from ostler.layered.play.memory import KEPT_BY_THE_APP, Memory, usual
@@ -29,9 +29,15 @@ class Picker:
         out = {}
         for name, source in self.inputs(entry).items():
             asked = source.k.get("of")
+            if self.derived(entry, name, source):
+                continue
             known = self.known(asked) if self.points(entry, asked) else []
             out[name] = known[-1] if known else accepted(source, self.fresh(asked))
         return out
+
+    def derived(self, entry: Any, name: str, source: words.From) -> bool:
+        """Whether an input is the text of a body whose names the entry takes too."""
+        return source.of[0] == "body" and place_name(name, source) == WHOLE and bool(named_in_body(self.inputs(entry)))
 
     def known(self, asked: Any) -> list[Any]:
         """The values of a field that a thing outside names, then those that a place of the app holds."""
@@ -74,6 +80,10 @@ class Picker:
             return kind(least + self.number % (most - least + 1))
         if kind is str:
             return self.text(wanted)
+        if kind is bytes:
+            return self.text(wanted).encode()
+        if kind is dict:
+            return {}
         raise Unsaid(f"an input of type {getattr(kind, '__name__', kind)}")
 
     def text(self, wanted: words.Field) -> str:
@@ -97,7 +107,7 @@ class Picker:
     def varied(self, entry: Any) -> Iterator[Asked]:
         """Each other use of the entry. The plain values are picked again for each one, so ids stay true."""
         for name, source in self.inputs(entry).items():
-            tries = list(self.values(name, source))
+            tries = list(refused(source) if self.derived(entry, name, source) else self.values(name, source))
             if name not in (entry.takes or {}):
                 tries = [one for one in tries if one[1] is LEFT_OUT or name not in self.shared]
                 self.shared.add(name)
@@ -129,23 +139,32 @@ class Picker:
             yield from numbers(wanted, place)
         elif kind is bool:
             yield from (("yes", True), ("no", False))
-        if place == "body" and "starts" not in source.k:
+        if place == "body" and "starts" not in source.k and source.k.get("name") != WHOLE:
             yield "that is null", None
             yield "of another type", 7 if kind is not int and kind is not float else "seven"
 
 
-def examples(source: words.From) -> list[str]:
-    """The texts that the rule of an input gives as its examples."""
+def refused(source: words.From) -> Iterator[tuple[str, Any]]:
+    """The bodies that the rule of an input gives as its examples and makes nothing of."""
+    check = source.k.get("check")
+    yield from ((f"like {one!r}", one) for one in examples(source, (str, bytes)) if check and check(one) is None)
+
+
+def examples(source: words.From, kinds: tuple[type, ...] = (str,)) -> list[Any]:
+    """The values that the rule of an input gives as its examples, of the kinds that are asked for."""
     given = [example[0] for example in getattr(source.k.get("check"), "examples", ())]
-    return [one[0] for one in given if len(one) == 1 and isinstance(one[0], str)]
+    return [one[0] for one in given if len(one) == 1 and isinstance(one[0], kinds)]
 
 
 def accepted(source: words.From, value: Any) -> Any:
     """The value, or the first example of the input's rule when the rule makes nothing of the value."""
     check = source.k.get("check")
-    if check is None or not isinstance(value, str) or check(value):
+    if check is None or not isinstance(value, (str, bytes, dict)):
         return value
-    return next((one for one in examples(source) if check(one)), value)
+    kind = str if source.of[0] in TYPED else type(value)
+    if isinstance(value, kind) and check(value):
+        return value
+    return next((one for one in examples(source, (kind,)) if check(one)), value)
 
 
 def captured(ns: dict[str, Any], memory: Memory) -> Iterator[tuple[Any, Any]]:

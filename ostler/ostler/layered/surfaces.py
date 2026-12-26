@@ -137,7 +137,7 @@ command = Surface(
     "command",
     events={
         "run": "the words typed, in the entry's address",
-        "input": "a line or the end of standard input",
+        "input": "all of standard input, or with `name=` one name of the JSON object it holds",
         "signal": "interrupt, terminate, hang up or a resize, in `key`",
     },
     shows={

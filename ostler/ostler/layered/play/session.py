@@ -12,7 +12,7 @@ from ostler import words
 from ostler.layered import wiring
 from ostler.layered.links import core_of, root
 from ostler.layered.play import cases
-from ostler.layered.play.asking import Asked
+from ostler.layered.play.asking import Asked, whole
 from ostler.layered.play.browser import Window
 from ostler.layered.play.calling import App, Came, Sent, held, send
 from ostler.layered.play.draws import Unsaid
@@ -82,7 +82,7 @@ class Session:
         self.apart = [*self.screens, *(entry for entry in self.entries if of_the_run(entry))]
         self.unlogged = service.without.get("logs", "")
         self.logs = Logs(ns)
-        self.odd = Oddly(ns, self.entries, self.base, self.pick)
+        self.odd = Oddly(ns, self.entries, self.pick.base, self.pick)
         self.seen: set[tuple[str, str]] = set()
         self.only: Collection[str] = ()
 
@@ -111,7 +111,7 @@ class Session:
         """What the app does by itself as it starts or stops. Its lines are held when the log is read."""
         for entry in (each for each in self.apart if of_the_run(each) and each.address == moment and self.wanted(each)):
             try:
-                says = expected(self.ns, Asked(entry, self.base(entry), ""), self.memory)
+                says = expected(self.ns, Asked(entry, self.pick.base(entry), ""), self.memory)
                 judged(says)
             except Unsaid as gone:
                 self.unsaid(entry, gone)
@@ -157,8 +157,10 @@ class Session:
         elif screens and self.window:
             pages = Pages(self.ns, self.pick, self.window, self.outside, self.camera)
             for entry in screens:
-                sends = {} if entry.address == ANYTHING_ELSE else self.base(entry)
-                for came in pages.play(entry, sends, ENOUGH - len(self.played.findings)):
+                asked = Asked(entry, {}, "") if entry.address == ANYTHING_ELSE else next(self.plain(entry), None)
+                if asked is None:
+                    continue
+                for came in pages.play(entry, asked.sends, ENOUGH - len(self.played.findings)):
                     self.played.steps["page"] = self.played.steps.get("page", 0) + came.steps
                     self.played.reached |= came.reached
                     for gone in came.gone:
@@ -168,25 +170,25 @@ class Session:
 
     def steps(self) -> Iterator[Asked]:
         """Reads on an empty app, then what adds, then the rest, and what deletes at the end."""
-        changing = [entry for entry in self.entries if cases.changes(self.ns, entry)]
+        changing = [entry for entry in self.entries if entry not in self.apart and cases.changes(self.ns, entry)]
         adding = [entry for entry in changing if cases.adds(self.ns, entry)]
         adding.sort(key=lambda entry: entry.on.name != "command")
         deleting = [entry for entry in changing if cases.deletes(self.ns, entry) and entry not in adding]
         for entry in self.looks:
-            yield Asked(entry, self.base(entry), "on an empty app")
+            yield from self.plain(entry, "on an empty app")
         for entry in adding:
-            yield Asked(entry, self.base(entry), "")
-            yield Asked(entry, self.base(entry), "again")
+            yield from self.plain(entry)
+            yield from self.plain(entry, "again")
         for entry in adding:
             yield from self.varied(entry)
         for entry in (one for one in self.entries if one not in adding and one not in deleting and one not in self.apart):
             if entry.address == ANYTHING_ELSE:
                 yield from self.elsewhere(entry)
             else:
-                yield Asked(entry, self.base(entry), "")
+                yield from self.plain(entry)
                 yield from self.varied(entry)
         for entry in deleting:
-            yield Asked(entry, self.base(entry), "")
+            yield from self.plain(entry)
             yield from self.varied(entry)
         told: set[Any] = set()
         for entry in (one for one in self.entries if one not in self.apart):
@@ -195,9 +197,10 @@ class Session:
                     continue
                 told.add((move, answer))
                 if cases.changes(self.ns, entry):
-                    yield from (Asked(one, self.base(one), "to have one more") for one in adding[-1:])
+                    for one in adding[-1:]:
+                        yield from self.plain(one, "to have one more")
                 why = f"when {move.__name__} " + ("gets no answer" if answer is None else f"answers {answer}")
-                uses = self.elsewhere(entry) if entry.address == ANYTHING_ELSE else [Asked(entry, self.base(entry), "")]
+                uses = self.elsewhere(entry) if entry.address == ANYTHING_ELSE else self.plain(entry)
                 yield from (replace(use, why=why, told={move: answer}) for use in uses)
 
     def answers(self, entry: Any) -> Iterator[tuple[Any, Any]]:
@@ -214,16 +217,17 @@ class Session:
         try:
             for entry in self.entries:
                 if core_of(entry) and entry not in self.apart and (not only or entry.__name__ in only):
-                    self.step(Asked(entry, self.base(entry), "while its store is gone", told=stores), back=True)
+                    for asked in self.plain(entry, "while its store is gone"):
+                        self.step(replace(asked, told=stores), back=True)
         finally:
             self.app.restore()
 
-    def base(self, entry: Any) -> dict[str, Any]:
+    def plain(self, entry: Any, why: str = "") -> Iterator[Asked]:
+        """The plain use of an entry. There is none when no value can be picked for one of its inputs."""
         try:
-            return self.pick.base(entry)
+            yield Asked(entry, self.pick.base(entry), why)
         except Unsaid as gone:
             self.unsaid(entry, gone)
-            return {}
 
     def wanted(self, entry: Any) -> bool:
         return not self.only or entry.__name__ in self.only
@@ -239,7 +243,8 @@ class Session:
                 self.unsaid(entry, gone)
         if cases.changes(self.ns, entry):
             for look in self.readers(entry):
-                self.step(Asked(look, self.base(look), f"after the odd uses of {entry.__name__}"), back=True)
+                for asked in self.plain(look, f"after the odd uses of {entry.__name__}"):
+                    self.step(asked, back=True)
 
     def readers(self, entry: Any) -> list[Any]:
         """The reads that meet a place the entry changes. For an entry nobody asked for, only those asked for."""
@@ -251,7 +256,8 @@ class Session:
         if asked.why not in PLAIN:
             sends = sorted(sends, key=lambda one: (not one[1], len(self.pick.inputs(one[0]))))[:1]
         for look, same in sends:
-            yield Asked(look, {**self.base(look), **same}, f"after {asked.entry.__name__} {asked.why}".strip())
+            for plain in self.plain(look, f"after {asked.entry.__name__} {asked.why}".strip()):
+                yield replace(plain, sends={**plain.sends, **same})
 
     def unsaid(self, entry: Any, gone: Unsaid) -> None:
         self.played.unsaid.setdefault(f"{entry.__name__}: {gone}", "")
@@ -259,6 +265,7 @@ class Session:
     def step(self, asked: Asked, *, back: bool = False) -> None:
         kept = self.memory.snapshot()
         entry, surface = asked.entry, asked.entry.on.name
+        asked = replace(asked, sends=whole(asked.sends, self.pick.inputs(entry)))
         self.memory.told = asked.told
         try:
             says = expected(self.ns, asked, self.memory)
@@ -331,7 +338,7 @@ class Session:
     def others(self, entry: Any) -> Iterator[str]:
         """Uses that no entry has: another address, a program with no word, with another word, with one word too many."""
         if entry.on.name == "call":
-            yield from OTHERS
+            yield from (each for each in OTHERS if not any(fits_address(at, each) for at in self.beside(entry)))
         elif entry.on.name == "command":
             addresses = self.beside(entry)
             for program in self.programs(entry):
@@ -365,6 +372,12 @@ class Session:
             for end in around.answers or {}:
                 if end.__name__ not in met:
                     yield f"{around.__name__}, {end.__name__}", reasons(around).get(end) or reasons(around).get(None, "")
+
+
+def fits_address(address: str, line: str) -> bool:
+    """Whether a call goes to an address, any part of a path standing for one in braces."""
+    said, given = address.split("/"), line.split("/")
+    return len(said) == len(given) and all(one == other or one.startswith("{") for one, other in zip(said, given, strict=True))
 
 
 def taken(address: str, line: str) -> bool:

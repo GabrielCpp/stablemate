@@ -32,7 +32,7 @@ def found_in(root: Path, printed: str, pages: type[Pages] = Pages) -> list[str]:
     with alone(), served(Notes()) as address:
         library = Library(root)
         stack = desk_stack(root, address)
-        stack.kept_secret, stack.printed = {"API_KEY": SECRET}, printed
+        stack.kept_secret, stack.container_printed = {"API_KEY": SECRET}, printed
         report = Report(MODULE, "local", lambda _: None)
         player = Player(library, stack, report)
         Probes(player, pages(player), library.book(MODULE), only=("NoSuchElement",)).play()

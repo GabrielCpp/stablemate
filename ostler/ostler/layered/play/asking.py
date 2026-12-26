@@ -1,7 +1,9 @@
 """What a caller sends to an entry, and what the entry makes of it before its core runs."""
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -10,6 +12,7 @@ from ostler.layered.links import root
 from ostler.layered.play.draws import Unsaid
 
 TYPED = ("path", "query", "header", "cookie", "argument", "environment")
+WHOLE = "*"
 YES = {"true": True, "false": False}
 
 
@@ -57,6 +60,37 @@ class Asked:
 
 def place_name(name: str, taken: words.From) -> str:
     return taken.k.get("name", name)
+
+
+def nested(flat: Mapping[str, Any]) -> dict[str, Any]:
+    """The names with dots as objects inside objects."""
+    out: dict[str, Any] = {}
+    for name, value in flat.items():
+        *above, last = name.split(".")
+        inner = out
+        for each in above:
+            inner = inner.setdefault(each, {})
+        inner[last] = value
+    return out
+
+
+def named_in_body(sources: Mapping[str, words.From]) -> dict[str, str]:
+    """Each input that is one name of the body, with that name."""
+    return {name: place_name(name, source) for name, source in sources.items()
+            if source.of[0] == "body" and place_name(name, source) != WHOLE}
+
+
+def whole(sends: dict[str, Any], sources: Mapping[str, words.From]) -> dict[str, Any]:
+    """What is sent, with the text of the whole body for an entry that takes that text and names in it too."""
+    named = named_in_body(sources)
+    raw = [name for name, source in sources.items() if source.of[0] == "body" and name not in named]
+    if not raw or not named or sends.get(raw[0], LEFT_OUT) is not LEFT_OUT:
+        return sends
+    flat = {place: sends[name] for name, place in named.items() if sends.get(name, LEFT_OUT) is not LEFT_OUT}
+    if not flat:
+        return sends
+    text = json.dumps(nested(flat))
+    return {**sends, raw[0]: text if typed(sources[raw[0]].k.get("of"), text) else text.encode()}
 
 
 def typed(asked: Any, value: Any) -> bool:

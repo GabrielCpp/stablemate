@@ -219,7 +219,7 @@ class DeskStack(Stack):
     """The stack of the desk, with the service in this process and no container."""
 
     address = ""
-    printed = ""
+    container_printed = ""
     kept_secret: dict[str, str] = {}
     asked: tuple[dict[str, Any], ...] = ()
     ran: dict[tuple[str, ...], Ran]
@@ -232,7 +232,7 @@ class DeskStack(Stack):
         return self.kept_secret
 
     def said(self, name: str, *, lines: int = 20) -> str:
-        return self.printed
+        return self.container_printed
 
     def calls(self, since: int = 0) -> list[dict[str, Any]]:
         return list(self.asked)
@@ -240,7 +240,8 @@ class DeskStack(Stack):
     def settings(self, name: str) -> dict[str, str]:
         return {}
 
-    def run(self, name: str, words: Sequence[str], settings: Mapping[str, str]) -> Ran:
+    def run(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, text: str = "") -> Ran:
+        _ = text
         return self.ran[tuple(words)] if settings.get("NOTES_URL") == self.address else Ran(2, "", "no address")
 
     def up(self, *, wait_seconds: int = 120, refresh: bool = False) -> None:

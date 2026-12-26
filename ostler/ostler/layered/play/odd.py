@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlencode
 
 from ostler import words
 from ostler.layered import wiring
-from ostler.layered.play.asking import LEFT_OUT, Asked, Request, place_name
+from ostler.layered.play.asking import LEFT_OUT, WHOLE, Asked, Request, place_name
 from ostler.layered.play.cases import Picker, accepted
 from ostler.layered.play.draws import Unsaid
 
@@ -63,6 +63,8 @@ class Oddly:
             return Asked(entry, sends, why, ends=told, sent=body_as(change))
 
         yield ends("with no body", read["missing"], lambda _: b"", "empty")
+        if all(place_name(name, self.source(entry, name)) == WHOLE for name in names):
+            return
         yield ends("with a broken body", read["unreadable"], lambda body: body[:-1] or b"{", "empty")
         yield ends("with a word after its body", read["after"], lambda body: body + b" more", "ignored")
         yield ends("with its names in capitals", read["capitals"], in_capitals, "same", "other")
@@ -133,8 +135,9 @@ class Oddly:
             if origin is None or (origin == STRANGER and told.of[0] == "any"):
                 continue
             given = {"origin": origin, "method": method}
-            whole = {"gives": (adds,)} if "status" in adds.k else {"adds": (adds,)}
-            yield Asked(entry, self.base(entry), f"from a page of {origin}", sent=with_headers({"Origin": origin}), given=given, **whole)
+            whole = "status" in adds.k
+            yield Asked(entry, self.base(entry), f"from a page of {origin}", sent=with_headers({"Origin": origin}), given=given,
+                        gives=(adds,) if whole else (), adds=() if whole else (adds,))
             yield Asked(entry, self.base(entry), f"asked first by a page of {origin}", given=given, gives=(preflight,),
                         sent=with_headers({"Origin": origin, **asks}, "OPTIONS"))
 

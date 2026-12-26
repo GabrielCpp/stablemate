@@ -1,5 +1,6 @@
 import json
 import threading
+from dataclasses import replace
 from urllib.parse import parse_qsl
 
 import pytest
@@ -65,7 +66,7 @@ class Under(CrudApp):
             path = "/nowhere"
         came = super().call(method, path.removeprefix("/api"), headers, body)
         if "Location" in came.headers:
-            came.headers["Location"] = f"/api{came.headers['Location']}"
+            came = replace(came, headers={**came.headers, "Location": f"/api{came.headers['Location']}"})
         return came
 
 

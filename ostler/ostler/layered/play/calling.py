@@ -10,7 +10,7 @@ from typing import Any, Protocol
 from urllib.parse import quote, urlencode
 
 from ostler import words
-from ostler.layered.play.asking import LEFT_OUT, Asked, Request, place_name
+from ostler.layered.play.asking import LEFT_OUT, WHOLE, Asked, Request, named_in_body, nested, place_name
 from ostler.layered.play.draws import Draws, Unsaid
 from ostler.layered.play.expecting import Expected
 from ostler.layered.play.matching import Difference, brief, differences
@@ -96,7 +96,8 @@ def typed_in(sources: Mapping[str, words.From], asked: Asked, given: dict[str, A
     """Standard input: the text itself when the input has no name there, else one JSON object of the names."""
     whole = next((name for name, source in sources.items() if source.of[0] == "input" and "name" not in source.k), None)
     if whole is not None:
-        return str(given.get(whole, ""))
+        value = given.get(whole, "")
+        return value.decode(errors="surrogateescape") if isinstance(value, bytes) else str(value)
     return json.dumps(nested(given)) if any(source.of[0] == "input" for source in sources.values()) else ""
 
 
@@ -117,26 +118,28 @@ def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
         headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in parts["cookie"].items())
     body = None
     if any(source.of[0] == "body" for source in sources.values()):
-        headers.setdefault("Content-Type", "application/json")
-        body = json.dumps(nested(parts["body"])).encode()
+        body, form = _body(parts["body"], sources)
+        headers.setdefault("Content-Type", form)
     goes = Request(method, path, headers, body)
     goes = asked.sent(goes) if asked.sent else goes
-    text = f"{goes.method} {goes.path}" + (f" {brief(goes.body.decode())}" if goes.body is not None else "")
+    text = f"{goes.method} {goes.path}" + (f" {brief(goes.body.decode(errors='replace'))}" if goes.body is not None else "")
     came = app.call(goes.method, goes.path, goes.headers, goes.body)
     return Sent(text, came, {"method": goes.method, "path": goes.path.partition("?")[0], "address": goes.path, "status": came.code,
                              "pattern": goes.path if asked.other else asked.entry.address.partition(" ")[2]})
 
 
-def nested(flat: Mapping[str, Any]) -> dict[str, Any]:
-    """The names with dots as objects inside objects."""
-    out: dict[str, Any] = {}
-    for name, value in flat.items():
-        *above, last = name.split(".")
-        inner = out
-        for each in above:
-            inner = inner.setdefault(each, {})
-        inner[last] = value
-    return out
+def _body(given: Mapping[str, Any], sources: Mapping[str, words.From]) -> tuple[bytes, str]:
+    """The body as it is sent, with its kind. An input that is the whole body is sent as it stands."""
+    if any(place_name(name, source) == WHOLE and source.of[0] == "body" for name, source in sources.items()):
+        raw = given.get(WHOLE, "")
+        if named_in_body(sources) or not isinstance(raw, (str, bytes)):
+            return as_bytes(raw), "application/json"
+        return as_bytes(raw), "text/plain; charset=utf-8" if isinstance(raw, str) else "application/octet-stream"
+    return as_bytes(nested(given)), "application/json"
+
+
+def as_bytes(raw: Any) -> bytes:
+    return raw if isinstance(raw, bytes) else (raw if isinstance(raw, str) else json.dumps(raw)).encode()
 
 
 def held(says: Expected, came: Came, draws: Draws, surface: str) -> list[Difference]:

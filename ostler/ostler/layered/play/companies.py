@@ -63,6 +63,8 @@ class Companies:
     def answered(self, kind: Any, picked: Any, move: words.Move | None = None) -> tuple[Reply, str, str]:
         """One answer as its capture holds it, with the text the stand-in sends and the kind of that text."""
         said = kind.answers[picked]
+        if isinstance(said, type(words.ours)):
+            return Reply(picked), "", ""
         told, raw, form = self._captured(kind, said, picked)
         if move is not None:
             newer = self.changed.get((kind.to, address_of(move)), {})
