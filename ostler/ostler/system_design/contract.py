@@ -101,7 +101,7 @@ def _roots(repo: Path | None, system: str) -> list[str]:
     if file is None or not file.is_file():
         return []
     table = tomllib.loads(file.read_text(encoding="utf-8")).get("design-guard", {})
-    return sorted(folder for folder, name in table.items() if name == system)
+    return sorted(folder for folder, name in table.items() if isinstance(name, str) and name == system)
 
 
 def _placed(script: Path, asked: dict) -> dict:
@@ -137,6 +137,29 @@ def _code(own: page_mod.Page, feature: list[str], bound: list[Bound], cited: dic
     return {"roots": roots, "paths": answer["paths"], "placed_by": {"skill": name, "script": str(script)}}
 
 
+def _serialized_claims(own: page_mod.Page, bound: list[Bound], home: Path) -> list[dict]:
+    return [
+        {
+            "family": one.claim.family,
+            "text": one.claim.text,
+            "citations": [{"skill": c.skill, "section": c.section} for c in one.claim.citations],
+            "fills": _fills(one.claim),
+            "role": one.role,
+            "own": one.stated_in == own.path and not one.role,
+            "stated_in": str(one.stated_in.relative_to(home)),
+        }
+        for one in bound
+    ]
+
+
+def _verifiers(cited: dict[str, Path]) -> list[dict]:
+    return [
+        {"skill": name, "script": str(script)}
+        for name, folder in sorted(cited.items())
+        if (script := skills_mod.verifier_script(folder))
+    ]
+
+
 def build(document: Path, skill_roots: list[Path], repo: Path | None) -> dict:
     """The contract of the page at *document*, with a finding for each thing the design or the skills leave unsettled."""
     system = _system_folder(document)
@@ -157,6 +180,8 @@ def build(document: Path, skill_roots: list[Path], repo: Path | None) -> dict:
         "feature": feature,
         "title": own.title,
         "code": _code(own, feature, bound, cited, roots, findings),
+        "claims": _serialized_claims(own, bound, system.parent),
+        "verifiers": _verifiers(cited),
         "sections": rows,
         "findings": list(dict.fromkeys(findings)),
     }

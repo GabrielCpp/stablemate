@@ -8,6 +8,7 @@ from pathlib import Path
 
 _HEADING = re.compile(r"^#{1,6}\s+(?P<text>.+?)\s*$")
 PLACEMENT_SCRIPT = "scripts/design_placement.py"
+VERIFIER_SCRIPT = "scripts/design_verify.py"
 SKILL_FOLDERS = (".claude/skills", ".agents/skills")
 
 
@@ -66,4 +67,10 @@ def section(skill: Path, cited: str) -> Section | None:
 def placement_script(skill: Path) -> Path | None:
     """The script *skill* ships to say where code goes, when it ships one."""
     script = skill / PLACEMENT_SCRIPT
+    return script if script.is_file() else None
+
+
+def verifier_script(skill: Path) -> Path | None:
+    """The script *skill* ships to verify code shape against claims, when it ships one."""
+    script = skill / VERIFIER_SCRIPT
     return script if script.is_file() else None

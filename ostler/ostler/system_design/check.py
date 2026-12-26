@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from ostler.system_design import contract
+from ostler.system_design import contract, guard
 
 _CONTRACT = re.compile(r"^## Contract\s*$", re.MULTILINE)
 SOURCE_SUFFIX = ".py"
 TEST_FOLDERS = frozenset({"tests", "test"})
+VERIFIER_SECONDS = 15
 
 
 @dataclass(frozen=True)
@@ -58,13 +62,31 @@ def _beside(root: Path, level: str, allowed: set[str], other_roots: list[Path]) 
     return loose
 
 
+def _run_verifier(script: Path, payload: dict) -> list[str]:
+    ran = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=VERIFIER_SECONDS,
+        check=False,
+    )
+    if ran.returncode != 0:
+        detail = ran.stderr.strip() or f"exit code {ran.returncode}"
+        return [f"verifier `{script.name}` failed: {detail}"]
+    answer = json.loads(ran.stdout)
+    return list(answer.get("findings", []))
+
+
 def build(system_page: Path, skill_roots: list[Path], repo: Path | None) -> dict:
     """Every place where the code of the system at *system_page* and its pages disagree on what module holds what."""
     findings: list[str] = []
     placed: list[Placed] = []
     roots: list[str] = []
     home = system_page.parent
-    for page in _pages(system_page):
+    pages = _pages(system_page)
+    verifiers: dict[str, list[dict]] = {}
+    for page in pages:
         name = page.relative_to(home).as_posix()
         found = contract.build(page, skill_roots, repo)
         findings += [f"`{name}`: {finding}" for finding in found["findings"]]
@@ -72,10 +94,19 @@ def build(system_page: Path, skill_roots: list[Path], repo: Path | None) -> dict
         if code:
             roots = code["roots"]
             placed += [Placed(name, path.removesuffix(SOURCE_SUFFIX)) for path in code["paths"]]
+        page_entry = {
+            "page": name,
+            "title": found.get("title", ""),
+            "paths": code["paths"] if code else [],
+            "claims": found.get("claims", []),
+        }
+        for verifier in found.get("verifiers", []):
+            verifiers.setdefault(verifier["script"], []).append(page_entry)
     if repo is None or not roots:
+        findings += guard.check_system(system_page, pages, repo, roots)
         if not findings:
             findings.append(f"no folder of `.agent-checks.toml` is mapped to `{system_page.stem}`, so no code is held to its pages")
-        return {"system": system_page.stem, "roots": roots, "modules": [], "findings": findings}
+        return {"system": system_page.stem, "roots": roots, "modules": [], "findings": list(dict.fromkeys(findings))}
     folders = [repo / root for root in roots]
     by_module: dict[str, Placed] = {}
     for one in placed:
@@ -94,6 +125,12 @@ def build(system_page: Path, skill_roots: list[Path], repo: Path | None) -> dict
             for name in _beside(root, level, allowed, others):
                 where = "/".join(part for part in (root.relative_to(repo).as_posix(), level, name) if part)
                 findings.append(f"`{where}` holds code, and no page places it")
+    for script_path, page_entries in sorted(verifiers.items()):
+        findings += _run_verifier(
+            Path(script_path),
+            {"repo": str(repo), "roots": roots, "system": system_page.stem, "pages": page_entries},
+        )
+    findings += guard.check_system(system_page, pages, repo, roots)
     return {
         "system": system_page.stem,
         "roots": roots,
