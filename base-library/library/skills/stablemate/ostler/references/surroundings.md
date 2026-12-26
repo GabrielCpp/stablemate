@@ -36,6 +36,7 @@ Two more keys let the play learn from the app's code. Give the stack both where 
 
 - `coverage` lists the books whose app counts the lines it runs. The app writes its counts into a volume as it stops, and this part, a `program: true`, prints them as lcov or as a Go cover profile. The play then lists the lines no step ran. Each is a behaviour the book leaves out, one no step tries, or dead code.
 - `works_out` lists the books whose [rules](reading.md#rules-for-values) this part, a `program: true`, runs in the app's own code. It gets one line of JSON for each input, `{"rule": "trimmed", "inputs": ["  Milk "]}`, and prints one line for each, in the same order: `{"gives": "Milk"}`, `{"fails": true}`, or `{"unknown": true}` for a rule it does not know. The play makes two thousand inputs for each rule from its examples, and shows the shortest one on which the two differ.
+- `signs_in` lists the books whose hosted sign-in this part, a `program: true`, performs. When an input asks for a column of a store place that no move writes, the play sends one line of JSON per row on standard input and reads one line of JSON per row back with the fetched columns, caching them until the row changes or they age out.
 
 The other keys:
 
