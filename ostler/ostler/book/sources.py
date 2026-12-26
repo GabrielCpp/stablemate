@@ -237,7 +237,7 @@ DEFINITIONS = (
     re.compile(r"^\s*(?:async\s+)?def\s+(\w+)"),
     re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)"),
     re.compile(r"^\s*(?:export\s+)?(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?\("),
-    re.compile(r"^\s*(?:static\s+|async\s+|public\s+|private\s+|protected\s+|override\s+)*(?:[\w<>?,\[\]]+\s+)?(\w+)\s*\([^;]*\)\s*(?:async\s*)?(?:\{|=>|$)"),
+    re.compile(r"^\s*(?:static\s+|async\s+|public\s+|private\s+|protected\s+|override\s+|readonly\s+|abstract\s+)*(?:[\w<>?,\[\]]+\s+)?(\w+)\s*(?:<[^;{}()]*>)?\s*\([^;]*\)\s*(?::\s*[^=]+?)?\s*(?:async\s*)?(?:\{|=>|$)"),
 )
 NOT_NAMES = {"if", "for", "while", "switch", "return", "catch", "func", "function", "else", "elif", "try", "finally", "_"}
 

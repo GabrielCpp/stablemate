@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from ostler.book.sources import BLOCK_OPEN, NOT_NAMES, TYPES, defined, entry_of, git, ignored, read
 
 SOURCE = (".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".svelte")
-TESTS = re.compile(r"_test\.(?:go|dart)$|(?:^|/)test_[^/]*\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$|(?:^|/)(?:tests?|__tests__)/")
+TESTS = re.compile(r"_test\.(?:go|dart)$|(?:^|/)test_[^/]*\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$|(?:^|/)(?:tests?|__tests__|mocks|__mocks__)/")
 WORD = re.compile(r"\w+")
 STRING = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`[^`]*`")
 CLOSER = re.compile(r"^[)}\]]+[;,]?$")
@@ -62,6 +62,46 @@ def balance(line: str, hash_comments: bool = False) -> int:
     return sum(bare.count(c) for c in "({[") - sum(bare.count(c) for c in ")}]")
 
 
+def _paren_delta(line: str) -> int:
+    bare = STRING.sub('""', line)
+    bare = re.sub(r"//.*$", "", bare)
+    return bare.count("(") - bare.count(")")
+
+
+def _method_header(lines: list[str], start: int) -> str | None:
+    stripped = lines[start].rstrip()
+    if stripped.endswith("{"):
+        return stripped
+    if "(" not in stripped:
+        return None
+    depth = _paren_delta(stripped)
+    if depth <= 0:
+        return None
+    parts = [stripped]
+    for j in range(start + 1, min(start + 20, len(lines))):
+        part = lines[j].strip()
+        if not part:
+            return None
+        parts.append(part)
+        depth += _paren_delta(part)
+        if depth <= 0:
+            if part.endswith("{"):
+                return " ".join(parts)
+            if part.endswith((";", "}")):
+                return None
+            if ":" not in part:
+                return None
+            for k in range(j + 1, min(start + 20, len(lines))):
+                tail = lines[k].strip()
+                if not tail or tail.endswith((";", "}")):
+                    return None
+                parts.append(tail)
+                if tail.endswith("{"):
+                    return " ".join(parts)
+            return None
+    return None
+
+
 def definitions(path: str, lines: list[str]) -> list[tuple[int, str]]:
     go = path.endswith(".go")
     python = path.endswith(".py")
@@ -87,10 +127,12 @@ def definitions(path: str, lines: list[str]) -> list[tuple[int, str]]:
                 name = defined(line, dotted=True, types=True)
         else:
             name = defined(line, types=True)
-            if name is None and not python and line[:1] in (" ", "\t") and line.rstrip().endswith("{"):
-                loose = defined(line, loose=True, types=True)
-                if loose and loose not in NOT_NAMES and line.split()[0] not in NOT_CALLS:
-                    name = loose
+            if name is None and not python and line[:1] in (" ", "\t"):
+                header = _method_header(lines, i)
+                if header is not None:
+                    loose = defined(header, loose=True, types=True)
+                    if loose and loose not in NOT_NAMES and line.split()[0] not in NOT_CALLS:
+                        name = loose
         if name and name not in NOT_NAMES:
             found.append((i, name))
     return found

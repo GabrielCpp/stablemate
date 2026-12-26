@@ -303,7 +303,10 @@ class CodeReach:
                 rarest = min((self.by_member.get((language, name), []) for name in kind.declared), key=len)
                 for owner, where in {(s.owner, self.scope_of(s.path)) for s in rarest}:
                     held = self.members_of(owner, where)
-                    if kind.declared <= {last(s) for s in held}:
+                    if kind.declared <= {last(s) for s in held} and (
+                        not kind.declared_sigs
+                        or kind.declared_sigs <= {(last(s), s.signature) for s in held if s.signature is not None}
+                    ):
                         found += held
             self.answers[id(kind)] = found
         return self.answers[id(kind)]
