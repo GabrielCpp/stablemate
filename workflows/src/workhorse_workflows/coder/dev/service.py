@@ -62,21 +62,60 @@ def _manifest_dir(root: Path, unit: str) -> Path:
     return here
 
 
-def _manifest_name(path: Path) -> str:
-    try:
-        if path.name == "go.mod":
-            found = GO_MODULE.search(path.read_text(encoding="utf-8"))
-            return found.group(1) if found else ""
-        if path.name == "package.json":
-            data = json.loads(path.read_text(encoding="utf-8"))
-        elif path.name == "pubspec.yaml":
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        else:
-            data = tomllib.loads(path.read_text(encoding="utf-8")).get("project")
-    except (OSError, ValueError, yaml.YAMLError):
-        return ""
+def _read_go_mod(path: Path) -> str:
+    found = GO_MODULE.search(path.read_text(encoding="utf-8"))
+    return found.group(1) if found else ""
+
+
+def _read_json_name(path: Path) -> str:
+    data = json.loads(path.read_text(encoding="utf-8"))
     name = data.get("name") if isinstance(data, Mapping) else ""
     return name if isinstance(name, str) else ""
+
+
+def _read_yaml_name(path: Path) -> str:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    name = data.get("name") if isinstance(data, Mapping) else ""
+    return name if isinstance(name, str) else ""
+
+
+def _read_toml_name(path: Path) -> str:
+    data = tomllib.loads(path.read_text(encoding="utf-8")).get("project")
+    name = data.get("name") if isinstance(data, Mapping) else ""
+    return name if isinstance(name, str) else ""
+
+
+def _go_identities(name: str, rel: str) -> list[str]:
+    return [f'"{name}"' if rel == "." else f'"{name}/{rel}"']
+
+
+def _js_identities(name: str, _rel: str) -> list[str]:
+    return _imported(name)
+
+
+def _dart_identities(name: str, _rel: str) -> list[str]:
+    return [f"package:{name}/"]
+
+
+def _python_identities(name: str, _rel: str) -> list[str]:
+    imp = name.lower().replace("-", "_")
+    return [f"from {imp}", f"import {imp}"]
+
+
+_MANIFEST_HANDLERS = {
+    "go.mod": (_read_go_mod, _go_identities),
+    "package.json": (_read_json_name, _js_identities),
+    "pubspec.yaml": (_read_yaml_name, _dart_identities),
+    "pyproject.toml": (_read_toml_name, _python_identities),
+}
+
+
+def _manifest_name(path: Path) -> str:
+    reader = _MANIFEST_HANDLERS.get(path.name, (_read_toml_name, _python_identities))[0]
+    try:
+        return reader(path)
+    except (OSError, ValueError, yaml.YAMLError):
+        return ""
 
 
 def _manifest_identities(directory: Path, rel: str) -> list[str]:
@@ -88,15 +127,8 @@ def _manifest_identities(directory: Path, rel: str) -> list[str]:
         name = _manifest_name(path)
         if not name:
             continue
-        if manifest == "go.mod":
-            found.append(f'"{name}"' if rel == "." else f'"{name}/{rel}"')
-        elif manifest == "package.json":
-            found += _imported(name)
-        elif manifest == "pubspec.yaml":
-            found.append(f"package:{name}/")
-        else:
-            imp = name.lower().replace("-", "_")
-            found += [f"from {imp}", f"import {imp}"]
+        formatter = _MANIFEST_HANDLERS.get(manifest, (_read_toml_name, _python_identities))[1]
+        found += formatter(name, rel)
     return found
 
 
