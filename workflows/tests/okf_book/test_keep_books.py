@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from workhorse.pyflow import AgentTurnFailed, Await, WorkflowFailed
+from workhorse.pyflow import AgentTurnFailed, WorkflowFailed
 from workhorse.pyflow.graph import state_graph
 from workhorse.worklist import WorkItem
 from workhorse_workflows.okf_book.flow import KeepBooks
