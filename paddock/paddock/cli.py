@@ -222,23 +222,25 @@ def cmd_sandbox_run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from paddock._vendor.stablemate_core.cli_errors import ErrorRoute, run_cli
+
     args = build_parser().parse_args(argv)
     logging.basicConfig(
         stream=sys.stderr,
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(name)s %(levelname)s: %(message)s",
     )
-    try:
-        raise SystemExit(args.handler(args))
-    except RoundInterrupted as exc:
-        print(exc, file=sys.stderr)
-        raise SystemExit(130) from exc
-    except ConfigError as exc:
-        print(exc, file=sys.stderr)
-        raise SystemExit(2) from exc
-    except (HomeConfigError, TaskError, RunError, SandboxError) as exc:
+
+    def _log_error(exc: BaseException) -> str:
         logger.error("%s", exc)
-        raise SystemExit(1) from exc
+        return ""
+
+    routes = (
+        ErrorRoute(RoundInterrupted, 130, prefix=""),
+        ErrorRoute(ConfigError, 2, prefix=""),
+        ErrorRoute((HomeConfigError, TaskError, RunError, SandboxError), 1, prefix="", format_error=_log_error),
+    )
+    raise SystemExit(run_cli(lambda: args.handler(args), routes, interrupt_message=None))
 
 
 if __name__ == "__main__":
