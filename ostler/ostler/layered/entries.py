@@ -61,6 +61,7 @@ class Act(Said):
     missing="the Result when nobody gave one, where it differs from `wrong`",
     starts="value when nobody gave one",
     check="a rule from what came to the value. An address, a header or a command line always gives it text. None means it is wrong. The limits of the field are looked at after it",
+    before="where an option stands on a command line before a word of the address: that word, or a word position (1 is right after the program)",
 )
 class From(Said):
     PLACES = ("path", "query", "header", "body", "cookie", "argument", "input", "environment", "message", "held")
@@ -68,6 +69,8 @@ class From(Said):
     def __init__(self, place, **facts):
         if place not in self.PLACES:
             near(f"From({place!r})", self.PLACES)
+        if "before" in facts and not (isinstance(facts["before"], str) or (isinstance(facts["before"], int) and not isinstance(facts["before"], bool) and facts["before"] >= 0)):
+            raise Refused("From(before=) is a word of the address, or a word position from 0")
         super().__init__(place, **facts)
 
 
@@ -194,9 +197,10 @@ class Around:
     adds = None
     frame = None
     acts = ()
+    free = None
 
     def __init_subclass__(cls):
-        known = ("entries", "on", "takes", "answers", "open_to", "adds", "frame", "acts", "unplayed", *SHARED)
+        known = ("entries", "on", "takes", "answers", "open_to", "adds", "frame", "acts", "free", "unplayed", *SHARED)
         for name in vars(cls):
             if name[0] != "_" and name not in known:
                 near(f"{cls.__name__}.{name}", known)

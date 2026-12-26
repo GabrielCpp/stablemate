@@ -161,3 +161,233 @@ def test_send_command_expands_list_and_tuple_arguments():
     asked = Asked(ListCommand, {"words": ["a", "b"], "mods": ("m1", "m2"), "ban": []}, "")
     send(asked, cast(Any, FakeApp()), ListCommand.takes)
     assert seen_lines == [["tool", "a", "b", "--mods", "m1", "m2"]]
+
+
+class SubcommandOptions(words.Entry):
+    """Command with global and parent options before subcommands."""
+
+    on = words.command
+    address = "tool inspect SOURCE VALUE tile AT"
+    takes = {
+        "output_dir": words.From("argument", name="--output-dir", of=words.Field(str), before=1),
+        "source": words.From("argument", name="SOURCE", of=words.Field(str)),
+        "value": words.From("argument", name="VALUE", of=words.Field(str)),
+        "size": words.From("argument", name="--size", of=words.Field(str), before="tile"),
+        "no_water": words.From("argument", name="--no-water", of=words.Field(bool), before="tile"),
+        "at": words.From("argument", name="AT", of=words.Field(str)),
+        "level": words.From("argument", name="--level", of=words.Field(str)),
+    }
+
+
+def test_send_command_places_before_options_ahead_of_subcommand():
+    seen_lines: list[list[str]] = []
+
+    class FakeApp:
+        def command(self, line: list[str], text: str = "", settings: Any = None) -> Came:
+            seen_lines.append(line)
+            return Came(0)
+
+    asked = Asked(
+        SubcommandOptions,
+        {
+            "output_dir": "/tmp/out",
+            "source": "--seed",
+            "value": "1",
+            "size": "M",
+            "no_water": True,
+            "at": "0,0",
+            "level": "0",
+        },
+        "",
+    )
+    send(asked, cast(Any, FakeApp()), SubcommandOptions.takes)
+    assert seen_lines == [
+        ["tool", "--output-dir", "/tmp/out", "inspect", "--seed", "1", "--size", "M", "--no-water", "tile", "0,0", "--level", "0"]
+    ]
+
+
+class GateDenied(words.Result):
+    """Caller not let in."""
+
+
+class GateOk(words.Result):
+    """Caller let in."""
+
+
+class CheckGate(words.Core):
+    """Always refuse the caller."""
+
+    results = (GateOk, GateDenied)
+
+    def run(self):
+        outcome = GateDenied()
+        return outcome
+
+
+class BadBody(words.Result):
+    """Body could not be read."""
+
+
+class AcceptedItems(words.Result):
+    """Items accepted."""
+
+
+class KeepItems(words.Core):
+    """Keep items."""
+
+    takes = {"items": words.Field([dict])}
+    results = (AcceptedItems,)
+
+    def run(self, items):
+        outcome = AcceptedItems()
+        return outcome
+
+
+class GatedBodyEntry(words.Entry):
+    """Entry whose body is parsed before auth and accepts a JSON list."""
+
+    on = words.call
+    address = "POST /items"
+    open_to = GateOk
+    body = words.Body(
+        missing=BadBody,
+        unreadable=BadBody,
+        after=BadBody,
+        capitals="other",
+        longest=1024,
+        too_large=BadBody,
+        before_gate=True,
+    )
+    takes = {"items": words.From("body", name="*", of=words.Field([dict]), missing=BadBody)}
+    runs = KeepItems
+    answers = {
+        AcceptedItems: words.Shows(words.call, status=204),
+        BadBody: words.Shows(words.call, status=400),
+        GateDenied: words.Shows(words.call, status=401),
+    }
+
+
+def test_body_before_gate_short_circuits_before_open_to(tmp_path: Any):
+    from ostler.layered.play.cases import Picker
+    from ostler.layered.play.expecting import expected
+    from ostler.layered.play.odd import Oddly
+
+    ns = {
+        "GateDenied": GateDenied,
+        "GateOk": GateOk,
+        "CheckGate": CheckGate,
+        "BadBody": BadBody,
+        "AcceptedItems": AcceptedItems,
+        "KeepItems": KeepItems,
+        "GatedBodyEntry": GatedBodyEntry,
+    }
+    memory = Memory(tmp_path)
+    picker = Picker(ns, memory)
+    odd = Oddly(ns, [GatedBodyEntry], picker.base, picker)
+    asked = next(odd.bodies(GatedBodyEntry))
+    assert asked.before_gate is True
+    says = expected(ns, asked, memory)
+    assert says.end is BadBody
+    assert says.fact("status") == 400
+
+
+def test_picker_fresh_list_of_dicts_sends_json_array_whole_body(tmp_path: Any):
+    from ostler.layered.play.cases import Picker
+
+    memory = Memory(tmp_path)
+    picker = Picker({}, memory)
+    items = picker.fresh(words.Field([dict]))
+    assert items == [{}]
+
+    seen_calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
+
+    class FakeApp:
+        def call(self, method: str, path: str, headers: dict[str, str], body: bytes | None) -> Came:
+            seen_calls.append((method, path, dict(headers), body))
+            return Came(204)
+
+    asked = Asked(GatedBodyEntry, {"items": items}, "")
+    send(asked, cast(Any, FakeApp()), GatedBodyEntry.takes)
+    assert seen_calls == [("POST", "/items", {"Content-Type": "application/json"}, b"[{}]")]
+
+
+class Tag(words.Record):
+    """Extra record on a result."""
+
+    label = words.Field(str)
+
+
+class MixedListDone(words.Result):
+    """Holds rows of Row plus a Tag."""
+
+    rows = [Row]
+    tag = Tag
+
+
+class EmitAndReturn(words.Core):
+    """Yields Emit and returns MixedListDone."""
+
+    results = (MixedListDone,)
+
+    def run(self):
+        yield words.Emit(words.call, stream=("ping", {"type": words.Exact("ping")}))
+        outcome = MixedListDone(rows=[Row(id="1", name="Ada")], tag=Tag(label="v1"))
+        return outcome
+
+
+class MixedListEntry(words.Entry):
+    """Entry whose answer mixes Row and Tag fields in one list."""
+
+    on = words.call
+    address = "GET /mixed"
+    runs = EmitAndReturn
+    answers = {
+        MixedListDone: words.Shows(
+            words.call,
+            status=200,
+            body=[{"id": Row.id, "tag": Tag.label}],
+        )
+    }
+
+
+class LoggedAround(words.Around):
+    """Adds an access log line with a free client placeholder."""
+
+    entries = "all"
+    on = words.call
+    free = {"client": "connection address differs each call"}
+    adds = words.Shows(words.command, out=words.Exact('{client} "{method} {path}" {status} {reason}'))
+
+
+def test_around_free_emit_and_mixed_record_list(tmp_path: Any):
+    from ostler.layered.play.draws import Draws
+    from ostler.layered.play.expecting import expected
+    from ostler.layered.play.logs import Logs
+    from ostler.layered.play.showing import told_as
+
+    ns = {
+        "Row": Row,
+        "Tag": Tag,
+        "MixedListDone": MixedListDone,
+        "EmitAndReturn": EmitAndReturn,
+        "MixedListEntry": MixedListEntry,
+        "LoggedAround": LoggedAround,
+    }
+    memory = Memory(tmp_path)
+
+    class FakeApp:
+        def call(self, method: str, path: str, headers: dict[str, str], body: bytes | None) -> Came:
+            return Came(200, '[{"id": "1", "tag": "v1"}]')
+
+    asked = Asked(MixedListEntry, {}, "")
+    sent = send(asked, cast(Any, FakeApp()), {})
+    assert sent.wire["reason"] == "OK"
+
+    says = expected(ns, asked, memory)
+    assert says.end is MixedListDone
+    assert "client" in says.told.free
+    assert told_as(says.fact("body"), says.told) == [{"id": "1", "tag": "v1"}]
+
+    logs = Logs(ns)
+    logs.note("MixedListEntry", sent, says, Draws())
+    assert list(logs.held('127.0.0.1:54321 "GET /mixed" 200 OK\n', "")) == []

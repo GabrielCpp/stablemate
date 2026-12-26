@@ -50,6 +50,14 @@ class Told:
             self.fresh[wanted] = self.memory.draws.draw(wanted)
         return self.fresh[wanted]
 
+    def has_rows(self, holds_record: Any) -> bool:
+        for end in self.ends:
+            for declared in facts(type(end)).values():
+                kind = root(declared).of[0] if isinstance(declared, words.Field) and root(declared).of else declared
+                if isinstance(kind, list) and kind[0] is holds_record:
+                    return True
+        return False
+
     def rows(self, holds_record: Any) -> list[Any]:
         for end in self.ends:
             for name, declared in facts(type(end)).items():
@@ -139,11 +147,15 @@ def as_text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def record_of(shape: dict[str, Any]) -> Any:
+def record_of(shape: dict[str, Any], told: Told | None = None) -> Any:
     owners = {value.__dict__.get("owner") for value in shape.values() if isinstance(value, words.Field)}
-    if len(owners) != 1:
-        raise Unsaid("a list whose items mix records")
-    return owners.pop()
+    if len(owners) == 1:
+        return owners.pop()
+    if told is not None and len(owners) > 1:
+        held = [owner for owner in owners if owner is not None and told.has_rows(owner)]
+        if len(held) == 1:
+            return held[0]
+    raise Unsaid("a list whose items mix records")
 
 
 def told_as(shape: Any, told: Told) -> Any:
@@ -166,7 +178,7 @@ def told_as(shape: Any, told: Told) -> Any:
     if isinstance(shape, dict):
         return {name: ANYTHING if name in told.free else told_as(value, told) for name, value in shape.items()}
     if isinstance(shape, list) and len(shape) == 1:
-        record = record_of(shape[0]) if isinstance(shape[0], dict) else shape[0]
+        record = record_of(shape[0], told) if isinstance(shape[0], dict) else shape[0]
         return [told_as(shape[0], told.of(row)) for row in told.rows(record)]
     if isinstance(shape, (tuple, list)):
         return [told_as(value, told) for value in shape]

@@ -130,4 +130,5 @@ STEPS: dict[str, Callable[[Any, Memory, list[Any]], Any]] = {
     "Until": _until,
     "Wait": _nothing,
     "Stop": _nothing,
+    "Emit": _nothing,
 }

@@ -80,18 +80,21 @@ def expected(ns: dict[str, Any], asked: Asked, memory: Memory) -> Expected:
     entry = asked.instead or asked.entry
     around = arounds(ns, entry)
     adds = (*(each for a in around for each in words.many(getattr(a, "adds", None))), *asked.adds)
+    free = freed(entry).union(*(freed(a) for a in around))
     given: dict[str, Any] = dict(asked.given)
     ends: list[Any] = []
 
     def says(gives: tuple[words.Shows, ...], beside: tuple[words.Shows, ...]) -> Expected:
-        return apart(entry, Expected(None, gives, beside, Told(ends[::-1], given, memory, free=freed(entry))))
+        return apart(entry, Expected(None, gives, beside, Told(ends[::-1], given, memory, free=free)))
 
     if asked.gives and not (asked.instead or asked.gated):
         return says(asked.gives, ())
 
     def ended(end: type) -> Expected:
-        return apart(entry, Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory, free=freed(entry))))
+        return apart(entry, Expected(end, shows_of(ns, entry, end), adds, Told(ends[::-1], given, memory, free=free)))
 
+    if asked.before_gate and asked.ends is not None:
+        return ended(asked.ends)
     for core, lets in wiring.gates(ns, entry):
         for each in around:
             taken, wrong = taken_in(each.takes or {}, asked.sends)

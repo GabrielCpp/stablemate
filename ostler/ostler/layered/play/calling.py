@@ -1,6 +1,7 @@
 """Sends one use of an entry to the running app, and holds all that came back against the book."""
 from __future__ import annotations
 
+from http import HTTPStatus
 import json
 import re
 import shlex
@@ -79,26 +80,48 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
                  if name in sources and sources[name].of[0] == "argument"}
         settings = {name: str(value) for name, value in at("environment").items()}
         text = typed_in(sources, asked, at("input"))
+        words_in = asked.entry.address.split()
+        positions: dict[str, int] = {}
+        for index, word in enumerate(words_in):
+            positions.setdefault(word, index)
+        placed: dict[int, list[str]] = {}
+        for name, value in asked.sends.items():
+            if name not in sources or sources[name].of[0] != "argument":
+                continue
+            place = place_name(name, sources[name])
+            if place in positions:
+                continue
+            before = sources[name].k.get("before")
+            if isinstance(before, int):
+                slot = max(0, min(before, len(words_in)))
+            elif isinstance(before, str) and before in positions:
+                slot = positions[before]
+            else:
+                slot = len(words_in)
+            placed.setdefault(slot, []).extend(_option_words(place, value))
         line = []
-        for word in asked.entry.address.split():
+        for index, word in enumerate(words_in):
+            line.extend(placed.get(index, ()))
             value = given.pop(word, word)
             if value is not LEFT_OUT:
                 if isinstance(value, (list, tuple)):
                     line.extend(str(item) for item in value)
                 else:
                     line.append(str(value))
-        for name, value in given.items():
-            if value is not LEFT_OUT and value is not False:
-                if value is True:
-                    line.append(name)
-                elif isinstance(value, (list, tuple)):
-                    if value:
-                        line.extend([name, *(str(item) for item in value)])
-                else:
-                    line.extend([name, str(value)])
+        line.extend(placed.get(len(words_in), ()))
     line = asked.sent(line) if asked.sent else line
     said = " ".join([*(f"{name}={shlex.quote(value)}" for name, value in settings.items()), shlex.join(line)])
     return Sent(said + (f" < {brief(text)}" if text else ""), app.command(line, text, settings))
+
+
+def _option_words(name: str, value: Any) -> list[str]:
+    if value is LEFT_OUT or value is False:
+        return []
+    if value is True:
+        return [name]
+    if isinstance(value, (list, tuple)):
+        return [name, *(str(item) for item in value)] if value else []
+    return [name, str(value)]
 
 
 def typed_in(sources: Mapping[str, words.From], asked: Asked, given: dict[str, Any]) -> str:
@@ -133,8 +156,14 @@ def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
     goes = asked.sent(goes) if asked.sent else goes
     text = f"{goes.method} {goes.path}" + (f" {brief(goes.body.decode(errors='replace'))}" if goes.body is not None else "")
     came = app.call(goes.method, goes.path, goes.headers, goes.body)
+    reason = ""
+    if came.code is not None:
+        try:
+            reason = HTTPStatus(came.code).phrase
+        except ValueError:
+            reason = ""
     return Sent(text, came, {"method": goes.method, "path": goes.path.partition("?")[0], "address": goes.path, "status": came.code,
-                             "pattern": goes.path if asked.other else asked.entry.address.partition(" ")[2]})
+                             "reason": reason, "pattern": goes.path if asked.other else asked.entry.address.partition(" ")[2]})
 
 
 def _body(given: Mapping[str, Any], sources: Mapping[str, words.From]) -> tuple[bytes, str]:

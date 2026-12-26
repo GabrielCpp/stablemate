@@ -111,6 +111,14 @@ class Picker:
         if isinstance(wanted, type) and issubclass(wanted, words.Record):
             return {name: self.fresh(field) for name, field in vars(wanted).items() if isinstance(field, words.Field)}
         if not isinstance(wanted, words.Field):
+            if wanted is dict:
+                return {}
+            if wanted is bool:
+                return self.number % 2 == 0
+            if wanted in (int, float):
+                return wanted(self.number)
+            if wanted is bytes:
+                return f"word {self.number}".encode()
             return f"word {self.number}"
         kind = wanted.of[0] if wanted.of else str
         if isinstance(kind, str):
@@ -233,7 +241,7 @@ def examples(source: words.From, kinds: tuple[type, ...] = (str,)) -> list[Any]:
 def accepted(source: words.From, value: Any) -> Any:
     """The value, or the first example of the input's rule when the rule makes nothing of the value."""
     check = source.k.get("check")
-    if check is None or not isinstance(value, (str, bytes, dict)):
+    if check is None or not isinstance(value, (str, bytes, dict, list)):
         return value
     kind = str if source.of[0] in TYPED else type(value)
     if isinstance(value, kind) and check(value):

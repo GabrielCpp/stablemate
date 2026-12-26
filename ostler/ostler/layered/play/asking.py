@@ -56,6 +56,7 @@ class Asked:
     given: dict[str, Any] = field(default_factory=dict)
     adds: tuple[Any, ...] = ()
     gated: bool = False
+    before_gate: bool = False
 
 
 def place_name(name: str, taken: words.From) -> str:

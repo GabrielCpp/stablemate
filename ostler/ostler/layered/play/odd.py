@@ -54,13 +54,14 @@ class Oddly:
         if not names:
             return
         read = self.said(entry, "body").k
+        before_gate = bool(read.get("before_gate"))
 
         def ends(why: str, told: Any, change: Callable[[bytes], bytes], *passes: str) -> Asked:
             sends = self.base(entry)
             if told in passes:
                 sends.update(dict.fromkeys(names, LEFT_OUT) if told in ("empty", "other") else {})
                 return Asked(entry, sends, why, sent=body_as(change, self.whole(entry, names) if told == "other" else None))
-            return Asked(entry, sends, why, ends=told, sent=body_as(change))
+            return Asked(entry, sends, why, ends=told, sent=body_as(change), before_gate=before_gate)
 
         yield ends("with no body", read["missing"], lambda _: b"", "empty")
         if all(place_name(name, self.source(entry, name)) == WHOLE for name in names):
