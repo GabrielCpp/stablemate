@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from workhorse.otel import cut_short
 from workhorse.pyflow.blueprint import Blueprint, NodeSpec
+from workhorse.pyflow.churn_limit import COUNTS_FILE, churn_detector
 from workhorse.pyflow.errors import (
     AgentTimeout,
     AgentTurnFailed,
@@ -21,6 +22,7 @@ from workhorse.pyflow.transitions import Await, Continue, Done, Transition
 from workhorse.pyflow.workflow import DEFAULT_LAPS, StateSpec, Workflow, state
 
 __all__ = [
+    "COUNTS_FILE",
     "DEFAULT_LAPS",
     "AgentTimeout",
     "AgentTurnFailed",
@@ -41,6 +43,7 @@ __all__ = [
     "WorkflowDefinitionError",
     "WorkflowFailed",
     "WorkflowFrozenError",
+    "churn_detector",
     "cut_short",
     "dry_run",
     "resolves_prompt",
