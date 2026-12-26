@@ -53,6 +53,8 @@ class FakeAgent:
         self.turns: list[str] = []
         self.args: list[dict[str, Any]] = []
         self.stems: list[str] = []
+        self.nodes: list[Any] = []
+        self.call_kwargs: list[dict[str, Any]] = []
         self.code_turns = 0
         self.spec = ""
 
@@ -64,6 +66,8 @@ class FakeAgent:
         self.turns.append(phase)
         self.stems.append(stem)
         self.args.append(data)
+        self.nodes.append(node)
+        self.call_kwargs.append(dict(kwargs))
         if phase in self.silent:
             self.silent.remove(phase)
             raise BackendInvocationError(f"turn '{phase}' went quiet", timed_out=True)
