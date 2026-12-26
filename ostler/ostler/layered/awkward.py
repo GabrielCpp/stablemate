@@ -10,6 +10,7 @@ from typing import Any
 
 from ostler import words
 from ostler.layered import folder
+from ostler.layered.rule import declared_raises
 
 
 def fits(f, v):
@@ -122,6 +123,7 @@ def first_failure(
 ) -> str | None:
     """The first awkward value in one input that stops the rule."""
     value = example[i]
+    raises = declared_raises(f)
     for other in awkward(value, same):
         if not fits(field, other):
             continue
@@ -131,6 +133,10 @@ def first_failure(
                 f(*words.handed(f, swapped))
         except TimeoutError:
             return f"{name}: the example {example!r:.60} works, and {other!r:.40} in its place is not done after {PATIENCE} seconds. State the least and the most its input allows"
-        except Exception as e:
+        except BaseException as e:
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            if raises and isinstance(e, raises):
+                continue
             return f"{name}: the example {example!r:.60} works, and {other!r:.40} in its place stops with {type(e).__name__}. Give a result or None for each value its input allows"
     return None

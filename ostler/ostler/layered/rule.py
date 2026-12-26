@@ -74,18 +74,38 @@ def remade(kind, value):
     return kind(**dict(zip(names, value))) if len(names) == len(value) else value
 
 
+def is_error_type(value) -> bool:
+    return isinstance(value, type) and issubclass(value, BaseException)
+
+
+def declared_raises(f) -> tuple[type[BaseException], ...]:
+    return tuple(want for _, want in getattr(f, "examples", ()) if is_error_type(want))
+
+
 @word(
     "core",
-    "A decision over values, as a function whose examples are run. Each example is ((inputs), result), and a rule on an event gets each event fact and each input of the core under its own name. Any other name is refused.",
+    "A decision over values, as a function whose examples are run. Each example is ((inputs), result), or ((inputs), ErrorType) when the rule raises that error. A rule on an event gets each event fact and each input of the core under its own name. Any other name is refused.",
     exact="files of more examples",
 )
 def rule(*examples, exact=None):
-    """A function with its examples, each ((inputs), result). `exact` names files of more examples."""
+    """A function with its examples, each ((inputs), result) or ((inputs), ErrorType). `exact` names files of more examples."""
 
     def decorate(f):
         plain(f)
         f.__globals__.setdefault(f.__name__, f)
         for given, want in examples:
+            if is_error_type(want):
+                try:
+                    got = f(*handed(f, given))
+                except want:
+                    continue
+                except BaseException as bad:
+                    raise Refused(
+                        f"{f.__name__}{given} raises {type(bad).__name__}, the example says {want.__name__}"
+                    ) from bad
+                raise Refused(
+                    f"{f.__name__}{given} gives {got!r}, the example says it raises {want.__name__}"
+                )
             got = f(*handed(f, given))
             if got != want:
                 raise Refused(f"{f.__name__}{given} gives {got!r}, the example says {want!r}")

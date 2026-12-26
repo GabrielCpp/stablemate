@@ -11,10 +11,11 @@ from ostler import words
 from ostler.layered.play.asking import fits
 from ostler.layered.play.matching import Difference, brief
 from ostler.layered.play.showing import as_json
-from ostler.layered.rule import handed
+from ostler.layered.rule import declared_raises, handed
 
 EACH = 2000
 ODD = " \t\n\"'\\/<&%.,;:-+0159aZé\u00a0"
+_FAILS = object()
 
 
 class Silent(Exception):
@@ -72,11 +73,21 @@ def beside(ns: dict[str, Any], ask: Callable[[str], str], left: dict[str, str]) 
     """Each rule that gives something else than the code of the app, with the shortest input that shows it."""
     asked: list[tuple[str, tuple[Any, ...], Any]] = []
     for name, rule in rules(ns).items():
+        raises = declared_raises(rule)
         for given in made(rule):
             try:
                 gives = as_json(rule(*handed(rule, given)))
                 line = json.dumps({"rule": name, "inputs": as_json(given), "gives": gives})
-            except Exception:  # noqa: BLE001, S112  a made input that no caller of the rule hands it, or that JSON cannot carry
+            except BaseException as bad:  # noqa: BLE001, S112
+                if isinstance(bad, KeyboardInterrupt):
+                    raise
+                if raises and isinstance(bad, raises):
+                    try:
+                        line = json.dumps({"rule": name, "inputs": as_json(given)})
+                    except Exception:  # noqa: BLE001, S112
+                        continue
+                    if not endless(json.loads(line)):
+                        asked.append((name, given, _FAILS))
                 continue
             if not endless(json.loads(line)):
                 asked.append((name, given, json.loads(line)["gives"]))
@@ -91,6 +102,10 @@ def beside(ns: dict[str, Any], ask: Callable[[str], str], left: dict[str, str]) 
             raise Silent(f"it gave {brief(line)}, which is no JSON") from bad
         if came.get("unknown"):
             left[f"{name}, beside the app's code"] = "the program of the stack knows no such rule"
+        elif gives is _FAILS:
+            if not came.get("fails"):
+                text = f"{name}{as_text(given)}: the book fails, the app's code gives {brief(came.get('gives'))}"
+                wrong.setdefault(name, []).append((line_of(given), Difference(text)))
         elif came.get("fails") or not alike(gives, came.get("gives")):
             shown = "fails" if came.get("fails") else f"gives {brief(came.get('gives'))}"
             text = f"{name}{as_text(given)}: the book gives {brief(gives)}, the app's code {shown}"

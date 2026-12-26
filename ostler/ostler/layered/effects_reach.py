@@ -8,6 +8,7 @@ from typing import Any
 
 from ostler import words
 from ostler.layered import folder
+from ostler.layered.rule import is_error_type
 from ostler.layered.walking import looks, moves, sub, walk
 
 
@@ -135,5 +136,7 @@ def unbroken_round_trips(ns: dict[str, Any]) -> Iterator[str]:
 
 def lost_examples(place: Any, there: Any, back: Any) -> Iterator[str]:
     for inputs, stored in there.examples:
+        if is_error_type(stored):
+            continue
         if back(stored) != (inputs[0] if len(inputs) == 1 else inputs):
             yield f"{place.__name__}: {back.__name__} does not bring back what {there.__name__} wrote for {inputs!r}"
