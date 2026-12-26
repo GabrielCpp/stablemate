@@ -642,6 +642,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from saddlebag._vendor.stablemate_core.cli_errors import ErrorRoute, run_cli
+
     if (sys.argv[1:] if argv is None else argv)[:2] == ["guard", "--hook"]:
         from saddlebag import guard
 
@@ -654,12 +656,10 @@ def main(argv: list[str] | None = None) -> None:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(name)s %(levelname)s: %(message)s",
     )
-    try:
-        raise SystemExit(args.func(args))
-    except UsageError as exc:
-        raise SystemExit(error(str(exc), 2)) from exc
-    except BrokenPipeError:
-        raise SystemExit(0) from None
+    routes = (
+        ErrorRoute(UsageError, 2, prefix="", format_error=lambda exc: (error(str(exc), 2), "")[1]),
+    )
+    raise SystemExit(run_cli(lambda: args.func(args), routes, interrupt_message=None))
 
 
 if __name__ == "__main__":
