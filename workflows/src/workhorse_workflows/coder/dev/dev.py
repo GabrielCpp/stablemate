@@ -4,6 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
+from ostler import markdown as ostler_markdown
+from ostler.system_design import contract as sd_contract, skills as sd_skills
 from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed, dry_run
 
@@ -131,6 +133,36 @@ class Dev(Workflow):
         self.call(snapshot_worktree_state)
         return Continue(None, self.build, work=self.work).because("the starting tree is on record")
 
+    def _design_contract(self) -> str:
+        """Render the `## Shape` claims and skill sections of any system design pages linked by this story."""
+        story_file = Path(self.ctx.story_path)
+        if not story_file.is_file():
+            return ""
+        repo = find_repo_root(self.repo_dir)
+        skill_roots = sd_skills.roots(repo, Path.home())
+        pages: list[Path] = []
+        for href in ostler_markdown.extract_refs(story_file.read_text(encoding="utf-8")).doc_hrefs:
+            target = (story_file.parent / href.split("#", 1)[0]).resolve()
+            if target.suffix == ".md" and "systems" in target.parts and target.is_file() and target not in pages:
+                pages.append(target)
+        if not pages:
+            return ""
+        blocks: list[str] = []
+        for page in pages:
+            found = sd_contract.build(page, skill_roots, repo)
+            lines = [f"### {found.get('title', page.stem)} (`{page.name}`)"]
+            code = found.get("code")
+            if isinstance(code, dict) and code.get("paths"):
+                lines.append("- Placed paths: " + ", ".join(f"`{p}`" for p in code["paths"]))
+            for claim in found.get("claims", []):
+                lines.append(f"- **{claim['family']}**: {claim['text']}")
+                for role_name, names in claim.get("fills", {}).items():
+                    lines.append(f"  - {role_name}: {', '.join(names)}")
+            for section in found.get("sections", []):
+                lines.append(f"- Skill rule: `{section['skill']}` \"{section['heading']}\" (`{section['file']}:{section['line']}`)")
+            blocks.append("\n".join(lines))
+        return "\n\n".join(blocks)
+
     def _turn(self, work: Work) -> BuildResult:
         """Send the full brief to a conversation that never had it, else only what is red now."""
         turn = role.turn(self, "dev-build", returns=BuildResult)
@@ -145,6 +177,7 @@ class Dev(Workflow):
                 "report": "\n\n".join(work.problems),
                 "advisor": self.has_delegate("advisor"),
                 "services": self.call(declared_services).text,
+                "design_contract": self._design_contract(),
             }
         )
 

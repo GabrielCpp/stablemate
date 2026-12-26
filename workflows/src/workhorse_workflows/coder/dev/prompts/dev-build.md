@@ -55,6 +55,14 @@ The story's criteria outrank its epic. A flag, a mode, a kept fallback or a seco
 outcome is a product call: build one only when a criterion or a decision asks for it.
 
 {% include "role/prompts/_delivers.md" %}
+{% if design_contract %}
+
+## System Design Shape Contract
+
+The linked system design pages bind the code structure and patterns below. Follow every stated `## Shape` claim, role fill, and cited skill section. Before committing, run `ostler system-design check <system-page>` and fix every finding.
+
+{{ workhorse_var('design_contract') }}
+{% endif %}
 
 Build what the pages say at the places this story delivers. Everywhere else, keep what the book says, also where a
 page says otherwise: that place waits for its own story. When a criterion and a page disagree at a place this story

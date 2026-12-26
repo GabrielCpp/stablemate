@@ -93,6 +93,10 @@ operator to read. Never pick `unobserved` to skip a check you could run within t
 6. Check each command, option, file and endpoint a criterion names. Run its help or list it.
 7. Compare each recorded measurement with the bar its criterion states.
 8. Run an extra check only when nothing above settles a criterion.
+9. Run a narrow Abstraction and Synonym check over the diff's new public classes, functions, and CLI flags against `systems/index.md` (Glossary) and sibling modules. Flag as a defect:
+   - A new class or module that duplicates a canonical Glossary concept under a synonym name or overlapping fields/methods instead of reusing its single owner.
+   - Scattered `if/elif` or `match` branching on the same variant discriminator across two or more functions, or concrete variant instantiation outside a single Factory.
+   - A CLI flag or config knob not declared on any system design page.
 
 ## Limits on extra checks
 
