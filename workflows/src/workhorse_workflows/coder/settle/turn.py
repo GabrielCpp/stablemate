@@ -13,7 +13,7 @@ def conflict_turn(conflict: Conflict, turn_minutes: int, dirs: Sequence[str]) ->
     """The limits and the working directory of the turn on *conflict*."""
     limit = turn_seconds(turn_minutes)
     return {
-        "power": "high",
+        "power": "medium",
         "timeout": limit,
         "deadline": limit,
         "silence": SILENCE_S,

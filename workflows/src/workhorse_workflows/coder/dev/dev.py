@@ -194,7 +194,7 @@ class Dev(Workflow):
             write_brief(report="")
         seat: dict[str, Any] = {
             "returns": turn.returns,
-            "power": "max",
+            "power": "max" if new_session else "high",
             "timeout": self._turn_s,
             "deadline": self._turn_s,
             "silence": SILENCE_S,

@@ -95,7 +95,7 @@ class Ship(Workflow):
             result: ShipOutcome = self.agent(
                 turn.prompt,
                 returns=turn.returns,
-                power="high",
+                power="medium",
                 timeout=turn_seconds(self.turn_minutes),
                 deadline=turn_seconds(self.turn_minutes),
                 silence=SILENCE_S,
