@@ -308,6 +308,15 @@ def test_all_hands_the_paths_to_each_check(work: Path, capsys):
     assert json.loads(capsys.readouterr().out)[0]["output"] == "a.py,two words,"
 
 
+def test_all_handles_more_paths_than_one_shell_argument_allows(work: Path, capsys):
+    _declare(work, """[[commit-checks]]\nrun = 'python3 -c "import sys; print(len(sys.argv) - 1)" "$@"; exit 1'\n""")
+    paths = [f"services/demo/items/very_long_directory_name/item_{i:04d}.py" for i in range(3000)]
+
+    assert cli.main(["checks", "all", "--repo", str(work), "--json", *paths]) == 1
+
+    assert json.loads(capsys.readouterr().out)[0]["output"] == "3000"
+
+
 def test_all_judges_nothing_when_the_checks_file_cannot_be_read(work: Path, capsys):
     _declare(work, "[[commit-checks\n")
 

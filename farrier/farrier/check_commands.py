@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shlex
 import subprocess
 import sys
 import tomllib
@@ -90,8 +89,9 @@ def run_check(repo: Path, command: str, base: str | None, paths: list[str]) -> s
     env = {name: value for name, value in os.environ.items() if name != BASE_ENV}
     if base:
         env[BASE_ENV] = base
+    cmd: str | list[str] = ["/bin/sh", "-c", f'{command} "$@"', "sh", *paths] if paths else command
     return subprocess.run(
-        " ".join([command, *map(shlex.quote, paths)]), shell=True, cwd=repo, env=env,
+        cmd, shell=not paths, cwd=repo, env=env,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, errors="replace", check=False,
     )
