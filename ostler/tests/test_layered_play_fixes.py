@@ -3,13 +3,16 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from ostler import words
+from ostler.layered.play.asking import Asked
 from ostler.layered.play.beside import varied
 from ostler.layered.play.browser import seen
+from ostler.layered.play.calling import Came, send
 from ostler.layered.play.drawn import WORDS, Line
 from ostler.layered.play.draws import Unsaid
 from ostler.layered.play.memory import Memory
 from ostler.layered.play.page import Event, Sheet
 from ostler.layered.play.pages import OPEN, Pages
+from ostler.layered.play.session import Session
 
 
 class Row(words.Record):
@@ -94,3 +97,67 @@ def test_seen_extracts_text_from_table_cells_and_headers():
         Line(WORDS, "Active"),
         Line("button", "Edit"),
     ]
+
+
+class RefusedCommand(words.Result):
+    """Unknown command refused."""
+
+
+class UnknownCommand(words.Core):
+    """Refuse an unknown command."""
+
+    results = (RefusedCommand,)
+
+    def run(self):
+        outcome = RefusedCommand()
+        return outcome
+
+
+class AnythingElseCommand(words.Entry):
+    """Any other command."""
+
+    on = words.command
+    address = "anything else"
+    runs = UnknownCommand
+    answers = {RefusedCommand: words.Shows(words.command, exit=2)}
+
+
+class SampleService(words.Service):
+    """Sample service."""
+
+    entries = (AnythingElseCommand,)
+
+
+class ListCommand(words.Entry):
+    """Command taking list arguments."""
+
+    on = words.command
+    address = "tool WORDS"
+    takes = {
+        "words": words.From("argument", name="WORDS", of=words.Field(list[str])),
+        "mods": words.From("argument", name="--mods", of=words.Field(list[str])),
+        "ban": words.From("argument", name="--ban", of=words.Field(list[str])),
+    }
+
+
+def test_session_looks_excludes_anything_else(tmp_path: Any):
+    ns = {
+        "UnknownCommand": UnknownCommand,
+        "AnythingElseCommand": AnythingElseCommand,
+        "SampleService": SampleService,
+    }
+    session = Session(ns, tmp_path, cast(Any, None))
+    assert session.looks == []
+
+
+def test_send_command_expands_list_and_tuple_arguments():
+    seen_lines: list[list[str]] = []
+
+    class FakeApp:
+        def command(self, line: list[str], text: str = "", settings: Any = None) -> Came:
+            seen_lines.append(line)
+            return Came(0)
+
+    asked = Asked(ListCommand, {"words": ["a", "b"], "mods": ("m1", "m2"), "ban": []}, "")
+    send(asked, cast(Any, FakeApp()), ListCommand.takes)
+    assert seen_lines == [["tool", "a", "b", "--mods", "m1", "m2"]]

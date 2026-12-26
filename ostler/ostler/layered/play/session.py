@@ -80,7 +80,7 @@ class Session:
         service = wiring.sub_of(ns, words.Service)[0]
         self.entries: list[Any] = [entry for entry in service.entries if issubclass(entry, words.Entry)]
         self.screens = [entry for entry in self.entries if issubclass(entry, words.Screen)]
-        self.looks = [entry for entry in self.entries if core_of(entry) and not of_the_run(entry) and not cases.changes(ns, entry)]
+        self.looks = [entry for entry in self.entries if core_of(entry) and not of_the_run(entry) and entry.address != ANYTHING_ELSE and not cases.changes(ns, entry)]
         self.apart = [*self.screens, *(entry for entry in self.entries if of_the_run(entry))]
         self.unlogged = service.without.get("logs", "")
         self.logs = Logs(ns)

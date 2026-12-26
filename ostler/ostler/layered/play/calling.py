@@ -83,10 +83,19 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
         for word in asked.entry.address.split():
             value = given.pop(word, word)
             if value is not LEFT_OUT:
-                line.append(str(value))
+                if isinstance(value, (list, tuple)):
+                    line.extend(str(item) for item in value)
+                else:
+                    line.append(str(value))
         for name, value in given.items():
             if value is not LEFT_OUT and value is not False:
-                line += [name] if value is True else [name, str(value)]
+                if value is True:
+                    line.append(name)
+                elif isinstance(value, (list, tuple)):
+                    if value:
+                        line.extend([name, *(str(item) for item in value)])
+                else:
+                    line.extend([name, str(value)])
     line = asked.sent(line) if asked.sent else line
     said = " ".join([*(f"{name}={shlex.quote(value)}" for name, value in settings.items()), shlex.join(line)])
     return Sent(said + (f" < {brief(text)}" if text else ""), app.command(line, text, settings))
