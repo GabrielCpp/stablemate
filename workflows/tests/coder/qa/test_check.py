@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from workhorse_workflows.coder.qa.check import close_check, hold_tests, open_check, prove_tests, stored_check, without_generated
+from workhorse_workflows.coder.qa.check import accept_tests, close_check, hold_tests, open_check, prove_tests, stored_check, without_generated
 from workhorse_workflows.coder.review.value import RepoRange
 from workhorse_workflows.coder.qa.value import CheckProof, CheckRecord, QaCheckResult, QaDefect, QaRemark, StackCopy, StackTarget
 
@@ -258,3 +258,18 @@ def test_each_test_runs_against_the_copy_of_its_service(app: Path, spec: Path) -
     assert "Name the covered service" in unnamed.refused
     assert not proof.refused, proof.refused
     assert "served of-web" in hold_tests(LOG, proof.record, held).red[0]
+
+
+def test_an_accepted_test_file_is_not_flagged_again_until_it_changes_again(app: Path, spec: Path) -> None:
+    record = _proven(app, spec)
+    (app / TEST).write_text(RED.replace("== 3", "== 1"), encoding="utf-8")
+    _git(app, "commit", "-qam", "test: adjust total test")
+    changed = hold_tests(LOG, record, StackTarget()).changed
+    assert changed == [f"{app}/{TEST}"]
+
+    accepted = accept_tests(LOG, str(spec), changed)
+    assert hold_tests(LOG, accepted, StackTarget()).changed == []
+
+    (app / TEST).write_text(RED.replace("== 3", "== 2"), encoding="utf-8")
+    _git(app, "commit", "-qam", "test: adjust total test again")
+    assert hold_tests(LOG, accepted, StackTarget()).changed == [f"{app}/{TEST}"]

@@ -19,7 +19,7 @@ from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.join.join import Join
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
-from workhorse_workflows.coder.story_line.cases import cases_of, file_cases, moved_case
+from workhorse_workflows.coder.story_line.cases import cases_of, close_cases, file_cases, moved_case
 from workhorse_workflows.coder.story_line.proof import run_proof
 from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
@@ -197,6 +197,8 @@ class Coder(Workflow):
     def check(self, work: Work) -> Continue:
         """Play the story's books and the tests its reviewer left. What is red goes back to the builder."""
         outcome: Outcome = self.handoff(Qa, work=work)
+        if outcome.closed_cases:
+            close_cases(self._worklist, outcome.closed_cases)
         work = work.told("")
         if outcome.status == "passed" and outcome.checked:
             return Continue(outcome, self.close, work=work).because("green, and reviewed before")

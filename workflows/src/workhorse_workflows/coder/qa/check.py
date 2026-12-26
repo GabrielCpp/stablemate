@@ -1,6 +1,7 @@
 """What the checker left: its record, the tests it wrote, and the proof that each one fails on the builder's code."""
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -268,14 +269,32 @@ def red_test(defect: QaDefect, held: RecordProof) -> bool:
     return any(red.startswith(_red_head(defect)) for red in held.red)
 
 
+def _file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
+@blueprint.node
+def accept_tests(logger: logging.Logger, spec_dir: str, paths: list[str]) -> CheckRecord:
+    """Persist the SHA-256 hash of each accepted test file on the story's check record."""
+    record = stored_check(spec_dir)
+    if record is None:
+        raise RuntimeError(f"no check is open in {spec_dir}")
+    hashes = dict(record.accepted_hashes)
+    for path in paths:
+        hashes[path] = _file_hash(Path(path))
+    logger.info("accepted %d checker test file(s)", len(paths))
+    return _save(spec_dir, record.model_copy(update={"accepted_hashes": hashes}))
+
+
 @blueprint.node
 def hold_tests(logger: logging.Logger, record: CheckRecord, stack: StackTarget) -> RecordProof:
     """Compare the checker's tests with the commit that wrote them, and run each one again."""
     changed = [
-        f"{root}/{rel}"
+        full
         for root, rels in record.tests.items()
         for rel in rels
         if not _still_written(Path(root), rel, record.built[root], record.checked[root])
+        and record.accepted_hashes.get(full := f"{root}/{rel}") != _file_hash(Path(root) / rel)
     ]
     red: list[str] = []
     for defect in record.defects:
@@ -309,6 +328,7 @@ def remark_item(work: Work, remark: QaRemark) -> Item:
 
 __all__ = [
     "CHECK_FILE",
+    "accept_tests",
     "close_check",
     "defect_case",
     "hold_tests",

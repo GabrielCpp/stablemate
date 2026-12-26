@@ -191,6 +191,7 @@ class CheckRecord(CoderResult):
     built: dict[str, str] = {}
     checked: dict[str, str] = {}
     tests: dict[str, list[str]] = {}
+    accepted_hashes: dict[str, str] = {}
     defects: list[QaDefect] = []
     remarks: list[QaRemark] = []
     closed: bool = False

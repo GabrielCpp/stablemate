@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 from workhorse.pyflow.engine import RunEnv
 
-from coder.qa.test_flow import _add_web_book, _Agent, _Book, _flow, _review, _spec_dir, _Stack, _unmet, book, lane, stack
+from coder.qa.parked import _Resolve
+from coder.qa.test_flow import TEST_FILE, TEST_TEXT, _add_web_book, _Agent, _Book, _flow, _review, _spec_dir, _Stack, _unmet, book, lane, stack
 
 __all__ = ["book", "lane", "stack"]
 
@@ -96,3 +97,34 @@ def test_changed_criteria_have_the_story_reviewed_again(repaired: _Lane) -> None
     assert result.status == "passed", result
     assert not result.checked, result
     assert agent.calls == [], agent.calls
+
+
+def test_an_accepted_checker_test_edit_is_not_asked_again_on_the_next_qa_pass(
+    repaired: _Lane, resolve: _Resolve
+) -> None:
+    repaired.book(run=(1,))
+    agent = _Agent(repaired.repo, built="")
+    agent.build(TEST_FILE, TEST_TEXT.replace("False", "True"))
+
+    first = repaired.drive(agent)
+    assert first.status == "refix", first
+    assert len(resolve.asked) == 1, resolve.asked
+    assert len(first.closed_cases) == 1, first.closed_cases
+
+    repaired.book()
+    second = repaired.drive(_Agent(repaired.repo, built=""))
+
+    assert second.status == "passed", second
+    assert len(resolve.asked) == 1, resolve.asked
+    assert second.closed_cases == first.closed_cases
+
+
+def test_passing_checker_tests_report_closed_cases_on_refix_and_pass(repaired: _Lane) -> None:
+    repaired.book(run=(1,))
+    refixed = repaired.drive(_Agent(repaired.repo, built=""))
+
+    repaired.book()
+    passed = repaired.drive(_Agent(repaired.repo, built=""))
+
+    assert refixed.status == "refix" and len(refixed.closed_cases) == 1, refixed
+    assert passed.status == "passed" and passed.closed_cases == refixed.closed_cases, passed

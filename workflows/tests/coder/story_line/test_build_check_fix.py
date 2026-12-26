@@ -286,3 +286,30 @@ def test_a_journey_red_on_the_new_base_goes_back_to_the_last_story_and_the_branc
     assert "acme.api Follow a link" in told and "/r/report.md" in told, told
     assert not finished[-1], "the reopened story still read as finished when dev began"
     assert sub.join_seen[0].branch == sub.ship_seen[0].branch
+
+
+def test_closed_cases_from_qa_are_dropped_from_the_next_dev_turn(
+    epic: Callable[..., Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = epic()
+    sub = _Sub(repo).install(monkeypatch)
+    sub.reviews = [Outcome(status="refix", cases=[_case("STORY-1", 1), _case("STORY-1", 2)], checked=True)]
+    sub.checks = [
+        Outcome(status="passed"),
+        Outcome(status="refix", problems=["the play is red"], closed_cases=["STORY-1/case-1"], checked=True),
+        Outcome(status="passed", closed_cases=["STORY-1/case-2"], checked=True),
+    ]
+    run_env = env()
+
+    drive_flow(Coder(), run_env, _Agent())
+
+    assert [d.work.problems for d in sub.calls_to("Dev")] == [
+        [],
+        [_line("STORY-1", 1), _line("STORY-1", 2)],
+        [_line("STORY-1", 2), "the play is red"],
+    ]
+    settled = {it.id: it.status for it in work.worklist(run_env.writer.run_dir).items(CASE)}
+    assert settled == {"STORY-1/case-1": "done", "STORY-1/case-2": "done"}, settled

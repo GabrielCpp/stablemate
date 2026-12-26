@@ -40,6 +40,7 @@ class Outcome(BaseModel):
 
     status: Literal["passed", "refix"]
     cases: list[Item] = []
+    closed_cases: list[str] = []
     problems: list[str] = []
     remarks: list[Item] = []
     checked: bool = False
