@@ -8,7 +8,7 @@ from typing import ClassVar
 from pydantic import PositiveInt
 from workhorse import gates
 from workhorse import worklist as wl
-from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed
+from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed, churn_detector
 from workhorse_workflows.author.epic_split.epic_split import EpicSplit
 from workhorse_workflows.author.epic_split.value import Epic, Epics
 from workhorse_workflows.author.judge.judge import Judge
@@ -19,7 +19,6 @@ from workhorse_workflows.author.request.request import read_request, select_mile
 from workhorse_workflows.author.story_split.design import undelivered
 from workhorse_workflows.author.story_split.story_split import StorySplit
 from workhorse_workflows.author.story_split.value import Stories
-from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.resolve.resolution import read_gate
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
 from workhorse_workflows.kit.answer import answer_below
