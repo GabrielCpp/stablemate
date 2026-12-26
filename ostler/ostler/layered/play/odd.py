@@ -10,7 +10,8 @@ from urllib.parse import parse_qsl, urlencode
 from ostler import words
 from ostler.layered import wiring
 from ostler.layered.play.asking import LEFT_OUT, WHOLE, Asked, Request, place_name
-from ostler.layered.play.cases import Picker, accepted
+from ostler.layered.play.calling import _option_words
+from ostler.layered.play.cases import Picker, accepted, other_accepted
 from ostler.layered.play.draws import Unsaid
 
 METHODS = ("PATCH", "DELETE", "PUT", "POST", "GET")
@@ -89,6 +90,8 @@ class Oddly:
         first = sends[name]
         last = next((value for value in (accepted(source, self.pick.fresh(source.k.get("of"))) for _ in range(3)) if value != first), None)
         if last is None:
+            last = other_accepted(source, first)
+        if last is None:
             raise Unsaid(f"two good values for {name}")
         sends[name] = last if counts == "last" else first
         named = place_name(name, source)
@@ -162,12 +165,26 @@ class Oddly:
             return Asked(entry, sends, why, ends=None if told == passes else told, sent=change)
 
         yield ends(f"with {UNKNOWN}", read["unknown"], "ignored", lambda line: [*line, UNKNOWN])
-        name = next((each for each in named if self.base(entry)[each] not in (LEFT_OUT, True, False)), None)
-        if name is None:
+        base = self.base(entry)
+        present = [each for each in named if base[each] not in (LEFT_OUT, True, False)]
+        if not present:
             return
-        typed = place_name(name, self.source(entry, name))
+        eq_name = next((each for each in present if not isinstance(base[each], (list, tuple))), present[0])
+        typed = place_name(eq_name, self.source(entry, eq_name))
         yield ends(f"with {typed}=", read["equals"], "read", lambda line: joined(line, typed))
-        yield self.twice(entry, name, lambda option, first, last: lambda line: doubled(line, option, first, last))
+        ordered = [each for each in present if not isinstance(base[each], (list, tuple))] + [
+            each for each in present if isinstance(base[each], (list, tuple))
+        ]
+        last_error: Unsaid | None = None
+        for each in ordered:
+            repeat = bool(self.source(entry, each).k.get("repeat"))
+            try:
+                yield self.twice(entry, each, lambda option, first, last, r=repeat: lambda line: doubled(line, option, first, last, repeat=r))
+                return
+            except Unsaid as err:
+                last_error = err
+        if last_error is not None:
+            raise last_error
 
 
 def same(one: str, other: str) -> bool:
@@ -206,6 +223,9 @@ def joined(line: list[str], option: str) -> list[str]:
     return [*line[:at], f"{option}={line[at + 1]}", *line[at + 2 :]]
 
 
-def doubled(line: list[str], option: str, first: Any, last: Any) -> list[str]:
+def doubled(line: list[str], option: str, first: Any, last: Any, *, repeat: bool = False) -> list[str]:
     at = line.index(option)
-    return [*line[:at], option, str(first), option, str(last), *line[at + 2 :]]
+    span = (2 * len(first) if repeat else 1 + len(first)) if isinstance(first, (list, tuple)) else 2
+    first_words = _option_words(option, first, repeat=repeat)
+    last_words = _option_words(option, last, repeat=repeat)
+    return [*line[:at], *first_words, *last_words, *line[at + span :]]

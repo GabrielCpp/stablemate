@@ -121,7 +121,12 @@ def fits(asked: Any, value: Any) -> bool:
     if isinstance(kind, str):
         return value in wanted.of
     if isinstance(kind, list):
-        return isinstance(value, (list, tuple))
+        if not isinstance(value, (list, tuple)):
+            return False
+        most = facts.get("longest", facts.get("most"))
+        if len(value) < facts.get("least", 0):
+            return False
+        return most is None or len(value) <= most
     if kind is float and isinstance(value, int) and not isinstance(value, bool):
         value = float(value)
     if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):

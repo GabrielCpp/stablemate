@@ -34,6 +34,9 @@ class Picker:
             asked = source.k.get("of")
             if self.derived(entry, name, source):
                 continue
+            if source.of[0] == "argument" and "starts" in source.k and source.k["starts"] is None:
+                out[name] = LEFT_OUT
+                continue
             known = self.known(asked) if self.points(entry, asked) else []
             if source.of[0] == "argument" and "starts" not in source.k:
                 known = [one for one in known if not (isinstance(one, (list, tuple)) and not one)]
@@ -126,7 +129,8 @@ class Picker:
         if isinstance(kind, str):
             return wanted.of[self.number % len(wanted.of)]
         if isinstance(kind, list):
-            return [self.fresh(kind[0])]
+            count = max(1, wanted.k.get("least", 1))
+            return [self.fresh(kind[0]) for _ in range(count)]
         if wanted.k.get("drawn"):
             return self.unknown(wanted)
         if kind is bool:
@@ -249,14 +253,35 @@ def accepted(source: words.From, value: Any) -> Any:
     wanted = root(asked) if isinstance(asked, words.Field) else asked
     if source.of[0] in TYPED and isinstance(wanted, words.Field) and wanted.of and isinstance(wanted.of[0], list):
         items = value if isinstance(value, list) else [value]
-        if items and all(isinstance(item, str) and check(item) is not None for item in items):
+        least = max(1, wanted.k.get("least", 1))
+        if len(items) >= least and all(isinstance(item, str) and check(item) is not None for item in items):
             return items
-        example = next((one for one in examples(source, (str,)) if check(one) is not None), None)
-        return [example] if example is not None else value
+        passing = [one for one in examples(source, (str,)) if check(one) is not None]
+        if passing:
+            return [passing[index % len(passing)] for index in range(least)]
+        return value
     kind = str if source.of[0] in TYPED else type(value)
     if isinstance(value, kind) and check(value):
         return value
     return next((one for one in examples(source, (kind,)) if check(one)), value)
+
+
+def other_accepted(source: words.From, first: Any) -> Any | None:
+    """Another example of the input's rule that passes and differs from `first`."""
+    check = source.k.get("check")
+    if check is None:
+        return None
+    asked = source.k.get("of")
+    wanted = root(asked) if isinstance(asked, words.Field) else asked
+    if source.of[0] in TYPED and isinstance(wanted, words.Field) and wanted.of and isinstance(wanted.of[0], list):
+        least = max(1, wanted.k.get("least", 1))
+        for one in examples(source, (str,)):
+            candidate = [one] * least
+            if check(one) is not None and candidate != first:
+                return candidate
+        return None
+    kind = str if source.of[0] in TYPED else type(first)
+    return next((one for one in examples(source, (kind,)) if check(one) and one != first), None)
 
 
 def captured(ns: dict[str, Any], memory: Memory) -> Iterator[tuple[Any, Any]]:
