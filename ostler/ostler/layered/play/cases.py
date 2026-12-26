@@ -35,6 +35,8 @@ class Picker:
             if self.derived(entry, name, source):
                 continue
             known = self.known(asked) if self.points(entry, asked) else []
+            if source.of[0] == "argument" and "starts" not in source.k:
+                known = [one for one in known if not (isinstance(one, (list, tuple)) and not one)]
             out[name] = known[-1] if known else accepted(source, self.fresh(asked))
         if wiring.gates(self.ns, entry) and self._gate_end(entry, out) is not None:
             for candidate in self._gate_candidates(entry, out):
@@ -243,6 +245,14 @@ def accepted(source: words.From, value: Any) -> Any:
     check = source.k.get("check")
     if check is None or not isinstance(value, (str, bytes, dict, list)):
         return value
+    asked = source.k.get("of")
+    wanted = root(asked) if isinstance(asked, words.Field) else asked
+    if source.of[0] in TYPED and isinstance(wanted, words.Field) and wanted.of and isinstance(wanted.of[0], list):
+        items = value if isinstance(value, list) else [value]
+        if items and all(isinstance(item, str) and check(item) is not None for item in items):
+            return items
+        example = next((one for one in examples(source, (str,)) if check(one) is not None), None)
+        return [example] if example is not None else value
     kind = str if source.of[0] in TYPED else type(value)
     if isinstance(value, kind) and check(value):
         return value

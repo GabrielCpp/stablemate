@@ -98,7 +98,9 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
                 slot = positions[before]
             else:
                 slot = len(words_in)
-            placed.setdefault(slot, []).extend(_option_words(place, value))
+            placed.setdefault(slot, []).extend(
+                _option_words(place, value, repeat=bool(sources[name].k.get("repeat")))
+            )
         line = []
         for index, word in enumerate(words_in):
             line.extend(placed.get(index, ()))
@@ -114,13 +116,17 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
     return Sent(said + (f" < {brief(text)}" if text else ""), app.command(line, text, settings))
 
 
-def _option_words(name: str, value: Any) -> list[str]:
+def _option_words(name: str, value: Any, *, repeat: bool = False) -> list[str]:
     if value is LEFT_OUT or value is False:
         return []
     if value is True:
         return [name]
     if isinstance(value, (list, tuple)):
-        return [name, *(str(item) for item in value)] if value else []
+        if not value:
+            return []
+        if repeat:
+            return [word for item in value for word in (name, str(item))]
+        return [name, *(str(item) for item in value)]
     return [name, str(value)]
 
 
@@ -144,7 +150,7 @@ def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
     method, _, path = (asked.other or asked.entry.address).partition(" ")
     path = BLANK.sub(lambda found: quote(str(parts["path"][found[1]]), safe=""), path)
     if parts["query"]:
-        path += f"?{urlencode(parts['query'])}"
+        path += f"?{urlencode(parts['query'], doseq=True)}"
     headers = {name: str(value) for name, value in parts["header"].items()}
     if parts["cookie"]:
         headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in parts["cookie"].items())

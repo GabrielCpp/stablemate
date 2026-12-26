@@ -135,11 +135,26 @@ def fits(asked: Any, value: Any) -> bool:
     return not (isinstance(value, str) and shape and "drawn" not in facts and not re.fullmatch(shape, value))
 
 
+def _list_field(asked: Any) -> bool:
+    wanted = root(asked) if isinstance(asked, words.Field) else asked
+    kind = wanted.of[0] if isinstance(wanted, words.Field) and wanted.of else str
+    return isinstance(kind, list)
+
+
 def read(asked: Any, came: Any, place: str) -> Any:
     """A value as its field types it. Everything on an address or a command line comes as text."""
     wanted = root(asked) if isinstance(asked, words.Field) else asked
-    kind = wanted.of[0] if isinstance(wanted, words.Field) and wanted.of else str
-    if place not in TYPED or not isinstance(came, str) or kind in (str, bytes) or isinstance(kind, str):
+    kind = wanted.of[0] if isinstance(wanted, words.Field) and wanted.of else wanted if isinstance(wanted, type) else str
+    if place not in TYPED:
+        return came
+    if isinstance(kind, list):
+        elem = kind[0] if kind else str
+        if isinstance(came, (list, tuple)):
+            return [read(elem, item, place) for item in came]
+        if isinstance(came, str):
+            return [read(elem, came, place)]
+        return came
+    if not isinstance(came, str) or kind in (str, bytes) or isinstance(kind, str):
         return came
     try:
         return YES[came.lower()] if kind is bool else kind(came) if kind in (int, float) else came
@@ -168,7 +183,12 @@ def taken_in(takes: dict[str, Any], sends: dict[str, Any]) -> tuple[dict[str, An
         value = read(asked, came, place)
         check = source.k.get("check")
         if check is not None:
-            value = check(str(came)) if place in TYPED else check(value) if typed(asked, value) else None
+            if place in TYPED and _list_field(asked):
+                items = came if isinstance(came, (list, tuple)) else [came]
+                checked = [check(str(item)) for item in items]
+                value = None if any(item is None for item in checked) else checked
+            else:
+                value = check(str(came)) if place in TYPED else check(value) if typed(asked, value) else None
         if not fits(asked, value):
             if wrong is not None:
                 return {**given, name: came}, wrong

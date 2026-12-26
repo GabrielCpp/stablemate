@@ -62,6 +62,7 @@ class Act(Said):
     starts="value when nobody gave one",
     check="a rule from what came to the value. An address, a header or a command line always gives it text. None means it is wrong. The limits of the field are looked at after it",
     before="where an option stands on a command line before a word of the address: that word, or a word position (1 is right after the program)",
+    repeat="True when a list option is passed once per item, as in '--tag a --tag b'",
 )
 class From(Said):
     PLACES = ("path", "query", "header", "body", "cookie", "argument", "input", "environment", "message", "held")
@@ -71,6 +72,8 @@ class From(Said):
             near(f"From({place!r})", self.PLACES)
         if "before" in facts and not (isinstance(facts["before"], str) or (isinstance(facts["before"], int) and not isinstance(facts["before"], bool) and facts["before"] >= 0)):
             raise Refused("From(before=) is a word of the address, or a word position from 0")
+        if "repeat" in facts and not isinstance(facts["repeat"], bool):
+            raise Refused("From(repeat=) is True or False")
         super().__init__(place, **facts)
 
 
