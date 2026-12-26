@@ -286,11 +286,15 @@ class Telemetry:
     ) -> None: ...
 
 
-_NullTelemetry = Telemetry
-_NULL: Telemetry = Telemetry()
+class NullTelemetry(Telemetry):
+    """Explicit no-op telemetry used when no OTel collector is configured."""
 
 
-class UsageRecorder(_NullTelemetry):
+_NullTelemetry = NullTelemetry
+_NULL: Telemetry = NullTelemetry()
+
+
+class UsageRecorder(NullTelemetry):
     """Telemetry that exports nothing and keeps each turn's usage for the caller to read."""
 
     def __init__(self) -> None:
@@ -391,7 +395,7 @@ def resource_attributes(
 
 def _build(
     workflow: str, run_id: str, run_dir: str | None, settings: OtelSettings, workspace: str
-) -> _Telemetry | None:
+) -> OtelTelemetry | None:
     try:
         from opentelemetry import trace as trace_api
         from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
@@ -438,7 +442,7 @@ def _build(
         if logger_provider is not None:
             logger_provider.shutdown()
 
-    telemetry = _Telemetry(
+    telemetry = OtelTelemetry(
         trace_api,
         tracer_provider.get_tracer("workhorse"),
         meter_provider.get_meter("workhorse"),
@@ -690,17 +694,10 @@ _LEVELS = {
 }
 
 
-class _Telemetry(Telemetry):
+class OtelTelemetry(Telemetry):
     """The per-run span/metric state behind the module-level facade."""
 
-    def __init__(
-        self,
-        trace_api: Any,
-        tracer: Any,
-        meter: Any,
-        shutdown: Any,
-        heartbeat_every_s: float,
-    ) -> None:
+    def __init__(self, trace_api: Any, tracer: Any, meter: Any, shutdown: Any, heartbeat_every_s: float) -> None:
         self._trace = trace_api
         self._tracer = tracer
         self._shutdown = shutdown

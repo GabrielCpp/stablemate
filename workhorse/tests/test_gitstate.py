@@ -257,7 +257,7 @@ class _FakeMeter:
 def _spans() -> tuple:
     """A `_Telemetry` over fake SDK objects — the same shape tests/test_otel.py uses, kept local so this file stays standalone-runnable."""
     tracer = _FakeTracer()
-    t = otel._Telemetry(
+    t = otel.OtelTelemetry(
         _FakeTraceApi, tracer, _FakeMeter(), lambda: None,
         otel.OtelSettings().heartbeat_every_s,
     )

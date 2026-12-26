@@ -55,7 +55,7 @@ def test_otel_shutdown_stops_metrics_before_traces(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(sdk_metrics, "MeterProvider", _MeterProvider)
     monkeypatch.setattr(metric_export, "PeriodicExportingMetricReader", lambda *a, **k: object())
     monkeypatch.setattr(otel, "_build_logs", lambda _res, _ep: None)
-    monkeypatch.setattr(otel, "_Telemetry", _FakeTelemetry)
+    monkeypatch.setattr(otel, "OtelTelemetry", _FakeTelemetry)
 
     from workhorse import logsetup
 

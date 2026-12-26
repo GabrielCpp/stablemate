@@ -114,7 +114,7 @@ class FakeMeter:
 def _telemetry() -> tuple:
     tracer, meter = FakeTracer(), FakeMeter()
     shutdown = {"called": False}
-    t = otel._Telemetry(
+    t = otel.OtelTelemetry(
         FakeTraceApi,
         tracer,
         meter,
@@ -544,7 +544,7 @@ def test_every_export_states_the_active_state_for_a_reconnected_collector():
     reader = InMemoryMetricReader()
     meters = MeterProvider(metric_readers=[reader])
     traces = TracerProvider()
-    telemetry = otel._Telemetry(trace, traces.get_tracer("test"), meters.get_meter("test"),
+    telemetry = otel.OtelTelemetry(trace, traces.get_tracer("test"), meters.get_meter("test"),
                                 lambda: None, 30)
     try:
         telemetry.state_start("review", 1)
@@ -574,7 +574,7 @@ def test_exported_operator_wait_has_no_active_series_after_answer():
     reader = InMemoryMetricReader()
     meters = MeterProvider(metric_readers=[reader])
     traces = TracerProvider()
-    telemetry = otel._Telemetry(trace, traces.get_tracer("test"), meters.get_meter("test"),
+    telemetry = otel.OtelTelemetry(trace, traces.get_tracer("test"), meters.get_meter("test"),
                                 lambda: None, 30)
     try:
         token = telemetry.wait_start("operator", "review", "/run/gate.md", "Proceed?")
@@ -1111,7 +1111,7 @@ def test_exported_node_active_leaves_no_stale_series_after_label_change_or_unwin
     reader = InMemoryMetricReader()
     meters = MeterProvider(metric_readers=[reader])
     traces = TracerProvider()
-    telemetry = otel._Telemetry(
+    telemetry = otel.OtelTelemetry(
         trace, traces.get_tracer("test"), meters.get_meter("test"), lambda: None, 30
     )
     try:
@@ -1154,7 +1154,7 @@ def test_delta_counter_heartbeats_only_export_the_current_block_state():
     )
     meters = MeterProvider(metric_readers=[reader])
     traces = TracerProvider()
-    telemetry = otel._Telemetry(
+    telemetry = otel.OtelTelemetry(
         trace, traces.get_tracer("test"), meters.get_meter("test"), lambda: None, 30
     )
     try:
@@ -1257,7 +1257,7 @@ def _real_telemetry() -> tuple:
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    t = otel._Telemetry(
+    t = otel.OtelTelemetry(
         trace,
         provider.get_tracer("test"),
         FakeMeter(),
