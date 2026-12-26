@@ -1,5 +1,29 @@
 # Changelog
 
+## [5.1.0](https://github.com/GabrielCpp/stablemate/compare/saddlebag-v5.0.0...saddlebag-v5.1.0) (2026-12-26)
+
+
+### Features
+
+* **core:** let a manifest name behaviour pages and words of one meaning ([771222f](https://github.com/GabrielCpp/stablemate/commit/771222f2b3d3d8fb85b9983e2f75d17967da2f86))
+* **saddlebag:** serve kept SSH keys to ssh from the keyring or Vault ([ffa85b9](https://github.com/GabrielCpp/stablemate/commit/ffa85b9a9aacd0415ef52fce318047186a242db2))
+* **saddlebag:** set up a device to log in with the kept SSH key ([7ab5d8c](https://github.com/GabrielCpp/stablemate/commit/7ab5d8c6e8ace427dd03a3badea1df0b95439cc1))
+
+
+### Bug Fixes
+
+* **core:** give a nested service its own book folder ([9becac8](https://github.com/GabrielCpp/stablemate/commit/9becac8f9cd306069d4dffd6374a8de448c70e6d))
+* **core:** keep a member's own folder in a run's worktree ([b79b022](https://github.com/GabrielCpp/stablemate/commit/b79b022af6953653920602e5f8a5bd7fd5ed534b))
+* **saddlebag:** finish every device change that was cut short ([8440ff3](https://github.com/GabrielCpp/stablemate/commit/8440ff3788ee1828d14fcb5de38ec2b5c9fa722e))
+* **saddlebag:** have doctor name an SSH key the keyring lost ([60c514f](https://github.com/GabrielCpp/stablemate/commit/60c514f1e9bc479501b6d8fe0b39f92aac02b141))
+* **saddlebag:** keep the newest word on each device ([8df519a](https://github.com/GabrielCpp/stablemate/commit/8df519a9ebe9978f1e92f68ff8c6124ff8327ca3))
+* **saddlebag:** renew a vault token before what is left of it ends ([b22b245](https://github.com/GabrielCpp/stablemate/commit/b22b245e8177d8a5ab5023d5f582470a315f4d5d))
+
+
+### Code Refactoring
+
+* **saddlebag:** reuse stablemate_core cli_errors runner ([4b47c43](https://github.com/GabrielCpp/stablemate/commit/4b47c430a573963f789d2672d05b497d4b65b25a))
+
 ## [5.0.0](https://github.com/GabrielCpp/stablemate/compare/saddlebag-v4.0.0...saddlebag-v5.0.0) (2026-11-27)
 
 

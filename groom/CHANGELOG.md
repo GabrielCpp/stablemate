@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.5.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.4.0...groom-v2.5.0) (2026-12-26)
+
+
+### Features
+
+* **groom:** run a workflow on another machine and follow it here ([ca2098e](https://github.com/GabrielCpp/stablemate/commit/ca2098e7846fcbb8f41e8585aa80baf45cfb9eab))
+* **groom:** unfold a work item into its steps in the terminal ([4d34fb1](https://github.com/GabrielCpp/stablemate/commit/4d34fb157e58d5001f662c886ddcc5c15f178bd8))
+* **groom:** unfold a work item into its steps on the run page ([c15c8fe](https://github.com/GabrielCpp/stablemate/commit/c15c8fe5fce8ba4e877b46d2b652a7a25fd3d9a5))
+
+
+### Bug Fixes
+
+* **groom:** keep the terminal up on a server that sends no item steps ([7362265](https://github.com/GabrielCpp/stablemate/commit/73622653785fea30d99c7a8eeb37268ddb84b356))
+* **groom:** tell a search that broke from one that found nothing ([db6e407](https://github.com/GabrielCpp/stablemate/commit/db6e407fd0503769ac5a39daa4e3d3c64333ff59))
+* **workhorse:** answer and act on a control request at any moment ([03a60c1](https://github.com/GabrielCpp/stablemate/commit/03a60c1b70aa521d71ec829fb067c95a36c2df9e))
+
 ## [2.4.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.3.0...groom-v2.4.0) (2026-11-30)
 
 
