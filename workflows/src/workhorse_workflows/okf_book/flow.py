@@ -101,7 +101,7 @@ class KeepBooks(Workflow):
         chain = f"{BOOK}:{service}"
         dirs = [self.app] if self.app != self.root else None
         try:
-            reply = self.agent(KEEP_PROMPT, returns=OwnerReply, power="high", timeout=float("inf"), args=args, cwd=self.root, add_dirs=dirs, session=chain)
+            reply = self.agent(KEEP_PROMPT, returns=OwnerReply, power="medium", timeout=float("inf"), args=args, cwd=self.root, add_dirs=dirs, session=chain)
         except (OutputParseError, AgentTurnFailed, AgentTimeout) as ended:
             self.logger.warning("the turn on %s ended without a reply: %s", service, ended)
             self.reset_session(chain)
