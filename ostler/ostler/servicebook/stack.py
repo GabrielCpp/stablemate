@@ -395,5 +395,5 @@ def read_stack(
                                  body.get("scheme", "http"), bool(body.get("once")), bool(body.get("program")),
                                  bool(body.get("desktop") or body.get("mobile")), tuple(body.get("needs") or ()), tuple(body.get("outputs") or ()),
                                  body.get("forwards") or {}, tuple(body.get("serves") or ()), tuple(body.get("keeps") or ()),
-                                 tuple(body.get("stands_in_for") or ()), tuple(body.get("coverage") or ()), tuple(body.get("works_out") or ()))
+                                 tuple(body.get("stands_in_for") or ()), tuple(body.get("coverage") or ()), tuple(body.get("works_out") or ()), tuple(body.get("signs_in") or ()))
     return stack

@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from itertools import islice, product
 from typing import Any
 
 from ostler import words
 from ostler.layered import walking, wiring
 from ostler.layered.links import core_of, root
-from ostler.layered.play.asking import LEFT_OUT, TYPED, WHOLE, Asked, fits, named_in_body, place_name
+from ostler.layered.play.asking import LEFT_OUT, TYPED, WHOLE, Asked, fits, named_in_body, place_name, taken_in
 from ostler.layered.play.draws import COUNTED_FROM, Unsaid, fitting
 from ostler.layered.play.expecting import arounds
 from ostler.layered.play.memory import KEPT_BY_THE_APP, Memory, usual
+from ostler.layered.play.running import run
 
 ADDS = ("add", "write", "append", "add or change")
 WIDE = "\N{GRINNING FACE}"
@@ -23,6 +25,7 @@ class Picker:
     def __init__(self, ns: dict[str, Any], memory: Memory) -> None:
         self.ns, self.memory, self.number = ns, memory, 0
         self.shared: set[str] = set()
+        self.shared_gates: set[tuple[Any, Any]] = set()
         self.captured = list(captured(ns, memory))
 
     def base(self, entry: Any) -> dict[str, Any]:
@@ -33,7 +36,51 @@ class Picker:
                 continue
             known = self.known(asked) if self.points(entry, asked) else []
             out[name] = known[-1] if known else accepted(source, self.fresh(asked))
+        if wiring.gates(self.ns, entry) and self._gate_end(entry, out) is not None:
+            for candidate in self._gate_candidates(entry, out):
+                if self._gate_end(entry, candidate) is None:
+                    return candidate
         return out
+
+    def _gate_end(self, entry: Any, sends: dict[str, Any]) -> type | None:
+        gates = wiring.gates(self.ns, entry)
+        if not gates:
+            return None
+        around = arounds(self.ns, entry)
+        kept = self.memory.snapshot()
+        given: dict[str, Any] = {}
+        try:
+            for core, lets in gates:
+                for each in around:
+                    taken, wrong = taken_in(each.takes or {}, sends)
+                    given.update(taken)
+                    if wrong is not None:
+                        return wrong
+                result = run(core, given, self.memory)
+                if type(result) is not lets:
+                    return type(result)
+                given.update(vars(result))
+            return None
+        except Unsaid:
+            return Unsaid
+        finally:
+            self.memory.restore(kept)
+
+    def _gate_candidates(self, entry: Any, base: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        around_names = {name for each in arounds(self.ns, entry) for name in (each.takes or {})}
+        choices: list[tuple[str, list[Any]]] = []
+        for name, source in self.inputs(entry).items():
+            if name not in around_names or self.derived(entry, name, source):
+                continue
+            asked = source.k.get("of")
+            values = list(reversed(self.known(asked))) if self.points(entry, asked) else []
+            if values:
+                choices.append((name, values))
+        if not choices:
+            return
+        names = [name for name, _ in choices]
+        for combo in islice(product(*(values for _, values in choices)), 50):
+            yield {**base, **dict(zip(names, combo, strict=True))}
 
     def derived(self, entry: Any, name: str, source: words.From) -> bool:
         """Whether an input is the text of a body whose names the entry takes too."""
@@ -115,6 +162,33 @@ class Picker:
                 sends = self.base(entry)
                 sends[name] = value
                 yield Asked(entry, sends, f"{source.k.get('name', name)} {why}")
+        yield from self._gate_refusals(entry)
+
+    def _gate_refusals(self, entry: Any) -> Iterator[Asked]:
+        gates = wiring.gates(self.ns, entry)
+        if not gates:
+            return
+        own_answers = set(getattr(entry, "answers", None) or {})
+        wanted: dict[type, Any] = {}
+        for core, lets in gates:
+            for end in core.results:
+                if end is lets:
+                    continue
+                if end not in own_answers and (core, end) in self.shared_gates:
+                    continue
+                wanted.setdefault(end, core)
+        if not wanted:
+            return
+        base = self.base(entry)
+        for candidate in self._gate_candidates(entry, base):
+            hit = self._gate_end(entry, candidate)
+            if hit in wanted:
+                core = wanted.pop(hit)
+                if hit not in own_answers:
+                    self.shared_gates.add((core, hit))
+                yield Asked(entry, candidate, f"refused by {hit.__name__}")
+                if not wanted:
+                    return
 
     def values(self, name: str, source: words.From) -> Iterator[tuple[str, Any]]:
         place, asked = source.of[0], source.k.get("of")

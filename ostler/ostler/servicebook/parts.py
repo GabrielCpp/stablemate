@@ -24,6 +24,7 @@ class Part:
     stands_in_for: tuple[str, ...] = ()
     coverage: tuple[str, ...] = ()
     works_out: tuple[str, ...] = ()
+    signs_in: tuple[str, ...] = ()
 
 
 @dataclass

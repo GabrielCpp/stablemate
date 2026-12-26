@@ -50,7 +50,7 @@ def run(root: Path, args: argparse.Namespace) -> int:
     if lost := sorted(only - {name for name, value in ns.items() if isinstance(value, type) and issubclass(value, words.Entry)}):
         return refused(f"{args.service} has no entry {', '.join(lost)}")
     with staged(root, args, ns) as (app, window):
-        played = Session(ns, folder, app, app.settings(ns), app.outside(), window).play(only)
+        played = Session(ns, folder, app, app.settings(ns), app.outside(), window, signing_in=app.signing_in()).play(only)
         if not only:
             code.compare_rules(app, ns, played)
             code.lines_left(app, lambda: changes.opened(root, args).in_book(), played)
@@ -77,7 +77,7 @@ def look(root: Path, args: argparse.Namespace) -> int:
     with staged(root, args, ns) as (app, window):
         assert window is not None
         camera = Camera(folder / "look", window, looks)
-        played = Session(ns, folder, app, app.settings(ns), app.outside(), window, camera).play(only or pages)
+        played = Session(ns, folder, app, app.settings(ns), app.outside(), window, camera, signing_in=app.signing_in()).play(only or pages)
         camera.files(app.homes())
     wrong = [f"not taken  {each.entry}, {each.step}: the page is not what the book says" for each in played.findings if each.entry in pages]
     unseen = [f"not judged  {each}" for each in played.unsaid if each.partition(":")[0] in pages]

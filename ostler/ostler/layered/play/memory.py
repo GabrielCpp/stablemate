@@ -12,6 +12,7 @@ from ostler import words
 from ostler.layered.links import blank, many, root
 from ostler.layered.play.companies import Companies, Reply, columns, name_of
 from ostler.layered.play.draws import Draws, Unsaid
+from ostler.layered.play.signin import Signer
 
 EMPTY = "nothing"
 TAKEN = "taken"
@@ -39,13 +40,14 @@ class Call:
 
 
 class Memory:
-    def __init__(self, book: Path) -> None:
+    def __init__(self, book: Path, signer: Signer | None = None) -> None:
         self.outside = Companies(book)
         self.draws = Draws()
         self.tables: dict[type, list[dict[str, Any]]] = {}
         self.told: dict[Any, Any] = {}
         self.sent: list[Call] = []
         self.settings: dict[Any, Any] = {}
+        self.signer = signer
 
     def snapshot(self) -> tuple[Any, ...]:
         return copy.deepcopy(self.tables), self.draws.count, self.draws.last, len(self.sent), copy.deepcopy(self.outside.changed)
@@ -73,6 +75,8 @@ class Memory:
 
     def known(self, field: Any) -> list[Any]:
         """Every value of one field that stands in a place, the newest last."""
+        if self.signer is not None:
+            self.signer.fill(self.tables, self.draws, field)
         out = []
         for place, rows in self.tables.items():
             for name, kept in columns(place).items():
@@ -160,13 +164,18 @@ class Memory:
 
     def _changed(self, kind: Any, given: dict[str, Any], hit: list[dict[str, Any]]) -> Reply:
         keys = self._keys(kind, given)
+        written: set[str] = set()
         for row in hit:
             for column in _writes(kind, given):
                 name = name_of(kind.to, column)
                 if name in given and name not in keys:
                     row[name] = given[name]
+                    written.add(name)
                 elif isinstance(column.of[0], words.Field) and root(column.of[0]).k.get("drawn") and name not in given:
                     row[name] = self.draws.draw(column.of[0])
+                    written.add(name)
+        if self.signer is not None:
+            self.signer.invalidate(kind.to, hit, written)
         return self._told(kind, hit)
 
     def _keys(self, kind: Any, given: Mapping[str, Any]) -> list[str]:

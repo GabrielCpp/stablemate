@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from ostler.layered.play.odd import Oddly
 from ostler.layered.play.outside import Outside, refuse_unknown
 from ostler.layered.play.pages import Pages
 from ostler.layered.play.showing import told_as
+from ostler.layered.play.signin import Signer
 from ostler.layered.unplayed import ends_of, reason, reasons
 
 ANYTHING_ELSE = "anything else"
@@ -68,10 +69,11 @@ class Played:
 
 class Session:
     def __init__(self, ns: dict[str, Any], book: Path, app: App, settings: dict[Any, Any] | None = None,
-                 outside: Outside | None = None, window: Window | None = None, camera: Camera | None = None) -> None:
+                 outside: Outside | None = None, window: Window | None = None, camera: Camera | None = None,
+                 signing_in: Callable[[str], Came] | None = None) -> None:
         self.camera = camera
         self.ns, self.app, self.outside, self.window = ns, app, outside, window
-        self.memory = Memory(book)
+        self.memory = Memory(book, Signer(signing_in) if signing_in is not None else None)
         self.memory.settings = settings or {}
         self.pick = cases.Picker(ns, self.memory)
         self.played = Played()

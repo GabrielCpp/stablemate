@@ -59,6 +59,11 @@ class Placed:
         part = next((part for part in self.stack.parts.values() if self.module in part.works_out), None)
         return partial(self._ran, part) if part else None
 
+    def signing_in(self) -> Callable[[str], Came] | None:
+        """The program that signs a person in on a hosted sign-in service, one line of JSON for each row."""
+        part = next((part for part in self.stack.parts.values() if self.module in part.signs_in), None)
+        return partial(self._ran, part) if part else None
+
     def _ran(self, part: Part, text: str) -> Came:
         try:
             ran = self.stack.run(part.name, tuple(self.stack.definition(part.name).get("command") or ()), self.stack.settings(part.name), text=text)
