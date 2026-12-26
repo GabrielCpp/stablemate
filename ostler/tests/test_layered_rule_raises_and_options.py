@@ -180,3 +180,43 @@ def test_list_field_bounds_and_doubled_list_option() -> None:
     assert doubled(rep_line, "--tag", ["a=1", "b=2"], ["c=3"], repeat=True) == [
         "tool", "--tag", "a=1", "--tag", "b=2", "--tag", "c=3", "--jobs", "2",
     ]
+
+
+def test_picker_uses_numeric_cli_starts_and_bounds_non_unique_fresh_ints() -> None:
+    class Ok(words.Result):
+        out = words.Field(str)
+
+    class RunSeries(words.Core):
+        takes = {"matches": words.Field(int), "save_day": words.Field(int), "count": words.Field(int)}
+        results = (Ok,)
+
+        def run(self, matches: int, save_day: int, count: int) -> Any:
+            return Ok(out=f"{matches}:{save_day}:{count}")
+
+    class SeriesCmd(words.Entry):
+        on = words.command
+        address = "arena-series"
+        takes = {
+            "matches": words.From("argument", name="--matches", of=words.Field(int), starts=0),
+            "save_day": words.From("argument", name="--save-day", of=words.Field(int), starts=0),
+            "count": words.From("argument", name="--count", of=words.Field(int)),
+        }
+        runs = RunSeries
+        answers = {Ok: words.Shows(words.command, out=words.Exact("{out}"), exit=0)}
+
+    ns = {"SeriesCmd": SeriesCmd, "RunSeries": RunSeries, "Ok": Ok}
+    picker = Picker(ns, Memory(ns))
+    picker.number = 430
+
+    base = picker.base(SeriesCmd)
+    assert base["matches"] == 0
+    assert base["save_day"] == 0
+    assert 1 <= base["count"] <= 5
+
+    fresh_values = [picker.fresh(words.Field(int)) for _ in range(10)]
+    assert all(1 <= v <= 5 for v in fresh_values)
+    assert len(set(fresh_values)) == 5
+
+    unique_field = words.Field(int, unique=True)
+    unique_values = [picker.fresh(unique_field) for _ in range(10)]
+    assert len(set(unique_values)) == 10

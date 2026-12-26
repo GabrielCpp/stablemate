@@ -40,7 +40,12 @@ class Picker:
             known = self.known(asked) if self.points(entry, asked) else []
             if source.of[0] == "argument" and "starts" not in source.k:
                 known = [one for one in known if not (isinstance(one, (list, tuple)) and not one)]
-            out[name] = known[-1] if known else accepted(source, self.fresh(asked))
+            if known:
+                out[name] = known[-1]
+            elif source.of[0] == "argument" and "starts" in source.k and _numeric_start(source.k["starts"], asked):
+                out[name] = accepted(source, source.k["starts"])
+            else:
+                out[name] = accepted(source, self.fresh(asked))
         if wiring.gates(self.ns, entry) and self._gate_end(entry, out) is not None:
             for candidate in self._gate_candidates(entry, out):
                 if self._gate_end(entry, candidate) is None:
@@ -136,9 +141,16 @@ class Picker:
         if kind is bool:
             return self.number % 2 == 0
         if kind in (int, float):
-            least = wanted.k.get("least", 0)
-            most = wanted.k.get("most", least + 1000)
-            return kind(least + self.number % (most - least + 1))
+            least = wanted.k.get("least")
+            most = wanted.k.get("most")
+            low = least if least is not None else (1 if most is None or most >= 1 else most)
+            span = 1000 if wanted.k.get("unique") else 4
+            high = low + span if most is None else min(most, low + span)
+            if high <= low:
+                return kind(low)
+            if kind is float and high - low < 1:
+                return kind(low + ((self.number - 1) % 5) * (high - low) / 4)
+            return kind(low + (self.number - 1) % (high - low + 1))
         if kind is str:
             return self.text(wanted)
         if kind is bytes:
@@ -368,6 +380,10 @@ def held_in(place: Any) -> Iterator[Any]:
 
 def deletes(ns: dict[str, Any], entry: Any) -> bool:
     return any(move.does in ("delete", "remove") for move in moves(ns, entry))
+
+
+def _numeric_start(value: Any, asked: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and (not isinstance(asked, words.Field) or fits(asked, value))
 
 
 def drawn(asked: Any) -> bool:
