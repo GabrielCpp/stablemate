@@ -14,6 +14,8 @@ from markdown_it import rules_inline
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.front_matter import front_matter_plugin
 
+from ostler._vendor.stablemate_core import frontmatter as _core_fm
+
 _FENCE = "---"
 
 _MD = MarkdownIt("commonmark").enable("table").use(front_matter_plugin)
@@ -493,24 +495,8 @@ class MarkdownDoc:
 
 def split(text: str) -> MarkdownDoc:
     """Split Markdown text into frontmatter + body, tolerant of files with neither."""
-    text = _normalize(text)
-    tokens = _block_tokens(text)
-    if not tokens or tokens[0].type != "front_matter":
-        return MarkdownDoc(frontmatter=None, raw_frontmatter="", body=text)
-
-    fm = tokens[0]
-    if fm.map is None:
-        return MarkdownDoc(frontmatter=None, raw_frontmatter="", body=text)
-
-    raw_fm = fm.content + "\n" if fm.content else ""
-    body = "\n".join(text.split("\n")[fm.map[1]:])
-    try:
-        data = yaml.safe_load(raw_fm) or {}
-    except yaml.YAMLError:
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
-    return MarkdownDoc(frontmatter=data, raw_frontmatter=raw_fm, body=body)
+    fm = _core_fm.split_front_matter(text)
+    return MarkdownDoc(frontmatter=fm.data, raw_frontmatter=fm.raw, body=fm.body)
 
 
 def _inline_text(node: SyntaxTreeNode) -> str:

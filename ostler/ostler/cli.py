@@ -1130,25 +1130,19 @@ INTERNAL_ERROR = 70
 
 
 def main(argv: list[str] | None = None) -> int:
-    try:
-        return _main(argv)
-    except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return REFUSED
-    except KeyboardInterrupt:
-        print("stopped", file=sys.stderr)
-        return 130
-    except BookError as exc:
-        print(f"error: {str(exc).rstrip()}", file=sys.stderr)
-        return REFUSED
-    except Unhealthy as exc:
-        print(f"could not judge: {str(exc).rstrip()}", file=sys.stderr)
-        return CANNOT_JUDGE
-    except Exception as exc:
+    from ostler._vendor.stablemate_core.cli_errors import ErrorRoute, run_cli
+
+    routes = (
+        ErrorRoute((ConfigError, BookError), REFUSED),
+        ErrorRoute(Unhealthy, CANNOT_JUDGE, prefix="could not judge: "),
+    )
+
+    def _on_unexpected(exc: Exception) -> tuple[str, int]:
         if os.environ.get("OSTLER_DEBUG"):
-            raise
-        print(_internal_error(argv, exc), file=sys.stderr)
-        return INTERNAL_ERROR
+            raise exc
+        return _internal_error(argv, exc), INTERNAL_ERROR
+
+    return run_cli(lambda: _main(argv), routes, on_unexpected=_on_unexpected)
 
 
 def _internal_error(argv: list[str] | None, exc: Exception) -> str:
