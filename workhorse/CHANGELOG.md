@@ -1,5 +1,33 @@
 # Changelog
 
+## [8.2.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.1.0...workhorse-agent-v8.2.0) (2026-12-26)
+
+
+### Features
+
+* **core:** let a manifest name behaviour pages and words of one meaning ([771222f](https://github.com/GabrielCpp/stablemate/commit/771222f2b3d3d8fb85b9983e2f75d17967da2f86))
+* **workhorse:** draw each if of a state as a choice between its steps ([1b4295b](https://github.com/GabrielCpp/stablemate/commit/1b4295b8e5f9ddc8af69adafa51e126292aac2c9))
+* **workhorse:** promote churn_detector into pyflow ([f78ccd4](https://github.com/GabrielCpp/stablemate/commit/f78ccd49f314e3e17a96a4917aa68ee9685d84a0))
+* **workhorse:** show in a diagram which session each turn uses ([62c6655](https://github.com/GabrielCpp/stablemate/commit/62c6655b4cd7f9bbd470572f3c78cd95118aef7a))
+
+
+### Bug Fixes
+
+* **core:** give a nested service its own book folder ([9becac8](https://github.com/GabrielCpp/stablemate/commit/9becac8f9cd306069d4dffd6374a8de448c70e6d))
+* **core:** keep a member's own folder in a run's worktree ([b79b022](https://github.com/GabrielCpp/stablemate/commit/b79b022af6953653920602e5f8a5bd7fd5ed534b))
+* **workhorse:** answer a dry run's list with an empty list ([c2ee114](https://github.com/GabrielCpp/stablemate/commit/c2ee11483b8ea25865d64fc325ffc67d41394b5d))
+* **workhorse:** answer and act on a control request at any moment ([03a60c1](https://github.com/GabrielCpp/stablemate/commit/03a60c1b70aa521d71ec829fb067c95a36c2df9e))
+* **workhorse:** draw the steps a state runs through a shared function ([3a08c0b](https://github.com/GabrielCpp/stablemate/commit/3a08c0b36c708d421b0918739bf1751963edb672))
+* **workhorse:** export log lines on an install with the newest SDK ([ef3e966](https://github.com/GabrielCpp/stablemate/commit/ef3e9667866ad5a106d0bfb04c05014143a8b7b1))
+* **workhorse:** look at a checkout without taking its index lock ([d5f8c54](https://github.com/GabrielCpp/stablemate/commit/d5f8c54390223494b935751d0e7a31ab85595d7c))
+* **workhorse:** say on the diagram why a churn gate is taken ([6f84c03](https://github.com/GabrielCpp/stablemate/commit/6f84c03859f8301ca50b4c77e783c4e5282f6d74))
+
+
+### Code Refactoring
+
+* **workhorse:** expose NullTelemetry and OtelTelemetry ([60e3a93](https://github.com/GabrielCpp/stablemate/commit/60e3a9320f7404d22994ef95f31be9b3e5c3251e))
+* **workhorse:** rename WorkListStore and consolidate branching ([00bd95b](https://github.com/GabrielCpp/stablemate/commit/00bd95b0101ec1f9a51e5dd212bf17d4df395e14))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.0.0...workhorse-agent-v8.1.0) (2026-11-30)
 
 
