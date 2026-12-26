@@ -130,31 +130,12 @@ class ClaudeBackend(AgentBackend):
             "new_session_id": sid,
         }
 
-        def on_line(raw: str) -> None:
-            line = raw.strip()
-            if not line:
-                return
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                return
-            if event.get("session_id"):
-                st["new_session_id"] = event["session_id"]
-            if event.get("status") == "compacting":
-                st["saw_compacting"] = True
-            if "compact_result" in event:
-                if event.get("compact_result") == "failed":
-                    st["compact_failed"] = True
-                    st["compact_error"] = str(event.get("compact_error") or "")
-                elif event.get("compact_result") == "success":
-                    st["saw_compacting"] = True
-
         try:
             _process.stream_subprocess(
                 cmd,
                 node_id,
                 timeout,
-                on_line,
+                lambda raw: _handle_compact_line(st, raw),
                 resilience=resilience,
                 stdin_data="/compact",
                 env_extra={**_NO_SELF_UPDATE_ENV, **self.harness_env()},
@@ -318,6 +299,61 @@ class ClaudeTurnStream:
         return "\n".join(self.diagnostics)
 
 
+def _handle_compact_line(st: dict[str, Any], raw: str) -> None:
+    line = raw.strip()
+    if not line:
+        return
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        return
+    if event.get("session_id"):
+        st["new_session_id"] = event["session_id"]
+    if event.get("status") == "compacting":
+        st["saw_compacting"] = True
+    outcome = event.get("compact_result")
+    if outcome == "failed":
+        st["compact_failed"] = True
+        st["compact_error"] = str(event.get("compact_error") or "")
+    elif outcome == "success":
+        st["saw_compacting"] = True
+
+
+def _handle_stream_line(
+    stream: ClaudeTurnStream, node_id: str, session_id_path: Path | None, raw_line: str
+) -> None:
+    line = raw_line.strip()
+    if not line:
+        return
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        print(f"[{node_id}] {line}", flush=True)
+        stream.diagnostics.append(line)
+        return
+    etype = event.get("type")
+    if etype == "result":
+        stream.result_text = event.get("result", "") or stream.result_text
+        otel.turn_result(_usage.normalize(event))
+        if event.get("is_error") or event.get("subtype") not in (None, "success"):
+            stream.diagnostics.append(f"{event.get('subtype') or ''} {event.get('result') or ''}")
+    elif etype == "rate_limit_event":
+        blocked, reset_at = _failure.rate_limit_info(event)
+        if reset_at is not None:
+            stream.rate_reset_at = reset_at
+        if blocked:
+            stream.rate_limited = True
+    elif etype == "system" and event.get("subtype") == "compact_boundary":
+        stream.compactions += 1
+        print(f"[{node_id}] auto-compacted ({stream.compactions})", flush=True)
+        otel.turn_event("auto_compact", count=stream.compactions)
+        otel.turn_compactions(node_id, stream.compactions)
+    elif etype == "system" and "session_id" in event:
+        stream.session_id = event["session_id"]
+        _failure.record_session_start(session_id_path, stream.session_id)
+    _emit_event(node_id, event)
+
+
 def _stream_events(
     cmd: list[str],
     node_id: str,
@@ -334,44 +370,9 @@ def _stream_events(
     The session id is written to ``session_id_path`` as soon as the stream names it, so a turn cut mid-stream resumes it.
     """
     stream = ClaudeTurnStream()
-
-    def on_line(raw_line: str) -> None:
-        line = raw_line.strip()
-        if not line:
-            return
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            print(f"[{node_id}] {line}", flush=True)
-            stream.diagnostics.append(line)
-            return
-
-        etype = event.get("type")
-        if etype == "result":
-            stream.result_text = event.get("result", "") or stream.result_text
-            otel.turn_result(_usage.normalize(event))
-            if event.get("is_error") or event.get("subtype") not in (None, "success"):
-                stream.diagnostics.append(
-                    str(event.get("subtype") or "") + " " + str(event.get("result") or "")
-                )
-        elif etype == "rate_limit_event":
-            blocked, reset_at = _failure.rate_limit_info(event)
-            if reset_at is not None:
-                stream.rate_reset_at = reset_at
-            if blocked:
-                stream.rate_limited = True
-        elif etype == "system" and event.get("subtype") == "compact_boundary":
-            stream.compactions += 1
-            print(f"[{node_id}] auto-compacted ({stream.compactions})", flush=True)
-            otel.turn_event("auto_compact", count=stream.compactions)
-            otel.turn_compactions(node_id, stream.compactions)
-        elif etype == "system" and "session_id" in event:
-            stream.session_id = event["session_id"]
-            _failure.record_session_start(session_id_path, stream.session_id)
-        _emit_event(node_id, event)
-
     stream.timed_out, stream.returncode = _process.stream_subprocess(
-        cmd, node_id, timeout, on_line,
+        cmd, node_id, timeout,
+        lambda raw: _handle_stream_line(stream, node_id, session_id_path, raw),
         resilience=resilience,
         stdin_data=stdin_data, cwd=cwd, env_extra=env_extra,
     )

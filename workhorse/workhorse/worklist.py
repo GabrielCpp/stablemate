@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class WorkItem(BaseModel):
-    """One unit of work on a worklist — the type :class:`Backend` speaks."""
+    """One unit of work on a worklist — the type :class:`WorkListStore` speaks."""
 
     model_config = ConfigDict(extra="allow")
 
@@ -252,7 +252,7 @@ def snapshot(
     )
 
 
-class Backend(Protocol):
+class WorkListStore(Protocol):
     """Where a worklist's items live."""
 
     def load(self) -> list[WorkItem]: ...
@@ -294,12 +294,12 @@ class JsonBackend:
 
 @dataclass
 class WorkList:
-    """A worklist bound to a :class:`Backend`, with a :class:`Scheme` and optional ``category_key``.
+    """A worklist bound to a :class:`WorkListStore`, with a :class:`Scheme` and optional ``category_key``.
 
     Every read verifies the stored digests, so an item whose content was edited after it was filed raises :class:`DigestMismatch`.
     """
 
-    backend: Backend
+    backend: WorkListStore
     scheme: Scheme = DEFAULT_SCHEME
     category_key: str | None = None
 

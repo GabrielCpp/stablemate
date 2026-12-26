@@ -7,7 +7,8 @@ import json
 import pathlib
 import types
 import typing
-from collections.abc import Mapping, Sequence, Set as AbstractSet
+from collections.abc import Callable, Mapping, Sequence, Set as AbstractSet
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel
@@ -181,6 +182,128 @@ def _help_line(param: CatalogParam) -> str:
     return f"Workflow parameter '{param.name}' ({'; '.join(parts)})"
 
 
+@dataclass(frozen=True, slots=True)
+class _ParamCodec:
+    add_arg: Callable[[Any, CatalogParam, str, str], None]
+    check: Callable[[CatalogParam, Any], tuple[Any, str | None]]
+    encode: Callable[[str, str, Any], list[str]]
+
+
+def _add_scalar(arg_type: Any) -> Callable[[Any, CatalogParam, str, str], None]:
+    def _add(parser: Any, param: CatalogParam, flag: str, help_text: str) -> None:
+        parser.add_argument(
+            flag, dest=param.name, type=arg_type, default=argparse.SUPPRESS, help=help_text
+        )
+
+    return _add
+
+
+def _add_boolean(parser: Any, param: CatalogParam, flag: str, help_text: str) -> None:
+    parser.add_argument(
+        flag,
+        dest=param.name,
+        action=argparse.BooleanOptionalAction,
+        default=argparse.SUPPRESS,
+        help=help_text,
+    )
+
+
+def _add_select(parser: Any, param: CatalogParam, flag: str, help_text: str) -> None:
+    choices = list(param.choices or [])
+    parser.add_argument(
+        flag,
+        dest=param.name,
+        type=_select_arg(choices),
+        metavar="{" + ",".join(str(c) for c in choices) + "}" if choices else "VALUE",
+        default=argparse.SUPPRESS,
+        help=help_text,
+    )
+
+
+def _add_list(parser: Any, param: CatalogParam, flag: str, help_text: str) -> None:
+    parser.add_argument(
+        flag,
+        dest=param.name,
+        action="append",
+        default=argparse.SUPPRESS,
+        help=help_text + " (repeatable)",
+    )
+
+
+def _check_boolean(_param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    return (value, None) if isinstance(value, bool) else (value, "must be true or false")
+
+
+def _check_integer(_param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return value, "must be a whole number"
+    return value, None
+
+
+def _check_number(_param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return value, "must be a number"
+    return float(value), None
+
+
+def _check_select(param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    choices = param.choices or []
+    if value in choices:
+        return value, None
+    allowed = ", ".join(str(c) for c in choices)
+    return (value, f"must be one of: {allowed}") if allowed else (value, "no choices configured")
+
+
+def _check_list(_param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        return value, "must be a list of strings"
+    return value, None
+
+
+def _check_string(_param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    return (value, None) if isinstance(value, str) else (value, "must be text")
+
+
+def _check_any(_param: CatalogParam, value: Any) -> tuple[Any, str | None]:
+    return value, None
+
+
+def _encode_scalar(name: str, kebab: str, value: Any) -> list[str]:
+    text = str(value)
+    if name in _OMIT_WHEN_EMPTY and not text.strip():
+        return []
+    return [f"--{kebab}", text]
+
+
+def _encode_boolean(_name: str, kebab: str, value: Any) -> list[str]:
+    return [f"--{kebab}" if value else f"--no-{kebab}"]
+
+
+def _encode_list(_name: str, kebab: str, value: Any) -> list[str]:
+    items = value if isinstance(value, (list, tuple)) else [value]
+    tokens: list[str] = []
+    for item in items:
+        tokens.extend([f"--{kebab}", str(item)])
+    return tokens
+
+
+def _encode_json(_name: str, kebab: str, value: Any) -> list[str]:
+    return [f"--{kebab}", json.dumps(value)]
+
+
+_DEFAULT_CODEC = _ParamCodec(_add_scalar(str), _check_string, _encode_scalar)
+
+_PARAM_CODECS: dict[str, _ParamCodec] = {
+    "boolean": _ParamCodec(_add_boolean, _check_boolean, _encode_boolean),
+    "select": _ParamCodec(_add_select, _check_select, _encode_scalar),
+    "integer": _ParamCodec(_add_scalar(int), _check_integer, _encode_scalar),
+    "number": _ParamCodec(_add_scalar(float), _check_number, _encode_scalar),
+    "list": _ParamCodec(_add_list, _check_list, _encode_list),
+    "json": _ParamCodec(_add_scalar(_json_arg), _check_any, _encode_json),
+    "string": _DEFAULT_CODEC,
+}
+
+
 def add_param_arguments(
     parser: Any,
     params: Sequence[CatalogParam],
@@ -192,50 +315,8 @@ def add_param_arguments(
     for param in params:
         if param.name in skip:
             continue
-        flag = flag_name(param.name)
-        help_text = _help_line(param)
-        if param.type == "boolean":
-            parser.add_argument(
-                flag,
-                dest=param.name,
-                action=argparse.BooleanOptionalAction,
-                default=argparse.SUPPRESS,
-                help=help_text,
-            )
-        elif param.type == "select":
-            choices = list(param.choices or [])
-            parser.add_argument(
-                flag,
-                dest=param.name,
-                type=_select_arg(choices),
-                metavar="{" + ",".join(str(c) for c in choices) + "}" if choices else "VALUE",
-                default=argparse.SUPPRESS,
-                help=help_text,
-            )
-        elif param.type == "integer":
-            parser.add_argument(
-                flag, dest=param.name, type=int, default=argparse.SUPPRESS, help=help_text
-            )
-        elif param.type == "number":
-            parser.add_argument(
-                flag, dest=param.name, type=float, default=argparse.SUPPRESS, help=help_text
-            )
-        elif param.type == "list":
-            parser.add_argument(
-                flag,
-                dest=param.name,
-                action="append",
-                default=argparse.SUPPRESS,
-                help=help_text + " (repeatable)",
-            )
-        elif param.type == "json":
-            parser.add_argument(
-                flag, dest=param.name, type=_json_arg, default=argparse.SUPPRESS, help=help_text
-            )
-        else:
-            parser.add_argument(
-                flag, dest=param.name, type=str, default=argparse.SUPPRESS, help=help_text
-            )
+        codec = _PARAM_CODECS.get(param.type, _DEFAULT_CODEC)
+        codec.add_arg(parser, param, flag_name(param.name), _help_line(param))
         added.append(param.name)
     return added
 
@@ -261,38 +342,9 @@ def _present(value: Any) -> bool:
 
 def _check_value(param: CatalogParam, value: Any) -> tuple[Any, str | None]:
     if value is None:
-        if param.required:
-            return value, "is required"
-        return value, None
-    if param.type == "boolean":
-        if not isinstance(value, bool):
-            return value, "must be true or false"
-        return value, None
-    if param.type == "integer":
-        if isinstance(value, bool) or not isinstance(value, int):
-            return value, "must be a whole number"
-        return value, None
-    if param.type == "number":
-        if isinstance(value, bool) or not isinstance(value, int | float):
-            return value, "must be a number"
-        return float(value), None
-    if param.type == "select":
-        choices = param.choices or []
-        if value not in choices:
-            allowed = ", ".join(str(c) for c in choices)
-            if not allowed:
-                return value, "no choices configured"
-            return value, f"must be one of: {allowed}"
-        return value, None
-    if param.type == "list":
-        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-            return value, "must be a list of strings"
-        return value, None
-    if param.type == "string":
-        if not isinstance(value, str):
-            return value, "must be text"
-        return value, None
-    return value, None
+        return (value, "is required") if param.required else (value, None)
+    codec = _PARAM_CODECS.get(param.type, _DEFAULT_CODEC)
+    return codec.check(param, value)
 
 
 def validate_params(
@@ -354,18 +406,6 @@ def encode_param_flags(
             else "json" if isinstance(value, dict)
             else "string"
         )
-        kebab = name.replace("_", "-")
-        if kind == "boolean":
-            argv.append(f"--{kebab}" if value else f"--no-{kebab}")
-        elif kind == "list":
-            items = value if isinstance(value, (list, tuple)) else [value]
-            for item in items:
-                argv.extend([f"--{kebab}", str(item)])
-        elif kind == "json":
-            argv.extend([f"--{kebab}", json.dumps(value)])
-        else:
-            text = str(value)
-            if name in _OMIT_WHEN_EMPTY and not text.strip():
-                continue
-            argv.extend([f"--{kebab}", text])
+        codec = _PARAM_CODECS.get(kind, _DEFAULT_CODEC)
+        argv.extend(codec.encode(name, name.replace("_", "-"), value))
     return argv
