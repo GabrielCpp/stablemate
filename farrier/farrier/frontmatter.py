@@ -6,26 +6,20 @@ from typing import Any
 
 import yaml
 from markdown_it import MarkdownIt
-from mdit_py_plugins.front_matter import front_matter_plugin
 
-_MD = MarkdownIt("commonmark").use(front_matter_plugin)
+from farrier._vendor.stablemate_core import frontmatter as _core_fm
+
+_MD = MarkdownIt("commonmark")
 
 
 def _tokens(text: str):
     """Block tokens for *text*, with line endings normalized the way the parser sees them."""
-    return _MD.parse(text.replace("\r\n", "\n").replace("\r", "\n"))
+    return _MD.parse(_core_fm.normalize_newlines(text))
 
 
 def _front_matter(text: str) -> dict[str, Any]:
     """The parsed front-matter mapping — ``{}`` for no front matter or malformed YAML."""
-    tokens = _tokens(text)
-    if not tokens or tokens[0].type != "front_matter":
-        return {}
-    try:
-        data = yaml.safe_load(tokens[0].content + "\n") or {}
-    except yaml.YAMLError:
-        return {}
-    return data if isinstance(data, dict) else {}
+    return _core_fm.split_front_matter(text).data or {}
 
 
 def frontmatter_mapping(text: str) -> dict[str, Any]:
@@ -72,14 +66,11 @@ def _as_text(value: Any) -> str:
 
 def split_front_matter(content: str) -> tuple[dict[str, str], str]:
     """``({key: value}, body)`` — front matter as a flat string map, plus the rest."""
-    tokens = _tokens(content)
-    if not tokens or tokens[0].type != "front_matter" or not tokens[0].map:
+    fm = _core_fm.split_front_matter(content)
+    if not fm.present:
         return {}, content
-    body = "\n".join(
-        content.replace("\r\n", "\n").replace("\r", "\n").split("\n")[tokens[0].map[1]:]
-    )
-    return ({key: _as_text(value) for key, value in _front_matter(content).items()},
-            body.removeprefix("\n"))
+    return ({key: _as_text(value) for key, value in (fm.data or {}).items()},
+            fm.body.removeprefix("\n"))
 
 
 def normalize_tags(value: Any) -> list[str]:
@@ -120,7 +111,4 @@ def first_heading(body: str, fallback: str) -> str:
 
 def front_matter_end(content: str) -> int:
     """The line index where the document proper begins — ``0`` when there is no fence."""
-    tokens = _tokens(content)
-    if not tokens or tokens[0].type != "front_matter" or not tokens[0].map:
-        return 0
-    return tokens[0].map[1]
+    return _core_fm.split_front_matter(content).end_line
