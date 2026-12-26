@@ -70,17 +70,20 @@ class Pages:
                 yield back
 
     def walked(self, entry: Any, sends: dict[str, Any], path: list[Event]) -> Walked:
-        kept, sheet, came = self.memory.snapshot(), Sheet(self.ns, self.memory), Walked()
+        sheet, came = Sheet(self.ns, self.memory), Walked()
         done = list[str]()
         try:
             for event in path:
-                came.differences = self.step(sheet, entry, sends, event, done)
+                kept = self.memory.snapshot()
+                try:
+                    came.differences = self.step(sheet, entry, sends, event, done)
+                except Unsaid as gone:
+                    self.memory.restore(kept)
+                    came.gone.append(gone)
+                    break
                 came.steps += 1
                 if came.differences:
                     break
-        except Unsaid as gone:
-            self.memory.restore(kept)
-            came.gone.append(gone)
         except Lost as lost:
             came.differences = [Difference(f"page: {lost}")]
         self.memory.settle()

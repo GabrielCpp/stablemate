@@ -203,6 +203,8 @@ def _flat(node: Any) -> Iterator[Line]:
     elif role in ANNOUNCED:
         yield Line(role, words or name)
         yield from (line for line in below if line.role in (*BOXES, *READ_WHOLE))
+    elif role in ("cell", "columnheader", "rowheader") and name and not below:
+        yield Line(WORDS, name)
     else:
         yield from below
 

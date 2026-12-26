@@ -54,7 +54,7 @@ def varied(drawn: random.Random, value: Any, others: list[Any]) -> Any:
         for _ in range(drawn.randint(1, 3)):
             value = edited(drawn, value, "".join(each for each in others if isinstance(each, str)) + ODD)
         return value
-    if isinstance(value, (list, tuple)) and value:
+    if type(value) in (list, tuple) and value:
         items = list(value)
         at = drawn.randrange(len(items))
         items[at : at + 1] = drawn.choice(([], [items[at]] * 2, [varied(drawn, items[at], items)], [varied(drawn, items[at], items)]))

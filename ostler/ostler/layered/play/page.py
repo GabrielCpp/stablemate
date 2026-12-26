@@ -293,7 +293,10 @@ class Sheet:
         asked = {**(goes.k.get("with_") or {}), **(goes.k.get("query") or {})}
         if "part" in goes.k and pages[0] is self.entry and not asked:
             return
-        self.open(pages[0], {name: self.value(value, item) for name, value in asked.items()})
+        resolved = {name: self.value(value, item) for name, value in asked.items()}
+        if pages[0] is self.entry and resolved == self.sends:
+            return
+        self.open(pages[0], resolved)
 
 
 def key_of(item: Any, wanted: Any = None) -> Any:
