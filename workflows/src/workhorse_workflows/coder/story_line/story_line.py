@@ -11,7 +11,7 @@ from workhorse_workflows.coder.work_item import story_folder
 from workhorse_workflows.coder.work_item import work as listing
 from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.dev.dev import Dev
-from workhorse_workflows.coder.dev.gates import failures
+from workhorse_workflows.coder.dev.gates import failures, gates_current
 from workhorse_workflows.coder.dev.report import report_text
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.review.review import Review
@@ -227,7 +227,9 @@ class Coder(Workflow):
         """Run every declared check over a proven item. What is red goes back to the builder. Then stamp the story passed, fold its commits and mark it done."""
         item = work.item
         story = self._story
-        if red := [report_text(failure) for failure in failures(self, story)]:
+        if gates_current(self, story):
+            self.logger.info("deterministic checks already passed at current HEADs for %s", item.id)
+        elif red := [report_text(failure) for failure in failures(self, story)]:
             return Continue(None, self.build, work=work.facing(red)).because("a check is red")
         self.call(
             stamp_story_passed,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -12,10 +13,11 @@ from workhorse.pyflow.blueprint import NODE_ATTR, node_spec
 from workhorse.pyflow.engine import RunEnv
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.role.turn_limit import CUT_CONTINUE_NOTE
-from workhorse_workflows.coder.work_item import Outcome
+from workhorse_workflows.coder.work_item import Outcome, story_folder
+from workhorse_workflows.kit.git import head_sha
 
 from _epics import epics_root
-from coder.dev.conftest import ResolveStandIn
+from coder.dev.conftest import CopyStandIn, ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
 from coder.dev.story import EPIC, STORY, make_dev
 
@@ -289,5 +291,29 @@ def test_a_file_dirty_before_dev_starts_is_not_in_its_commit(
     assert "scratch.go" in committed, committed
     assert "mine.txt" not in committed, committed
     assert "?? mine.txt" in git(workspace["api"], "status", "--porcelain").stdout
+
+
+def test_dev_runs_deterministic_gates_and_records_snapshot(
+    docs: Path,
+    workspace: dict[str, Path],
+    copies: CopyStandIn,
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    git: Callable[..., subprocess.CompletedProcess],
+) -> None:
+    copies.finds("api/links.go:1-9", str(workspace["api"]))
+    agent = FakeAgent(workspace)
+    run_env = env()
+
+    result = drive_flow(make_dev(docs), run_env, agent)
+
+    assert result.status == "passed", result
+    assert agent.turns == ["build", "build"], agent.turns
+    assert "api/links.go:1-9" in str(agent.args_for("build")[1]["report"])
+    snapshot = story_folder.launch_run_folder(run_env.run_dir) / "gates" / f"{STORY}.json"
+    assert snapshot.is_file()
+    saved = json.loads(snapshot.read_text(encoding="utf-8"))
+    assert saved == {"heads": {str(workspace["api"].resolve()): head_sha(workspace["api"])}}
+    assert git(docs, "status", "--porcelain").stdout == ""
 
 

@@ -13,7 +13,7 @@ from workhorse_workflows.coder.qa.conflicts import tell_conflicts
 from workhorse_workflows.coder.qa.apps import match_booked
 from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
-from workhorse_workflows.coder.dev.gates import marked_finished
+from workhorse_workflows.coder.dev.gates import failures, marked_finished, record_gates_passed
 from workhorse_workflows.coder.dev.report import plan_arg, report_text, unbooked_message
 from workhorse_workflows.coder.resolve.resolve import Resolve
 from workhorse_workflows.coder.work_item import story_folder
@@ -253,6 +253,11 @@ class Dev(Workflow):
         self._commit_rest()
         unusable = [f"Stack build: {problem}" for problem in self.call(stack_builds).problems]
         unusable += [report_text(failure) for failure in marked_finished(self, self.ctx)]
+        gate_failures = failures(self, self.ctx)
+        if gate_failures:
+            unusable += [report_text(failure) for failure in gate_failures]
+        else:
+            record_gates_passed(self, self.ctx)
         if unusable:
             return Continue(result, self.build, work=work.told("").facing(unusable)).because("the next step cannot read it: follow-up")
         return Done(Outcome(status="passed")).because("built and committed")

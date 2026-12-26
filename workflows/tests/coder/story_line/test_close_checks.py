@@ -10,12 +10,14 @@ import pytest
 from workhorse.pyflow.engine import RunEnv
 
 from workhorse_workflows.coder.dev import story_check
+from workhorse_workflows.coder.dev.gates import record_gates_passed
 from workhorse_workflows.coder.run_branch.commit import message
 from workhorse_workflows.coder.story_line import Coder
 from workhorse_workflows.coder.work_item import Outcome, story_of
+from workhorse_workflows.coder.work_item.story import prepare_story
 from workhorse_workflows.kit import commit_paths
 from coder.dev.conftest import CopyStandIn, copies
-from coder.story_line.stubs import _Agent, _StubFlow, _Sub
+from coder.story_line.stubs import EPIC, _Agent, _StubFlow, _Sub
 
 __all__ = ["copies"]
 
@@ -110,3 +112,39 @@ def test_a_copy_and_a_repository_check_go_back_to_the_builder(
     copied, named = sub.calls_to("Dev")[1].work.problems
     assert "api/links.go:1-9" in copied and "links.go names a client" in named
     assert dirty == ["", ""]
+
+
+class _RecordedGates(_Sub):
+    def _dev(self, child: _StubFlow) -> Outcome:
+        built = super()._dev(child)
+        story = child.call(prepare_story, story_of(child.work.item), EPIC)
+        record_gates_passed(child, story)
+        return built
+
+
+class _ReviewCommits(_RecordedGates):
+    def _review(self, child: _StubFlow) -> Outcome:
+        tree = self._tree(child)
+        (tree / "review_note.py").write_text("x = 1\n", encoding="utf-8")
+        commit_paths(tree, message("fix", "app", "review edit", story=story_of(child.work.item)), "review_note.py")
+        return super()._review(child)
+
+
+def test_close_skips_gates_when_dev_recorded_current_heads(
+    ledger: Path, repo: Path, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _RecordedGates(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    assert ledger.read_text().splitlines() == []
+
+
+def test_close_runs_gates_when_head_changes_after_dev_snapshot(
+    ledger: Path, repo: Path, env: Callable[..., RunEnv], drive_flow: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ReviewCommits(repo).install(monkeypatch)
+
+    drive_flow(Coder(), env(), _Agent())
+
+    assert ledger.read_text().splitlines() == ["run"]

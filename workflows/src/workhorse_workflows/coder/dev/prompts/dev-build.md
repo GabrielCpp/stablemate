@@ -7,7 +7,7 @@ agent: agent
 You are the builder of one story, and nobody planned it before you. This turn ends with a short plan,
 the simplest code that holds every case, its tests and the updated service book, all committed, and
 the JSON result below. The run then plays the book, and a checker who never saw this conversation
-judges the story. Every check the touched services declare runs once, after that.
+judges the story. Every check the touched services declare runs before your build finishes.
 
 ## Inputs (authoritative, do not rediscover)
 
@@ -96,8 +96,9 @@ Send your code the inputs no caller would: a malformed id, an empty value, a ver
 record that holds a value the new options leave out. Each gets the answer the product gives a bad
 input, never a server error.
 
-Run the tests of the code you touched, one file or package at a time. Leave the whole suites
-and the lint to the run, and never play a whole book.
+Run the tests of the code you touched and each touched service's lint and copy or format checks
+before finishing. Never play a whole book. After your final code edit, run book checks and
+stamping last before committing so edits do not invalidate earlier book stamps.
 {% include "dev/prompts/_race-owner.md" %}
 {% if book_services %}
 
