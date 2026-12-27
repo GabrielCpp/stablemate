@@ -13,6 +13,7 @@ from workhorse._vendor.stablemate_core.base_cache import cache_root
 from workhorse.pyflow import WorkflowFailed
 
 from workhorse_workflows.coder import blueprint
+from workhorse_workflows.coder.qa.check import stored_check
 from workhorse_workflows.coder.run_branch.story_base import story_change
 from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import CopyCheck
@@ -20,26 +21,29 @@ from workhorse_workflows.coder.dev.value import CopyCheck
 SCRIPT_GLOB = "library/skills/**/code-structure/scripts/check_clones.py"
 CHECK_TIMEOUT = 600
 COINCIDENCE_CONFIG = ".agent-checks.toml"
+WAIVER_HEADER = "[[check-clones.coincidence]]"
 
 REPAIR = (
     "extract the repeated code to one owner both callers use, in this change "
-    "(code-structure rule 2.12). When the two change for different reasons, add a "
-    f"[[check-clones.coincidence]] entry to {COINCIDENCE_CONFIG} naming both files and two "
-    "different reasons instead."
+    "(code-structure rule 2.12). When the two genuinely change for different reasons, "
+    "return blocked so a human can approve a coincidence entry instead of editing "
+    f"{COINCIDENCE_CONFIG}."
 )
 CROSS_BUILD_REPAIR = (
     "extract the repeated code to a library the repository's workspace lists and each build "
     "declares, in this change (code-structure rule 2.13). When the repository has no workspace, "
     "or a build context, CI path filter or deploy has to widen, and no product page or service decision "
-    "covers it, propose the library and return blocked instead. When the two change for "
-    f"different reasons, add a [[check-clones.coincidence]] entry to {COINCIDENCE_CONFIG} naming "
-    "both files and two different reasons instead."
+    "covers it, propose the library and return blocked instead. When the two genuinely change for "
+    f"different reasons, return blocked so a human can approve a coincidence entry instead of editing {COINCIDENCE_CONFIG}."
 )
 TEST_REPAIR = (
     "move the repeated setup to one shared test helper both test files use, in this change "
-    "(testing rule 14). When the two change for different reasons, add a "
-    f"[[check-clones.coincidence]] entry to {COINCIDENCE_CONFIG} naming both files and two "
-    "different reasons instead."
+    "(testing rule 14). When the two genuinely change for different reasons, return blocked "
+    f"so a human can approve a coincidence entry instead of editing {COINCIDENCE_CONFIG}."
+)
+WAIVER_REPAIR = (
+    f"remove the added {WAIVER_HEADER} block from {COINCIDENCE_CONFIG}. Extract the repeated "
+    "code to one owner, or return blocked so a human can review and approve a coincidence entry."
 )
 PROBLEM_REPAIR = "give the entry two different reasons, one per file, or remove it"
 
@@ -122,6 +126,33 @@ def _pair_finding(repo: Path, pair: dict) -> GateFinding:
     )
 
 
+def _immutable_tests(spec_dir: str, repo: Path) -> set[str]:
+    if not spec_dir:
+        return set()
+    record = stored_check(spec_dir)
+    if record is None:
+        return set()
+    resolved = str(repo.resolve())
+    found: set[str] = set()
+    for root, paths in record.tests.items():
+        if str(Path(root).resolve()) == resolved:
+            found.update(paths)
+    return found
+
+
+def _added_waivers(repo: Path, base: str) -> int:
+    done = subprocess.run(
+        ["git", "diff", base, "--unified=0", "--", COINCIDENCE_CONFIG],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return 0
+    return sum(1 for line in done.stdout.splitlines() if line.startswith(f"+{WAIVER_HEADER}"))
+
+
 @blueprint.node
 def check_copies(
     logger: logging.Logger,
@@ -129,6 +160,7 @@ def check_copies(
     story_slug: str = "",
     story_id: str = "",
     library_dirs: tuple[str, ...] = (),
+    spec_dir: str = "",
 ) -> CopyCheck:
     """Findings for each copy this story added in the first repository that has one."""
     script = check_script(library_dirs)
@@ -146,8 +178,22 @@ def check_copies(
         if change.narrowed and not change.files:
             logger.info("clone check in %s, %s: no file changed", repo, change.reading)
             continue
+        immutable = _immutable_tests(spec_dir, repo)
         report = _run(script, repo, change.base, list(change.files) if change.narrowed else [])
-        findings = [_pair_finding(repo, pair) for pair in report.get("pairs", [])]
+        findings = [
+            _pair_finding(repo, pair)
+            for pair in report.get("pairs", [])
+            if pair["added"]["path"] not in immutable and pair["existing"]["path"] not in immutable
+        ]
+        waivers = _added_waivers(repo, change.base)
+        if waivers:
+            findings.append(
+                GateFinding(
+                    target=f"{repo.name}/{COINCIDENCE_CONFIG}",
+                    issue=f"this story added {waivers} {WAIVER_HEADER} waiver(s) to {COINCIDENCE_CONFIG}.",
+                    repair=WAIVER_REPAIR,
+                )
+            )
         findings += [
             GateFinding(
                 target=f"{repo.name}/{COINCIDENCE_CONFIG}",

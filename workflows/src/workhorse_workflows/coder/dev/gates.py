@@ -47,6 +47,7 @@ def failures(flow: Workflow, story: StoryPaths) -> list[FailureReport]:
         roots,
         story_slug=story.story_slug,
         story_id=story.story_id,
+        spec_dir=story.spec_dir,
     )
     if copies.findings:
         found.append(from_findings("copies", copies.findings, copies.cwd))
