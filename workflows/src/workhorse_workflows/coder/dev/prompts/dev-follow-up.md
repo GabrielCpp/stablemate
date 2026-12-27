@@ -4,15 +4,9 @@ agent: agent
 
 # Repair The Story
 
-{% if fresh_session %}
-This is a fresh focused repair turn for story `{{ workhorse_var('story_id') }}`. Repair every
-item under `## What is red now`. Read the story brief from `{{ workhorse_var('brief_path') }}`
-if you need story context.
-{% else %}
 This turn continues story `{{ workhorse_var('story_id') }}` on this conversation. Its brief still
 governs it. When you no longer hold the brief, read it again from
 `{{ workhorse_var('brief_path') }}` before you act.
-{% endif %}
 {% if report %}
 
 {% include "dev/prompts/_red-now.md" %}

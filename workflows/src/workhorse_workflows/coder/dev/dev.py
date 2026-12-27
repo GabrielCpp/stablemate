@@ -60,25 +60,6 @@ from workhorse_workflows.kit import (
 
 
 
-MECHANICAL_PREFIXES = (
-    "Gate: ",
-    "Stack build: ",
-    "Check: ostler book check ",
-    "Check: ostler book missing ",
-    "Check: ostler book affected ",
-    "Check: ostler book verified",
-    "Check: the book commit",
-)
-
-
-def _is_mechanical(work: Work) -> bool:
-    return (
-        bool(work.problems)
-        and not work.note
-        and all(problem.startswith(MECHANICAL_PREFIXES) for problem in work.problems)
-    )
-
-
 @dry_run(work={"item": {"id": "dry-run-story", "kind": "story", "payload": {"epic": "dry-run-epic"}}})
 class Dev(Workflow):
     """Dev one work item: one builder writes the simplest code that holds its cases, and the run commits it."""
@@ -208,23 +189,21 @@ class Dev(Workflow):
             return text
 
         new_session = not holds_brief(brief, self.chain_session(chain))
-        mechanical = (not new_session) and _is_mechanical(work)
         if new_session:
             write_brief()
         elif work.note not in ("", CUT_CONTINUE_NOTE):
             write_brief(report="")
         seat: dict[str, Any] = {
             "returns": turn.returns,
-            "power": "max" if new_session else "medium" if mechanical else "high",
+            "power": "max" if new_session else "high",
             "timeout": self._turn_s,
             "deadline": self._turn_s,
             "silence": SILENCE_S,
             "profile": owner_profile("dev"),
+            "session": chain,
+            "rebrief": write_brief,
             "add_dirs": workspace_dirs(self),
         }
-        if not mechanical:
-            seat["session"] = chain
-            seat["rebrief"] = write_brief
         try:
             if new_session:
                 return self.agent(turn.prompt, args=args, **seat)
@@ -236,13 +215,11 @@ class Dev(Workflow):
                     "note": work.note,
                     "report": args["report"],
                     "result_schema": args["result_schema"],
-                    "fresh_session": mechanical,
                 },
                 **seat,
             )
         finally:
-            if not mechanical:
-                record_brief(brief, self.chain_session(chain))
+            record_brief(brief, self.chain_session(chain))
 
     def _cut(self, exc: AgentTimeout, work: Work, turn: str, state: str) -> Continue:
         """Continue a turn cut at its allowance once on its session, and ask the operator when the next one is cut too."""

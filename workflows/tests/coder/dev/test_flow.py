@@ -19,7 +19,7 @@ from workhorse_workflows.kit.git import head_sha
 from _epics import epics_root
 from coder.dev.conftest import BookCheckStandIn, CopyStandIn, ResolveStandIn
 from coder.dev.fake_agent import BLOCK_NOTE, FakeAgent
-from coder.dev.story import EPIC, STORY, make_dev, make_work
+from coder.dev.story import EPIC, STORY, make_dev
 
 CASES = (
     f"{STORY}/case-1: a destination starting with // passes as internal Rule: a destination is a path. Source: criterion 2",
@@ -335,52 +335,5 @@ def test_dev_runs_book_check_and_loops_on_stale_book(
     assert "Check: ostler book check services.api" in report
     assert "stale claims ListNotes" in report
     assert [call["service"] for call in book_checks.calls] == ["api", "web", "api", "web"]
-
-
-@pytest.mark.parametrize("prefix", dev_module.MECHANICAL_PREFIXES)
-def test_is_mechanical_accepts_every_mechanical_prefix(prefix: str) -> None:
-    assert dev_module._is_mechanical(make_work((f"{prefix}detail",)))
-
-
-def test_is_mechanical_rejects_non_mechanical_and_mixed_work() -> None:
-    assert not dev_module._is_mechanical(make_work(()))
-    assert not dev_module._is_mechanical(make_work(("Gate: lint", CASES[0])))
-    assert not dev_module._is_mechanical(make_work(("Check: ostler book run services.api",)))
-    assert not dev_module._is_mechanical(make_work(("Check: the checker's tests",)))
-    assert not dev_module._is_mechanical(make_work(("Check: the operator's answer",)))
-    assert not dev_module._is_mechanical(make_work(("Gate: lint",)).told(CUT_CONTINUE_NOTE))
-    assert not dev_module._is_mechanical(make_work(("Gate: lint",)).told("keep the fallback"))
-
-
-def test_mechanical_follow_up_uses_fresh_medium_session_and_keeps_chain_for_review_follow_up(
-    docs: Path,
-    workspace: dict[str, Path],
-    copies: CopyStandIn,
-    env: Callable[..., RunEnv],
-    drive_flow: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(dev_module.Dev, "chain_session", lambda _self, key: key)
-    copies.finds("api/links.go:1-9", str(workspace["api"]))
-    run_env = env()
-    agent = FakeAgent(workspace)
-
-    first = drive_flow(make_dev(docs), run_env, agent)
-    second = drive_flow(make_dev(docs, problems=CASES), run_env, agent)
-
-    assert first.status == "passed" and second.status == "passed"
-    assert agent.stems == ["dev-build", "dev-follow-up", "dev-follow-up"]
-    build_node, mechanical_node, review_node = agent.nodes
-    build_kw, mechanical_kw, review_kw = agent.call_kwargs
-    assert build_node.power == "max" and build_kw["resume_session"] is True and build_kw["session_chain"]
-    assert mechanical_node.power == "medium"
-    assert mechanical_kw["resume_session"] is False and mechanical_kw["session_chain"] == ""
-    assert mechanical_kw["rebrief"] is None
-    assert agent.args[1]["fresh_session"] is True
-    assert review_node.power == "high"
-    assert review_kw["resume_session"] is True
-    assert review_kw["session_chain"] == build_kw["session_chain"]
-    assert review_kw["rebrief"] is not None
-    assert agent.args[2]["fresh_session"] is False
 
 
