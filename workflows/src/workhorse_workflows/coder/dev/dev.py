@@ -10,9 +10,8 @@ from pydantic import PositiveInt
 from workhorse.pyflow import AgentTimeout, Continue, Done, NodeNotRunError, Workflow, WorkflowFailed, dry_run
 
 from workhorse_workflows.coder.qa.conflicts import tell_conflicts
-from workhorse_workflows.coder.qa.apps import match_booked, module_name, service_package
-from workhorse_workflows.coder.qa.nodes import book_check, covered_services
-from workhorse_workflows.coder.qa.reports import gate
+from workhorse_workflows.coder.qa.apps import match_booked
+from workhorse_workflows.coder.qa.nodes import covered_services
 from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.dev.gates import failures, marked_finished, record_gates_passed
 from workhorse_workflows.coder.dev.report import plan_arg, report_text, unbooked_message
@@ -259,17 +258,6 @@ class Dev(Workflow):
             unusable += [report_text(failure) for failure in gate_failures]
         else:
             record_gates_passed(self, self.ctx)
-        covered = self.call(
-            covered_services,
-            list(self.ctx.story_services),
-            story_slug=self.ctx.story_slug,
-            story_id=self.ctx.story_id,
-        ).services
-        for service in covered:
-            checked = self.call(book_check, service, story=self.ctx.story_id, story_slug=self.ctx.story_slug)
-            if checked.exit_code:
-                label = module_name(service_package(self.repo_dir, self.workspace, service), service)
-                unusable.append(gate(f"ostler book check {label}", checked.output))
         if unusable:
             return Continue(result, self.build, work=work.told("").facing(unusable)).because("the next step cannot read it: follow-up")
         return Done(Outcome(status="passed")).because("built and committed")

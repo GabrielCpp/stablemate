@@ -16,7 +16,6 @@ from _epics import epics_root
 from coder.dev.story import EPIC, STORY, STORY_MD
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev import gates
-from workhorse_workflows.coder.qa.value import BookPlay
 from workhorse_workflows.coder.role.result import GateFinding
 from workhorse_workflows.coder.dev.value import CheckSet, CopyCheck, DispatchEntry
 
@@ -91,39 +90,6 @@ class CheckSetStandIn:
 def check_set(monkeypatch: pytest.MonkeyPatch) -> CheckSetStandIn:
     stand_in = CheckSetStandIn()
     monkeypatch.setattr(gates, "resolve_check_set", stand_in.node)
-    return stand_in
-
-
-class BookCheckStandIn:
-    def __init__(self) -> None:
-        self.result = BookPlay(exit_code=0, output="")
-        self.then = BookPlay(exit_code=0, output="")
-        self.calls: list[dict[str, Any]] = []
-
-        def book_check(
-            logger: logging.Logger,
-            service: str,
-            repo_dir: str = "",
-            workspace: str = "",
-            story: str = "",
-            story_slug: str = "",
-            ask: Any = None,
-        ) -> BookPlay:
-            self.calls.append({"service": service, "story": story, "story_slug": story_slug})
-            answer, self.result = self.result, self.then
-            return answer
-
-        setattr(book_check, NODE_ATTR, replace(node_spec(dev_module.book_check), fn=book_check))
-        self.node = book_check
-
-    def fails(self, output: str, exit_code: int = 1) -> None:
-        self.result = BookPlay(exit_code=exit_code, output=output)
-
-
-@pytest.fixture(autouse=True)
-def book_checks(monkeypatch: pytest.MonkeyPatch) -> BookCheckStandIn:
-    stand_in = BookCheckStandIn()
-    monkeypatch.setattr(dev_module, "book_check", stand_in.node)
     return stand_in
 
 
