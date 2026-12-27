@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from workhorse.pyflow.engine import RunEnv
+from workhorse_workflows.coder.qa.check import stored_check
 
 from coder.qa.parked import _Resolve
 from coder.qa.test_flow import TEST_FILE, TEST_TEXT, _add_web_book, _Agent, _Book, _flow, _review, _spec_dir, _Stack, _unmet, book, lane, stack
@@ -128,3 +129,26 @@ def test_passing_checker_tests_report_closed_cases_on_refix_and_pass(repaired: _
 
     assert refixed.status == "refix" and len(refixed.closed_cases) == 1, refixed
     assert passed.status == "passed" and passed.closed_cases == refixed.closed_cases, passed
+
+
+def test_a_restored_checker_test_is_not_persisted_in_accepted_hashes(
+    repaired: _Lane, resolve: _Resolve
+) -> None:
+    repaired.book(run=(1,))
+    agent = _Agent(repaired.repo, built="")
+    agent.build(TEST_FILE, TEST_TEXT.replace("False", "True"))
+    resolve.on_ask = lambda: agent.build(TEST_FILE, TEST_TEXT)
+
+    first = repaired.drive(agent)
+    assert first.status == "refix", first
+    assert len(resolve.asked) == 1, resolve.asked
+    record = stored_check(str(_spec_dir()))
+    assert record is not None and not record.accepted_hashes, record
+
+    resolve.on_ask = None
+    repaired.book()
+    agent.build(TEST_FILE, TEST_TEXT.replace("False", "True"))
+    second = repaired.drive(_Agent(repaired.repo, built=""))
+
+    assert second.status == "passed", second
+    assert len(resolve.asked) == 2, resolve.asked

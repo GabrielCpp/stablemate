@@ -1,6 +1,7 @@
 """The Resolve stand-in the QA flow's tests park runs with."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from workhorse.pyflow import Done, Workflow
@@ -18,6 +19,7 @@ class _Resolve:
     def __init__(self) -> None:
         self.answer = "Use the staging bucket."
         self.park = False
+        self.on_ask: Callable[[], None] | None = None
         self.asked: list[Work] = []
         self.modes: list[str] = []
         outer = self
@@ -29,6 +31,8 @@ class _Resolve:
             def start(self) -> Done:
                 outer.asked.append(self.ask)
                 outer.modes.append(self.operator_mode)
+                if outer.on_ask is not None:
+                    outer.on_ask()
                 if outer.park:
                     raise _Parked
                 return Done(outer.answer)

@@ -157,13 +157,16 @@ class Qa(Workflow):
 
     def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | tuple[list[str], list[str]]:
         """Run the checker's tests again. A changed test goes to the resolver, which accepts the change or restores the test. Each red one is a problem for the builder."""
-        if accepted:
-            record = self.call(accept_tests, self.ctx.spec_dir, accepted)
         held = self.call(hold_tests, record, self.output(stack_target))
         self.call(record_repair, self.ctx.spec_dir, record, held)
-        if held.changed:
-            question = gate("the checker's tests", changed_tests_text(held.changed, record))
+        known = set(accepted)
+        unaccepted = [path for path in held.changed if path not in known]
+        if unaccepted:
+            question = gate("the checker's tests", changed_tests_text(unaccepted, record))
             return Continue(held, self.operator, question=question, state="play", value=work, carry={"accepted": held.changed}).because("the checker's test was changed: ask")
+        still_changed = [path for path in held.changed if path in known]
+        if still_changed and work.note.strip():
+            self.call(accept_tests, self.ctx.spec_dir, still_changed)
         closed = [defect_case(work, defect).id for defect in record.defects if not red_test(defect, held)]
         return [gate("the checker's tests", text) for text in held.red], closed
 
