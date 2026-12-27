@@ -5,8 +5,8 @@ import logging
 from pathlib import Path
 
 from workhorse_workflows.coder.qa import base as book_base
-from workhorse_workflows.coder.review.verdict import missing_criteria, unmet_findings
-from workhorse_workflows.coder.qa.value import ReviewVerdict
+from workhorse_workflows.coder.review.verdict import missing_criteria, unmet_findings, unshown_text
+from workhorse_workflows.coder.qa.value import QaDefect, ReviewVerdict
 from workhorse_workflows.coder.work_item.story import criteria_texts, story_criteria
 
 STORY = """# Story
@@ -68,3 +68,24 @@ def test_the_review_file_is_a_table_of_criterion_verdict_and_evidence(tmp_path: 
     assert lines[:4] == ["# QA review", "", "| criterion | verdict | evidence |", "| --- | --- | --- |"]
     assert lines[4] == "| 1. one | played | a \\| b second line |"
     assert lines[5] == "| 2. two | none |  |"
+
+
+def test_two_unmet_verdicts_on_one_criterion_need_two_failing_tests() -> None:
+    verdicts = [
+        _verdict(1, "unmet", evidence="missing workflow action", target="ci.yml:10"),
+        _verdict(1, "unmet", evidence="nil publisher passed", target="container.go:44"),
+    ]
+    findings = unmet_findings(verdicts, ["publish works"], "docs/story.md")
+    assert len(findings) == 2
+    assert findings[0].id != findings[1].id
+    one_defect = [
+        QaDefect(breaks="criterion", number=1, issue="workflow stubbed", test="t1", repo="r", command="pytest", failure="boom")
+    ]
+    text = unshown_text(findings, one_defect)
+    assert "nil publisher passed" in text
+    assert "missing workflow action" not in text
+    two_defects = [
+        *one_defect,
+        QaDefect(breaks="criterion", number=1, issue="nil publisher", test="t2", repo="r", command="pytest", failure="boom"),
+    ]
+    assert unshown_text(findings, two_defects) == ""

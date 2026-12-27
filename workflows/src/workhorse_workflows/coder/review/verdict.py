@@ -32,17 +32,25 @@ def missing_text(missing: list[int]) -> str:
 
 
 def unmet_findings(verdicts: list[ReviewVerdict], criteria: list[str], story_path: str) -> list[QaFinding]:
-    """One finding per `unmet` criterion, for the developer."""
-    held = by_criterion(verdicts, len(criteria))
-    return [
-        QaFinding(
-            id=f"review-criterion-{n}",
-            target=verdict.target or story_path,
-            issue=f"Acceptance criterion {n} is unmet: {criteria[n - 1]}. {verdict.evidence}".strip(),
+    """One finding per `unmet` verdict, for the developer."""
+    count = len(criteria)
+    seen: dict[int, int] = {}
+    found: list[QaFinding] = []
+    for verdict in sorted(
+        (v for v in verdicts if 1 <= v.criterion <= count and v.verdict == "unmet"),
+        key=lambda v: v.criterion,
+    ):
+        n = verdict.criterion
+        seen[n] = seen.get(n, 0) + 1
+        finding_id = f"review-criterion-{n}" if seen[n] == 1 else f"review-criterion-{n}-{seen[n]}"
+        found.append(
+            QaFinding(
+                id=finding_id,
+                target=verdict.target or story_path,
+                issue=f"Acceptance criterion {n} is unmet: {criteria[n - 1]}. {verdict.evidence}".strip(),
+            )
         )
-        for n, verdict in sorted(held.items())
-        if verdict.verdict == "unmet"
-    ]
+    return found
 
 
 def review_gaps(result: QaCheckResult, criteria: int) -> str:
@@ -53,8 +61,19 @@ def review_gaps(result: QaCheckResult, criteria: int) -> str:
 
 def unshown_text(findings: list[QaFinding], defects: list[QaDefect]) -> str:
     """The question the operator reads about each failed verdict no failing test shows, or empty when each has its test."""
-    shown = {f"review-criterion-{defect.number}" for defect in defects if defect.breaks == "criterion"}
-    left = [f"- {finding.issue}" for finding in findings if finding.id not in shown]
+    remaining: dict[int, int] = {}
+    for defect in defects:
+        if defect.breaks == "criterion":
+            remaining[defect.number] = remaining.get(defect.number, 0) + 1
+    left: list[str] = []
+    for finding in findings:
+        parts = finding.id.removeprefix("review-criterion-").split("-")
+        if parts and parts[0].isdigit():
+            number = int(parts[0])
+            if remaining.get(number, 0) > 0:
+                remaining[number] -= 1
+                continue
+        left.append(f"- {finding.issue}")
     if not left:
         return ""
     return "\n".join(

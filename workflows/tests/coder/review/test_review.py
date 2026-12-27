@@ -240,6 +240,10 @@ def test_a_repair_that_changes_the_checkers_test_goes_to_the_resolver_whose_answ
     agent = _unmet(lane)
     assert drive_flow(_review(), env(), agent).status == "refix"
     (lane / TEST_FILE).write_text(TEST_TEXT.replace("assert False", "assert True"), encoding="utf-8")
+    journey = lane / "services/api/journeys/lists.py"
+    journey.parent.mkdir(parents=True, exist_ok=True)
+    journey.write_text("class ShareAList(Journey):\n    def steps(self):\n        yield Open.by(reader)\n", encoding="utf-8")
+    git(lane, "add", str(journey))
     git(lane, "commit", "-qam", "test: loosen the checker's test")
     (lane / "fixed.txt").write_text("", encoding="utf-8")
 

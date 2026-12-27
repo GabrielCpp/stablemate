@@ -200,10 +200,10 @@ class Coder(Workflow):
         if outcome.closed_cases:
             close_cases(self._worklist, outcome.closed_cases)
         work = work.told("")
-        if outcome.status == "passed" and outcome.checked:
+        if outcome.status == "passed" and outcome.checked and not outcome.closed_cases:
             return Continue(outcome, self.close, work=work).because("green, and reviewed before")
         if outcome.status == "passed":
-            return Continue(outcome, self.review, work=work.facing([])).because("green, and never reviewed")
+            return Continue(outcome, self.review, work=work.facing([])).because("green, and never reviewed or repaired after review")
         self.logger.info("%s is red, back to its builder", work.item.id)
         return Continue(outcome, self.build, work=work.facing(outcome.problems)).because("a play or a reviewer's test is red")
 
