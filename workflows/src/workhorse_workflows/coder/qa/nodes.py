@@ -138,22 +138,21 @@ def _touched(
     logger: logging.Logger, repo_dir: str, workspace: str, since: Callable[[ServiceApp], tuple[str, str]], known: list[str]
 ) -> list[str]:
     root = find_book_root(repo_dir)
+    pending = [(name, sa, *pair, mods) for name in booked_services(repo_dir, workspace) if name not in known and (sa := service_app(repo_dir, workspace, name)) is not None and (pair := since(sa))[0] and (mods := book_modules(root, sa.package, name))]
+    if not pending:
+        return []
+    from workhorse_workflows.coder.qa import asking
     touched: list[str] = []
-    for name in booked_services(repo_dir, workspace):
-        sa = service_app(repo_dir, workspace, name)
-        if sa is None or name in known:
-            continue
-        base, story = since(sa)
-        if not base:
-            continue
-        for module in book_modules(root, sa.package, name):
-            done = run_tool(_stale_argv(module, str(sa.app), base, story), cwd=sa.cwd, env=BOOK_ENV)
-            unread = done.returncode not in (0, STALE_EXIT) and "not verified" not in done.stdout
-            if unread:
-                logger.warning("book stale of %s exited %d: %s", module, done.returncode, _tail(done.stdout + done.stderr))
-            if unread or (done.returncode == STALE_EXIT and _names_a_change(done.stdout)):
-                touched.append(name)
-                break
+    with asking.one_process() as ask:
+        for name, sa, base, story, modules in pending:
+            for module in modules:
+                done = ask(_stale_argv(module, str(sa.app), base, story), sa.cwd, whole=True)
+                unread = done.exit_code not in (0, STALE_EXIT) and "not verified" not in done.output
+                if unread:
+                    logger.warning("book stale of %s exited %d: %s", module, done.exit_code, _tail(done.output))
+                if unread or (done.exit_code == STALE_EXIT and _names_a_change(done.output)):
+                    touched.append(name)
+                    break
     return touched
 
 
@@ -257,41 +256,45 @@ def stamp_books_verified(
             reads[app] = (base, story)
         return reads[app]
 
-    for name in services:
-        sa = service_app(repo_dir, workspace, name)
-        if sa is None:
-            logger.info("%s", NO_HOLDER.format(name=name))
-            continue
-        app = str(sa.app)
-        base, story = read(sa.app)
-        for module in book_modules(root, sa.package, name):
-            pending = run_tool(_stale_argv(module, app), cwd=sa.cwd, env=BOOK_ENV)
-            stamped = any(root.joinpath(*module.split("."), kept).is_file() for kept in ("STAMPS", "SOURCES"))
-            if pending.returncode == 0 and not stamped:
-                logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.stdout else "is current")
+    if not services:
+        return BookPlay(exit_code=0, output="")
+    from workhorse_workflows.coder.qa import asking
+    with asking.one_process() as ask:
+        for name in services:
+            sa = service_app(repo_dir, workspace, name)
+            if sa is None:
+                logger.info("%s", NO_HOLDER.format(name=name))
                 continue
-            if pending.returncode == UNVERIFIED_EXIT and "not verified" in pending.stdout:
-                logger.info("the book of %s has no verified commit and belongs to the book-writing flow", module)
-                continue
-            if pending.returncode not in (0, STALE_EXIT):
-                return BookPlay(exit_code=pending.returncode, output=f"{module}:\n{_tail(pending.stdout + pending.stderr)}")
-            if not base:
-                logger.info("the book of %s is not stamped: no story base to tell the story's commits from older ones", module)
-                continue
-            since = run_tool(_stale_argv(module, app, base), cwd=sa.cwd, env=BOOK_ENV)
-            if stamped and since.returncode == 0:
-                continue
-            known = bool(story) or pending.returncode == 0 if stamped else _entries(pending.stdout) <= _entries(since.stdout)
-            if since.returncode not in (0, STALE_EXIT) or not known:
-                logger.info("the book of %s was behind before the story and is left to the catch-up flow", module)
-                continue
-            play = play_tool(_verified_argv(module, app, story), sa.cwd)
-            logger.info("book verified of %s exited %d", module, play.exit_code)
-            if play.exit_code == 0 and play.output.startswith("not stamped"):
-                logger.info("the book of %s is not stamped: %s", module, play.output.splitlines()[0])
-                continue
-            if play.exit_code:
-                return play.model_copy(update={"output": f"{module}:\n{play.output}"})
+            app = str(sa.app)
+            base, story = read(sa.app)
+            for module in book_modules(root, sa.package, name):
+                pending = ask(_stale_argv(module, app), sa.cwd, whole=True)
+                stamped = any(root.joinpath(*module.split("."), kept).is_file() for kept in ("STAMPS", "SOURCES"))
+                if pending.exit_code == 0 and not stamped:
+                    logger.info("the book of %s %s, nothing to stamp", module, "describes an outside system" if OUTSIDE_SYSTEM in pending.output else "is current")
+                    continue
+                if pending.exit_code == UNVERIFIED_EXIT and "not verified" in pending.output:
+                    logger.info("the book of %s has no verified commit and belongs to the book-writing flow", module)
+                    continue
+                if pending.exit_code not in (0, STALE_EXIT):
+                    return BookPlay(exit_code=pending.exit_code, output=f"{module}:\n{_tail(pending.output)}")
+                if not base:
+                    logger.info("the book of %s is not stamped: no story base to tell the story's commits from older ones", module)
+                    continue
+                since = ask(_stale_argv(module, app, base), sa.cwd, whole=True)
+                if stamped and since.exit_code == 0:
+                    continue
+                known = bool(story) or pending.exit_code == 0 if stamped else _entries(pending.output) <= _entries(since.output)
+                if since.exit_code not in (0, STALE_EXIT) or not known:
+                    logger.info("the book of %s was behind before the story and is left to the catch-up flow", module)
+                    continue
+                play = ask(_verified_argv(module, app, story), sa.cwd)
+                logger.info("book verified of %s exited %d", module, play.exit_code)
+                if play.exit_code == 0 and play.output.startswith("not stamped"):
+                    logger.info("the book of %s is not stamped: %s", module, play.output.splitlines()[0])
+                    continue
+                if play.exit_code:
+                    return play.model_copy(update={"output": f"{module}:\n{play.output}"})
     return BookPlay(exit_code=0, output="")
 
 

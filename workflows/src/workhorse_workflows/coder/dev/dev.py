@@ -109,10 +109,13 @@ class Dev(Workflow):
         return "" if branch == resolve_trunk(root) else branch
 
     def _story_args(self, work: Work) -> dict[str, Any]:
-        covered = self.call(
-            covered_services, list(self.ctx.story_services),
-            story_slug=self.ctx.story_slug, story_id=self.ctx.story_id,
-        ).services
+        try:
+            covered = self.output(covered_services).services
+        except NodeNotRunError:
+            covered = self.call(
+                covered_services, list(self.ctx.story_services),
+                story_slug=self.ctx.story_slug, story_id=self.ctx.story_id,
+            ).services
         return {
             "story_slug": self.ctx.story_slug,
             "story_id": self.ctx.story_id,

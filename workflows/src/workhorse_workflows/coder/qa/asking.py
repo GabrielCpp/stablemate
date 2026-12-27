@@ -65,6 +65,8 @@ def read_books(
 ) -> BookReadings:
     """Check every covered book, then list the cells and the selection of each book that passed, so one answer names all that is red."""
     found = BookReadings()
+    if not services:
+        return found
     with one_process() as ask:
         if checked:
             found.checks = {

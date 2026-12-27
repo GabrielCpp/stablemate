@@ -291,3 +291,27 @@ def test_a_file_dirty_before_dev_starts_is_not_in_its_commit(
     assert "?? mine.txt" in git(workspace["api"], "status", "--porcelain").stdout
 
 
+def test_dev_reuses_setup_covered_services_instead_of_recomputing_in_build(
+    docs: Path,
+    workspace: dict[str, Path],
+    env: Callable[..., RunEnv],
+    drive_flow: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+    real = dev_module.covered_services
+
+    @functools.wraps(real)
+    def spy(logger: Any, *args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        return real(logger, *args, **kwargs)
+
+    setattr(spy, NODE_ATTR, replace(node_spec(real), fn=spy))
+    monkeypatch.setattr(dev_module, "covered_services", spy)
+
+    result = drive_flow(make_dev(docs), env(), FakeAgent(workspace))
+
+    assert result.status == "passed", result
+    assert calls == 1
+
