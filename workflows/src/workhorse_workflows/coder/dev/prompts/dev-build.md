@@ -121,16 +121,14 @@ Update the executable book of {% for name in book_services %}`{{ name }}`{% if n
 - A claim in the book that no app could turn green is the book's own mistake. Correct it there.
 
 From `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name> --app <code checkout>`
-until it exits 0. Then run `ostler book stale` with the same arguments and `--story {{ workhorse_var('story_id') }}`. Read
-each element it lists against its code, and stamp it with `ostler book stamp`.
+until it exits 0.
 
-Last, play the story's happy path and no other entry, on a stack copy of your own. It is the entry you added
+Next, play the story's happy path and no other entry, on a stack copy of your own. It is the entry you added
 or changed that a person meets first. When this story delivers the last step of a use case, it is the entry where that
 use case ends, so write or change that entry. From the code checkout, run
 `ostler book run {{ workhorse_var('service_package') }}.<name> --copy <copy> --only <Entry>`.
 When it is a page whose look is new or changed, take the look first with `ostler book look`, under the same arguments.
-Repair what is red and play it again on the same copy. Check the book again after an
-edit to it. Remove the copy with `ostler env down --copy <copy>` before you end.
+Repair what is red and play it again on the same copy. Remove the copy with `ostler env down --copy <copy>` before you end.
 {% else %}
 
 A tradeoff you settle goes in `plan.md`, under `## Tradeoffs`.
@@ -161,6 +159,14 @@ Leave nothing of yours uncommitted. Name every path on the command: `git add -- 
 file, then `git commit --only -m <message> -- <paths>`. The index can hold somebody else's changes. Close the
 message with one trailer block that starts with `Story: {{ workhorse_var('story_id') }}` and holds no blank line. Do not push.
 Leave the story's `status:` line and its **Status** line as you found them. A gate reads both after your turn.
+{% if book_services %}
+
+Commit code changes in each code checkout before the final book check, so `ostler book stale` reads every commit of this story.
+After the last code commit, from `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name> --app <code checkout>`
+and `ostler book stale {{ workhorse_var('service_package') }}.<name> --app <code checkout> --story {{ workhorse_var('story_id') }}`
+for each covered service. Read every element `ostler book stale` lists against its code, including existing elements whose shared files changed,
+and stamp every listed element with `ostler book stamp` until both commands exit 0. Commit the updated book last.
+{% endif %}
 
 {% include "role/prompts/_step-cost.md" %}
 

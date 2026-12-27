@@ -21,6 +21,12 @@ the book states it wrong. Every case of the brief still holds when you finish, a
 {{ workhorse_var('note') }}
 {% endif %}
 
+When a repair changes code or a service book, commit code changes in each code checkout first, closing each message
+with one trailer block starting with `Story: {{ workhorse_var('story_id') }}` and no blank line. After the last code
+commit, run `ostler book check` and `ostler book stale` with `--story {{ workhorse_var('story_id') }}` from the book root
+for every covered service, read and stamp every listed element with `ostler book stamp` until both exit 0, and commit
+the updated book last.
+
 {% include "role/prompts/_long-commands.md" %}
 
 {% include "role/prompts/_time-allowance.md" %}
