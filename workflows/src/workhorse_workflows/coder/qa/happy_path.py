@@ -43,7 +43,7 @@ def happy_path(
         plan = plans[service]
         entries = plan.direct_only if is_layered(root / prefix) else []
         new, old = written_journeys(root, (rel for rel in changed if rel.startswith(prefix)), since, entries)
-        found = entries or (plan.direct_journeys if plan.direct else plan.by_journey)
+        found = entries
         for held, names in ((added, new), (edited, old), (reached, found)):
             if names:
                 held[service] = names[0]

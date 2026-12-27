@@ -101,16 +101,22 @@ def test_with_none_added_the_edited_journey_is_played(proven: Callable[..., Any]
     assert proven(EDITED)[1] == [("services.api", ["ChangedOne"])]
 
 
-def test_with_none_written_the_first_journey_that_reaches_the_change_is_played(proven: Callable[..., Any]) -> None:
+def test_with_none_written_no_unrelated_journey_is_played(proven: Callable[..., Any]) -> None:
     report = affected_report(only=["ListX", "BuildX"], by_journey=["KeptOne", "ChangedOne"])
 
-    assert proven(plans={"services.api": report})[1] == [("services.api", ["KeptOne"])]
+    result, plays = proven(plans={"services.api": report})
+
+    assert result.status == "refix" and plays == [], (result, plays)
+    assert "the story's happy path" in result.problems[0], result.problems
 
 
-def test_a_journey_that_names_the_change_directly_comes_before_one_that_only_reaches_it(proven: Callable[..., Any]) -> None:
+def test_direct_journeys_alone_do_not_substitute_for_a_written_journey(proven: Callable[..., Any]) -> None:
     report = affected_report(by_journey=["KeptOne"], direct_only=["ListX"], direct_journeys=["ChangedOne"])
 
-    assert proven(plans={"services.api": report})[1] == [("services.api", ["ChangedOne"])]
+    result, plays = proven(plans={"services.api": report})
+
+    assert result.status == "refix" and plays == [], (result, plays)
+    assert "the story's happy path" in result.problems[0], result.problems
 
 
 def test_a_change_no_journey_reaches_goes_back_to_the_builder_with_nothing_played(proven: Callable[..., Any]) -> None:
@@ -149,8 +155,12 @@ def test_a_story_that_changes_a_service_and_the_screen_over_it_is_walked_through
         changed={"services.web": "## Stale elements\n- Home: web/page.tsx (1 commits: abc1234)\n"},
         plans={"services.api": affected_report(direct_only=["ListX"], direct_journeys=[JOURNEY], dependent_books=[over])},
     )
+    agent = _Agent(lane)
+    journey = f"class {JOURNEY}(Journey):\n    def steps(self):\n        yield Open.by(reader)\n"
+    agent.build(JOURNEYS, journey, footer=FOOTER)
+    agent.build("services/web/journeys/home.py", journey, footer=FOOTER)
 
-    result = drive_flow(_flow(), env(), _Agent(lane))
+    result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
     assert [_module_of(argv) for argv in scripted.argv["run"]] == ["services.web"]
