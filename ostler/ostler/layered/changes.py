@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import io
 import json
 import subprocess
@@ -15,7 +16,7 @@ from ostler.book import cellselect
 from ostler.book.codereach import changed_symbols_batch
 from ostler.book.sources import git, story_commits
 from ostler.layered import replaying, sources
-from ostler.layered.shelf import folder_of, repository, listed, refused
+from ostler.layered.shelf import folder_of, is_layered, repository, listed, refused
 from ostler.layered.sources import Code, Line
 from ostler.servicebook.stamp_scope import Work
 from ostler.servicebook.stamping import parse_apps
@@ -94,6 +95,7 @@ class Selection:
     commits: list[str] = field(default_factory=list)
     app_files: int = 0
     book_files: int = 0
+    dependent_books: list[dict[str, Any]] = field(default_factory=list)
 
     def add(self, blamed: dict[str, list[str]]) -> None:
         for name, why in blamed.items():
@@ -103,11 +105,55 @@ class Selection:
         only = list(self.entries)
         causes = [{"cause": f"{name}: {why}", "calls": 1, "journeys": 0} for name, each in self.entries.items() for why in each]
         return {
-            "plan": self.plan, "only": only, "by_journey": [], "direct_journeys": [], "direct_only": only, "dependent_books": [],
+            "plan": self.plan, "only": only, "by_journey": [], "direct_journeys": [], "direct_only": only,
+            "dependent_books": self.dependent_books,
             "commits": self.commits, "promoted": [], "reason": self.reason, "owed": [self.reason] if self.reason else [],
             "reached": {"calls": len(only), "journeys": 0, "causes": causes}, "uncovered": self.uncovered,
             "diff": {"app_files": self.app_files, "book_files": self.book_files},
         }
+
+
+def dependent_books(root: Path, service: str, entries: list[str]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    if not root.is_dir():
+        return found
+    for service_py in sorted(root.rglob("service.py")):
+        folder = service_py.parent
+        if not is_layered(folder):
+            continue
+        other = ".".join(folder.relative_to(root).parts)
+        if other == service:
+            continue
+        py_files = sorted(folder.rglob("*.py"))
+        texts = {path: path.read_text(encoding="utf-8", errors="ignore") for path in py_files}
+        if not any(service in text for text in texts.values()):
+            continue
+        specific: list[str] = []
+        all_entries: list[str] = []
+        for path, text in texts.items():
+            try:
+                tree = ast.parse(text)
+            except SyntaxError:
+                continue
+            for node in tree.body:
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                bases = {ast.unparse(base).split(".")[-1] for base in node.bases}
+                if not (bases & {"Entry", "Screen"}):
+                    continue
+                all_entries.append(node.name)
+                src = ast.unparse(node)
+                if service in src or any(entry in src for entry in entries):
+                    specific.append(node.name)
+        chosen = list(dict.fromkeys(specific or all_entries))
+        found.append({
+            "book": other,
+            "book_kind": "product",
+            "only": chosen,
+            "elements": chosen,
+            "paths": [f"{service} -> {other}"],
+        })
+    return found
 
 
 def from_app(code: Code, work: Work, graph: replaying.Graph, found: Selection) -> None:
@@ -178,6 +224,8 @@ def selected(root: Path, args: argparse.Namespace) -> Selection:
     if found.plan == "none" and (found.entries or found.app_files or found.book_files):
         found.plan = "partial" if found.entries else "empty"
         found.reason = "" if found.entries else "no entry meets what changed"
+    if found.entries or found.plan == "whole":
+        found.dependent_books = dependent_books(root, args.service, list(found.entries))
     return found
 
 

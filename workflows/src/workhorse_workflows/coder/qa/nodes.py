@@ -516,6 +516,8 @@ def book_run(
     workspace: str = "",
     module: str = "",
     cells: dict[str, str] | None = None,
+    append_qa: bool = False,
+    whole: bool = False,
 ) -> BookPlay:
     """Play the named calls of the service's book against the run's copy of the stack. Each journey is played by the surface whose index lists it, and one no index lists is red, because the book tool would play nothing and pass. Named journeys are a separate play, because `--only` and `--journey` combine as AND in one run: after the calls, or before them when `direct`. A direct calls play that follows green journeys skips the journeys that passed. The first play of the service reloads the data when `fresh`, and so does each play over cells, because it replays journeys that already left their data behind. The play has no limit of its own: the book tool stops each journey at the journey's own limit, and `timeouts` names the ones it stopped."""
     root = find_book_root(repo_dir)
@@ -526,7 +528,7 @@ def book_run(
     where = sa.cwd if books.namespaced(find_repo_root(repo_dir)) else sa.app
     modules = (module,) if module else book_modules(root, package, service) or (module_name(package, service),)
     wanted = list(journeys or [])
-    if not only and not wanted and not cells:
+    if not only and not wanted and not cells and not whole:
         return BookPlay(exit_code=0, output="nothing selected to play")
     if wanted and all(is_layered(root / Path(*held.split("."))) for held in modules):
         only, wanted = wanted, []
@@ -535,8 +537,11 @@ def book_run(
         return BookPlay(exit_code=1, output=f"the book of {service} does not list {', '.join(lost)} among its journeys, so nothing can play it: add it to the journeys of its service.py")
     laps = [([], wanted), (only, [])] if direct else [(only, []), ([], wanted)]
     laps = [(calls, titles) for calls, titles in laps if calls or titles]
+    if not laps and whole:
+        laps = [([], [])]
     journeys_green, reload = not wanted, fresh
     outputs: list[str] = []
+    first_lap = True
     for named_calls, titles in laps:
         skip = wanted if direct and named_calls and journeys_green else []
         for module in modules:
@@ -552,7 +557,8 @@ def book_run(
                 continue
             if mine:
                 target = str(Path(target) / "journeys")
-            argv = _run_argv(module, named, copy, target, journeys=mine, fresh=reload, skip=skip)
+            argv = _run_argv(module, named, copy, target, journeys=mine, fresh=reload, skip=skip, append_qa=append_qa or not first_lap)
+            first_lap = False
             reload = False
             play = play_tool(argv, where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
             what = f"{len(named)} call(s)" if named else f"{len(mine)} journey(s)"
@@ -583,10 +589,13 @@ def _run_argv(
     journeys: list[str] | None = None,
     fresh: bool = False,
     skip: list[str] | None = None,
+    append_qa: bool = False,
 ) -> list[str]:
     argv = [sys.executable, "-m", "ostler.book", "run", module]
     if fresh:
         argv += ["--fresh-data"]
+    if append_qa:
+        argv += ["--append-qa"]
     if only:
         argv += ["--only", ",".join(only)]
         for title in skip or []:

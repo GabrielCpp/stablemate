@@ -178,7 +178,7 @@ def test_a_three_layer_book_plays_the_entry_the_change_names(
 
     assert result.status == "passed", result
     [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == "AddTodo" and played_journeys(argv) == [], argv
+    assert argv[argv.index("--only") + 1] == "AddTodo,ReadTodo" and played_journeys(argv) == [], argv
 
 
 @pytest.mark.parametrize("before, played", [({}, "ShareTodo"), ({"share": "address = 'POST /old'"}, "ShareTodo"), ({"share": ""}, "AddTodo")])
@@ -203,7 +203,8 @@ def test_a_three_layer_book_plays_an_entry_the_story_wrote_before_one_it_reaches
 
     assert result.status == "passed", result
     [argv] = scripted.argv["run"]
-    assert argv[argv.index("--only") + 1] == played, argv
+    played_entries = argv[argv.index("--only") + 1].split(",")
+    assert played_entries[0] == played and set(played_entries) == {"AddTodo", "ShareTodo"}, argv
 
 
 def test_what_is_played_is_logged_as_activity_before_the_play(proven: Callable[..., Any], caplog: pytest.LogCaptureFixture) -> None:

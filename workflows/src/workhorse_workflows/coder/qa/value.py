@@ -109,6 +109,18 @@ class HappyPath(CoderResult):
     journey: str = ""
 
 
+class SurfacePlay(Result):
+    service: str = ""
+    module: str = ""
+    entries: list[str] = Field(default_factory=list)
+    whole: bool = False
+
+
+class SurfacePlan(CoderResult):
+    layered: bool = False
+    plays: list[SurfacePlay] = Field(default_factory=list)
+
+
 ReviewVerdictKind = Literal["played", "tested", "recorded", "checked", "unobserved", "unmet"]
 
 
@@ -290,6 +302,8 @@ __all__ = [
     "BookPlay",
     "QaFinding",
     "HappyPath",
+    "SurfacePlan",
+    "SurfacePlay",
     "CoveredServices",
     "CheckProof",
     "CheckRecord",

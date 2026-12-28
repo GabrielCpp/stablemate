@@ -12,7 +12,8 @@ from workhorse_workflows.coder.qa.asking import read_books
 from workhorse_workflows.coder.qa.check import accept_tests, defect_case, hold_tests, read_check, red_test
 from workhorse_workflows.coder.review.comments import record_repair
 from workhorse_workflows.coder.qa.decisions import gaps_text
-from workhorse_workflows.coder.qa.happy_path import happy_path
+from workhorse_workflows.coder.qa.happy_path import happy_path, surface_plan
+from workhorse_workflows.coder.qa.value import BookReadings, CheckRecord, HappyPath
 from workhorse_workflows.coder.qa.nodes import (
     AFFECTED_USAGE_EXIT,
     BOOK_OUT,
@@ -28,7 +29,6 @@ from workhorse_workflows.coder.qa.nodes import (
 from workhorse_workflows.coder.qa.limit import note_overrun
 from workhorse_workflows.coder.qa.reports import changed_tests_text, gate, overran_again_text, overran_text, uncovered_text, unproven_text, unwritten_text
 from workhorse_workflows.coder.resolve.resolve import Resolve
-from workhorse_workflows.coder.qa.value import BookReadings, CheckRecord
 from workhorse_workflows.coder.qa.stack import ensure_stack, hold_copy, release_copy, stack_target
 from workhorse_workflows.coder.run_branch.leftover import snapshot_worktree_state
 from workhorse_workflows.coder.run_branch.story_commit import commit_leftovers
@@ -208,19 +208,50 @@ class Qa(Workflow):
         if len(plans) < len(services) or any(plan.exit_code == AFFECTED_USAGE_EXIT for plan in plans):
             return self._end(work, "refix", problems, closed_cases, checked=checked.closed)
         stopped: list[str] = []
-        path = self.call(happy_path, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
-        if path.journey:
-            self.logger.info("playing the happy path %s of %s", path.journey, path.service, extra={"activity": True})
-            play = self.call(book_run, path.service, [], target.copy_of(path.service).lease, out_dir, [path.journey], True)
-            self.call(write_qa_plan, self.ctx.spec_dir, plans, path, play.exit_code)
-            name = f"ostler book run {labels[path.service]}"
-            if play.exit_code == ENVIRONMENT_EXIT:
-                return Continue(play, self.operator, question=gate(name, play.output), state="play", value=work).because("the play could not run: ask")
-            if play.exit_code:
-                stopped = [f"{path.service}: {title}" for title in play.timeouts]
-                problems.append(gate(name, overran_text(stopped, play.output)))
-        elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
-            problems.append(gate("the story's happy path", unwritten_text(total)))
+        surfaces = self.call(surface_plan, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
+        if surfaces.layered:
+            spec_out = str(Path(self.ctx.spec_dir))
+            if surfaces.plays:
+                for idx, item in enumerate(surfaces.plays):
+                    shown = ", ".join(item.entries) if item.entries else "whole book"
+                    target_label = item.module or labels.get(item.service, item.service)
+                    self.logger.info("playing %s of %s", shown, target_label, extra={"activity": True})
+                    play = self.call(
+                        book_run,
+                        item.service,
+                        item.entries,
+                        target.copy_of(item.service).lease,
+                        spec_out,
+                        [],
+                        idx == 0,
+                        module=item.module,
+                        append_qa=idx > 0,
+                        whole=item.whole,
+                    )
+                    summary_path = HappyPath(service=item.service, journey=(item.entries[0] if item.entries else "whole"))
+                    self.call(write_qa_plan, self.ctx.spec_dir, plans, summary_path, play.exit_code)
+                    name = f"ostler book run {target_label}"
+                    if play.exit_code == ENVIRONMENT_EXIT:
+                        return Continue(play, self.operator, question=gate(name, play.output), state="play", value=work).because("the play could not run: ask")
+                    if play.exit_code:
+                        stopped += [f"{item.service}: {title}" for title in play.timeouts]
+                        problems.append(gate(name, overran_text(stopped, play.output)))
+            elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
+                problems.append(gate("the story's happy path", unwritten_text(total)))
+        else:
+            path = self.call(happy_path, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
+            if path.journey:
+                self.logger.info("playing the happy path %s of %s", path.journey, path.service, extra={"activity": True})
+                play = self.call(book_run, path.service, [], target.copy_of(path.service).lease, out_dir, [path.journey], True)
+                self.call(write_qa_plan, self.ctx.spec_dir, plans, path, play.exit_code)
+                name = f"ostler book run {labels[path.service]}"
+                if play.exit_code == ENVIRONMENT_EXIT:
+                    return Continue(play, self.operator, question=gate(name, play.output), state="play", value=work).because("the play could not run: ask")
+                if play.exit_code:
+                    stopped = [f"{path.service}: {title}" for title in play.timeouts]
+                    problems.append(gate(name, overran_text(stopped, play.output)))
+            elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
+                problems.append(gate("the story's happy path", unwritten_text(total)))
         if problems:
             return self._red(work, problems, stopped, closed_cases, checked=checked.closed)
         return Continue(None, self.stamp, work=work.facing([]).told(""), closed_cases=closed_cases).because("the happy path is green")
