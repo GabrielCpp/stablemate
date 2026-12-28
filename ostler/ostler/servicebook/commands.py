@@ -22,6 +22,7 @@ from ostler.servicebook.loading import Book, BookError, Library, book_folder, is
 from ostler.servicebook.outcomes import Outcomes
 from ostler.servicebook.play import Player
 from ostler.servicebook.probes import Probes
+from ostler.servicebook.qa_record import ServiceBookQaRecorder
 from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.scenarios import scenarios, unplayed
@@ -93,6 +94,7 @@ def up(library: Library, repository: str, *, fresh: bool, copy_name: str = "") -
 def play(
     library: Library, book: Book, *, only: tuple[str, ...] = (), skip: tuple[str, ...] = (),
     fresh: bool = False, copy_name: str = "", out: str | None = None, cells_file: str | None = None,
+    append_qa: bool = False,
 ) -> int:
     if book.vendor:
         raise BookError(f"{book.module} is a vendor's book: it is played through the books that call it")
@@ -105,6 +107,11 @@ def play(
                 write_play_report(report, book, out)
             print(report.text())
             return 0
+    recorder: ServiceBookQaRecorder | None = None
+    if out and not cells_file:
+        out_path = Path(out)
+        spec_dir = out_path.parent if out_path.name == "qa" else out_path
+        recorder = ServiceBookQaRecorder(spec_dir, book.module, append=append_qa)
     stack = None
     try:
         stack = stack_of(library, book.repository, copy_name=copy_name, code=Path.cwd())
@@ -116,24 +123,43 @@ def play(
         print(f"could not judge: {exc}", file=sys.stderr)
         if stack is not None and stack.ours:
             stack.down()
+        if recorder is not None:
+            recorder.close(ok=False, invalid=True)
         return 3
     try:
-        report = play_on(stack, library, book, selected, skip=skip)
+        report = play_on(stack, library, book, selected, skip=skip, recorder=recorder)
+    except Exception:
+        if recorder is not None:
+            recorder.close(ok=False, invalid=True)
+        raise
     finally:
         if not kept:
             stack.down()
+    if recorder is not None:
+        recorder.close(ok=not report.findings)
     if out:
         write_play_report(report, book, out)
     print(report.text())
     return 1 if report.findings else 0
 
 
-def play_on(stack: Stack, library: Library, book: Book, only: tuple[str, ...], *, skip: tuple[str, ...] = ()) -> Report:
+def play_on(
+    stack: Stack,
+    library: Library,
+    book: Book,
+    only: tuple[str, ...],
+    *,
+    skip: tuple[str, ...] = (),
+    recorder: ServiceBookQaRecorder | None = None,
+) -> Report:
     report = Report(book.module, "local", print, unseen=len(book.unseen))
     if not book.service.entries:
         return report
     player = Player(library, stack, report)
+    player.recorder = recorder
     player.pages = pages = surfaces(player, book)
+    if recorder is not None:
+        recorder.prepare_pages(pages)
     named, untaken = plays_named(book, only)
     report.notes += [f"not played: no journey goes through {name}" for name in untaken]
     try:
@@ -357,7 +383,8 @@ def _read(args: argparse.Namespace, root: Path) -> int | None:
         "run": lambda: play(library, book, only=_named(book, [*args.only, *(args.journey or ())]),
                             skip=tuple(args.skip_journey or ()), fresh=args.fresh_data,
                             copy_name=getattr(args, "copy", ""), out=getattr(args, "out", None),
-                            cells_file=getattr(args, "cells", None)),
+                            cells_file=getattr(args, "cells", None),
+                            append_qa=bool(getattr(args, "append_qa", False))),
         "check": lambda: check(library, book, stack_of, app, before_build=args.before_build),
         "explain": lambda: explain(library, book, args.name),
         "stale": lambda: stale(book, app or ".", library=library, apps=apps,

@@ -39,6 +39,7 @@ class Player:
         self.aside: Callable[[Failed], None] | None = None
         self.scenario = False
         self.losses: list[str] = []
+        self.recorder: Any = None
 
     def ask(
         self,
@@ -235,7 +236,16 @@ class Player:
                     return Said(0, "", open=True)
             else:
                 ran = self.stack.run(part.name, typed, settings)
-            return Said(ran.code, f"{ran.out}{ran.err}")
+            said = Said(ran.code, f"{ran.out}{ran.err}")
+            if self.recorder is not None:
+                self.recorder.record_command({
+                    "element": of.__name__,
+                    "args": typed,
+                    "exit_code": ran.code,
+                    "stdout": ran.out,
+                    "stderr": ran.err,
+                })
+            return said
         beside = asking.beside(of)
         told = {name: str(sent[name]) for name in beside if sent.get(name) is not None}
         if proof := proof_sent(entry, account):
@@ -243,8 +253,30 @@ class Player:
         main = {name: value for name, value in sent.items() if name not in beside}
         address = self.stack.at(entry.address)
         if issubclass(of, words.Rpc):
-            return grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
-        return http_ask(address, of.route, main, told, body_spec=getattr(of, "body", None))
+            said = grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
+            if self.recorder is not None:
+                self.recorder.record_call({
+                    "protocol": "grpc",
+                    "element": of.__name__,
+                    "address": address,
+                    "method": of.method,
+                    "request": main,
+                    "status": said.code,
+                    "body": said.text,
+                })
+            return said
+        said = http_ask(address, of.route, main, told, body_spec=getattr(of, "body", None))
+        if self.recorder is not None:
+            self.recorder.record_call({
+                "protocol": "http",
+                "element": of.__name__,
+                "address": address,
+                "route": of.route,
+                "request": main,
+                "status": said.code,
+                "body": said.text,
+            })
+        return said
 
     def environment(self, of: Any, sent: Mapping[str, Any]) -> dict[str, str]:
         """What the terminal of a command holds: what the stack gives the program, and what the command was given."""

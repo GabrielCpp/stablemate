@@ -25,6 +25,8 @@ class Attempt:
 def journey(player: Player, of: type[words.Journey | words.Promise], kind: str) -> None:
     """Plays a journey and reports it. A failed play whose page lost a file to the network says nothing of the app, so it is played again."""
     report, title = player.report, f"{of.__name__}  {of.sentence()}"
+    recorder = getattr(player, "recorder", None)
+    scenario_id = recorder.start_journey(of.__name__) if recorder is not None else ""
     before = len(player.losses)
     tried, replays = attempt(player, of), REPLAYS
     while replays and tried.findings and len(player.losses) > before:
@@ -33,6 +35,16 @@ def journey(player: Player, of: type[words.Journey | words.Promise], kind: str) 
         tried, replays = attempt(player, of), replays - 1
     for each in tried.findings:
         report.found(each)
+    if recorder is not None:
+        first_msg = tried.findings[0].service if tried.findings else ""
+        recorder.finish_journey(
+            scenario_id,
+            title,
+            ok=not tried.findings,
+            message=first_msg,
+            due=tried.due,
+            pages=player.pages,
+        )
     if tried.due is not None:
         report.waits(f"{of.__name__}, step {len(player.quoted)}", tried.due)
     else:

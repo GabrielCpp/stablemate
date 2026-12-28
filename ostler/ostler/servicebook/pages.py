@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -50,6 +51,44 @@ class Pages:
         self.shown: set[int] = set()
         self.glanced = View(None, "")
         self.calls, self.around, self.again, self.waited = Calls(player), self.surrounds(), Unheard(), WaitedOut(player)
+        self.video_dir: str | None = None
+        self.trace_dir: str | None = None
+        self.screenshot_dir: str | None = None
+
+    @property
+    def has_open_windows(self) -> bool:
+        return bool(self.open_for)
+
+    def finish_scenario(self, safe: str) -> tuple[Path | None, Path | None, Path | None]:
+        shot_path: Path | None = None
+        video_path: Path | None = None
+        trace_path: Path | None = None
+        windows = list(self.open_for.values())
+        self.open_for.clear()
+        for idx, window in enumerate(windows):
+            suffix = "" if idx == 0 else f"-{idx}"
+            if self.screenshot_dir and window.page is not None:
+                candidate = Path(self.screenshot_dir) / f"{safe}{suffix}-end.png"
+                with suppress(Exception):
+                    window.page.screenshot(path=str(candidate), full_page=False)
+                if candidate.is_file() and candidate.stat().st_size > 0 and shot_path is None:
+                    shot_path = candidate
+            video_obj = getattr(window.page, "video", None) if window.page is not None else None
+            if self.trace_dir:
+                candidate_trace = Path(self.trace_dir) / f"{safe}{suffix}.zip"
+                with suppress(Exception):
+                    window.context.tracing.stop(path=str(candidate_trace))
+                if candidate_trace.is_file() and candidate_trace.stat().st_size > 0 and trace_path is None:
+                    trace_path = candidate_trace
+            self.closed.append(window)
+            with suppress(Exception):
+                window.context.close()
+            if video_obj is not None:
+                with suppress(Exception):
+                    raw_video = Path(str(video_obj.path()))
+                    if raw_video.is_file() and raw_video.stat().st_size > 0 and video_path is None:
+                        video_path = raw_video
+        return shot_path, video_path, trace_path
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -357,7 +396,15 @@ class Pages:
 
             self.driver = sync_playwright().start()
             self.browser = self.driver.chromium.launch()
-        return self.player.entries.holding.ready(open_in(self.browser, self.player.losses, offline=self.player.entries.offline))
+        return self.player.entries.holding.ready(
+            open_in(
+                self.browser,
+                self.player.losses,
+                offline=self.player.entries.offline,
+                video_dir=self.video_dir,
+                trace_dir=self.trace_dir,
+            )
+        )
 
     def _due(self, part: words.Part, asked: Asked, answer: View | None) -> bool | None:
         """Whether a part shows now. None when nothing the play knows can tell."""

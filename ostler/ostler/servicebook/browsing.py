@@ -197,8 +197,20 @@ def named(address: str) -> str:
     return guess_type(urlsplit(address).path)[0] or ""
 
 
-def open_in(browser: Any, losses: list[str], *, offline: bool = False) -> Open:
-    context = browser.new_context(ignore_https_errors=True, offline=offline)
+def open_in(
+    browser: Any,
+    losses: list[str],
+    *,
+    offline: bool = False,
+    video_dir: str | None = None,
+    trace_dir: str | None = None,
+) -> Open:
+    options: dict[str, Any] = {"ignore_https_errors": True, "offline": offline}
+    if video_dir:
+        options["record_video_dir"] = video_dir
+    context = browser.new_context(**options)
+    if trace_dir:
+        context.tracing.start(screenshots=True, snapshots=True)
     window = Open(context, None, losses=losses)
     context.on("page", window.follow)
     context.on("dialog", window.answer)
