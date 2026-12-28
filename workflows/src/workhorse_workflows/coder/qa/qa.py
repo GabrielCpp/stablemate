@@ -13,6 +13,7 @@ from workhorse_workflows.coder.qa.check import accept_tests, defect_case, hold_t
 from workhorse_workflows.coder.review.comments import record_repair
 from workhorse_workflows.coder.qa.decisions import gaps_text
 from workhorse_workflows.coder.qa.happy_path import happy_path, surface_plan
+from workhorse_workflows.coder.qa.proof import verify_qa_proof
 from workhorse_workflows.coder.qa.value import BookReadings, CheckRecord, HappyPath
 from workhorse_workflows.coder.qa.nodes import (
     AFFECTED_USAGE_EXIT,
@@ -236,6 +237,10 @@ class Qa(Workflow):
                     if play.exit_code:
                         stopped += [f"{item.service}: {title}" for title in play.timeouts]
                         problems.append(gate(name, overran_text(stopped, play.output)))
+                if not problems:
+                    proof = self.call(verify_qa_proof, self.ctx.spec_dir)
+                    if proof.exit_code:
+                        problems.append(gate("qa proof", proof.output))
             elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
                 problems.append(gate("the story's happy path", unwritten_text(total)))
         else:

@@ -26,6 +26,7 @@ from coder.qa.test_flow import (
     played_journeys,
     stack,
 )
+from coder.qa.test_surface_plan import _seed_proof
 from workhorse_workflows.coder.qa.happy_path import written_journeys
 
 __all__ = ["book", "lane", "stack"]
@@ -172,7 +173,7 @@ def test_a_three_layer_book_plays_the_entry_the_change_names(
     """Its routes are entries, and it refuses a journey, so a story on it would else be sent back for one forever."""
     _Agent(lane, built="").build("services/api/service.py", "from ostler.words import about\n")
     report = affected_report(only=["AddTodo", "ReadTodo"], by_journey=[], direct_only=["AddTodo", "ReadTodo"], direct_journeys=[])
-    scripted = book(plans={"services.api": report})
+    scripted = book(plans={"services.api": report}, on_run=_seed_proof)
 
     result = drive_flow(_flow(), env(), _Agent(lane))
 
@@ -193,7 +194,7 @@ def test_a_three_layer_book_plays_an_entry_the_story_wrote_before_one_it_reaches
     held.build("services/api/service.py", "from ostler.words import about\n")
     for text in before.values():
         held.build("services/api/entries/share_todo.py", entry.format(text or now))
-    scripted = book(plans={"services.api": affected_report(only=["AddTodo", "ShareTodo"], by_journey=[], direct_only=["AddTodo", "ShareTodo"], direct_journeys=[])})
+    scripted = book(plans={"services.api": affected_report(only=["AddTodo", "ShareTodo"], by_journey=[], direct_only=["AddTodo", "ShareTodo"], direct_journeys=[])}, on_run=_seed_proof)
     agent = _Agent(lane, built="")
     agent.build("services/api/records.py", "# changed\n", footer=FOOTER)
     if before.get("share", "new"):

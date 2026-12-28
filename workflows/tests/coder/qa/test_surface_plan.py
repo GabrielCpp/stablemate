@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from coder.qa.test_flow import (
     _Book,
     _flow,
     _module_of,
+    _spec_dir,
     _Stack,
     affected_report,
     book,
@@ -21,6 +23,26 @@ from coder.qa.test_flow import (
 from workhorse_workflows.coder.qa.nodes import _run_argv
 
 __all__ = ["book", "lane", "stack"]
+
+
+def _seed_proof() -> None:
+    spec = _spec_dir()
+    qa = spec / "qa"
+    traces = qa / "traces"
+    traces.mkdir(parents=True, exist_ok=True)
+    trace = traces / "call.http.json"
+    trace.write_text("{}\n", encoding="utf-8")
+    (qa / "qa-run.ndjson").write_text(
+        "\n".join([
+            json.dumps({"kind": "scenario_start", "scenario": "services.api:AddTodo", "target": "call"}),
+            json.dumps({"kind": "http-trace", "scenario": "services.api:AddTodo", "path": "qa/traces/call.http.json"}),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    (spec / "qa-evidence.json").write_text(
+        json.dumps({"overall": "Pass", "criteria": [{"id": "services.api:AddTodo"}]}),
+        encoding="utf-8",
+    )
 
 
 def test_run_argv_includes_append_qa_when_requested() -> None:
@@ -45,7 +67,7 @@ def test_layered_qa_plays_all_written_and_direct_entries_not_just_first(
         direct_only=["AddTodo", "ReadTodo"],
         direct_journeys=[],
     )
-    scripted = book(plans={"services.api": report})
+    scripted = book(plans={"services.api": report}, on_run=_seed_proof)
 
     result = drive_flow(_flow(), env(), agent)
 
@@ -71,7 +93,7 @@ def test_layered_qa_plays_dependent_book_with_append_qa(
         direct_journeys=[],
         dependent_books=[dep],
     )
-    scripted = book(plans={"services.api": report})
+    scripted = book(plans={"services.api": report}, on_run=_seed_proof)
 
     result = drive_flow(_flow(), env(), _Agent(lane))
 
@@ -89,7 +111,7 @@ def test_layered_qa_plays_whole_book_when_plan_is_whole(
     held = _Agent(lane, built="")
     held.build("services/api/service.py", "from ostler.words import about\n")
     report = affected_report(plan="whole", only=[], by_journey=[], direct_only=[], direct_journeys=[])
-    scripted = book(plans={"services.api": report})
+    scripted = book(plans={"services.api": report}, on_run=_seed_proof)
 
     result = drive_flow(_flow(), env(), _Agent(lane))
 
