@@ -37,9 +37,15 @@ when the cheapest diagnosis exceeds the remaining `Worth:` budget.
 
 Every bet in Improve mode records its ground:
 
-- **Its ground.** The ground is the design choice that the most ended bets left standing, as
-  one sentence a change of design would make false: "one process answers every request",
-  never a topic such as "the server". From the third ended bet on, copy it from the fresh
+- **Its ground (mechanism height).** The ground is the architectural or mechanism-level
+  design choice that the most ended bets left standing — a structural commitment about
+  representation, control loop, state model, or interface that multiple tracks work inside,
+  stated as one sentence a change of design would make false: *"one stateless rule table
+  scores each step independently without lookahead"* or *"one process answers every
+  request"*, never a topic such as *"the server"*. Never write a single `if`-statement,
+  guard clause, local heuristic rule, threshold, or numeric constant as a `Ground:`;
+  tweaking a guard or parameter inside the same mechanism belongs to `Repairs:` or
+  `perf-tune`, not a new bet. From the third ended bet on, copy `Ground:` from the fresh
   reader's answer kept under `## Spent bets`, because the writer of a bet finds the ground
   that suits the idea in hand. With no such answer, run that review first. Write
   `Ground: <the sentence>`.
@@ -68,8 +74,10 @@ spent ground or repeats a recorded failure mode or refuted lever stays out of th
 `Design fault:` reads `suspected`, the diagnosis bet runs before that search.
 
 Before Track 1 of any post-bet pivot, a fresh-context read-only checker verifies from
-`GOAL.md`, `BETS.md`, and code that `Changes:` falsifies the prior `Ground:` (and any spent
-ground), obeys `## The means`, and repeats no refuted lever.
+`GOAL.md`, `BETS.md`, and code that `Ground:` sits at mechanism height (not a single guard,
+local heuristic, or constant), that `Changes:` falsifies the prior `Ground:` (and any spent
+ground), and that the bet obeys `## The means` and repeats no refuted lever. Reject any
+pivot that only flips a local guard or tunes a parameter under the same mechanism.
 
 A bet that changes the ground is judged by the benchmark or a figure of the bet, because a
 score that belongs to the old ground favours the old ground.

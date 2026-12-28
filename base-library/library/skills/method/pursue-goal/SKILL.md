@@ -22,12 +22,14 @@ any tracked tree:
   result, why, and the gate or measure and cases that read it.
 - `PROFILE.md`: Improve mode only. Holds record readings, ideal and actual path tables,
   waste counts, baseline spread, cause question and answer, and `Design fault:`.
-- `BETS.md`: Improve mode only. Permanent post-mortem log of every ended bet and diagnosis,
-  naming its ground, measured result, failure mode, and what survived or was refuted. Never
-  archive `BETS.md`.
+- `BETS.md`: Improve mode only. Holds a compact one-line summary table of every ended bet
+  and diagnosis (ground, measured result, failure mode, and refuted levers) plus full
+  post-mortems for the latest 3–5 bets. Once `BETS.md` passes about 200 lines, move older
+  full post-mortems to `ARCHIVE.md` while keeping the complete summary table live.
 - `FRAMINGS.md` and `FIELD.md`: created on demand during mechanism search.
-- `ARCHIVE.md`: older readings and spent-bet summaries moved out once `GOAL.md` or
-  `TRACKS.md` passes about 150 lines.
+- `ARCHIVE.md`: older readings, spent-bet summaries, and archived full post-mortems moved
+  out once `GOAL.md` or `TRACKS.md` passes about 150 lines or `BETS.md` passes about 200
+  lines.
 
 On resume, read `GOAL.md`, `TRACKS.md`, and `TRIED.md`, plus `PROFILE.md` and `BETS.md` in
 Improve mode. Read `ARCHIVE.md` only when looking up a past reading.
@@ -70,9 +72,11 @@ Load the reference that matches your current branch:
 The `goal-steer` stop hook reads this folder in every session that loaded this skill, and
 the clock hook reads `GOAL.md`. Keep these headings exact:
 
-- `## Bet` in `TRACKS.md` (Improve mode only): the active approach with
-  `Tracks: <ended> of <allowed>`. Leave it blank when no bet is active, never placeholder
-  text like `None`.
+- `## Bet` in `TRACKS.md` (Improve mode only): keep **one** `## Bet` heading in the file —
+  replace the active bet in place rather than appending a second `## Bet` heading, and
+  archive closed bets under `## Spent bets`. Include `Tracks: <ended> of <allowed>`, and
+  leave the body blank when no bet is active, never placeholder text like `None`. If
+  duplicate `## Bet` headings exist, `goal-steer` reads the last one.
 - `## Open tracks` in `TRACKS.md`: one bullet per unworked track, the next one first. An
   ended track leaves this list for `TRIED.md`.
 - `## Spent bets` in `TRACKS.md` (Improve mode only): one dated line per ended bet pointing
@@ -88,7 +92,9 @@ the clock hook reads `GOAL.md`. Keep these headings exact:
 - `## Met` in `GOAL.md`: the operator's words saying the goal is met. Only the operator's
   words go here.
 
-The clock hook tracks spend across sessions and reads three more items in `GOAL.md`:
+The clock hook tracks spend across sessions and mirrors the ledger into `.clock.json`
+beside `GOAL.md` (when writable) so spend carries across machines. It reads three more
+items in `GOAL.md`:
 
 - `Worth: <n> h` or `Worth: <n> min`: the spend the operator accepts. Only the operator
   raises it. On resume without the line, draft one under `## Decisions`.
@@ -101,9 +107,11 @@ calls outside the goal folder past twice worth. On Antigravity, the clock hook r
 `PreInvocation` with non-blocking messages and capped idle gaps. Keep working past a time
 nudge while open tracks remain and no hard block stops you.
 
-Ending a bet never ends the turn while budget remains under `Worth:`. A turn ends with work
-left only on running background work, a non-empty `## Open question`, a non-empty
-`## Ready for review` with no unchecked items, or `## Met`.
+Ending a bet never ends the turn while budget remains under `Worth:`. In Improve mode,
+`goal-steer` issues a plateau warning — and releases the turn on the next flat stop — if
+three newly ended bets or five doc-churn stops pass without moving `## Figure` or advancing
+a track. Otherwise, a turn ends with work left only on running background work, a non-empty
+`## Open question`, a non-empty `## Ready for review` with no unchecked items, or `## Met`.
 
 ## 1. The problem, use cases, and means
 
@@ -215,7 +223,7 @@ already built cites the run that removed the suspected cause and moved the resul
 Write the bet under `## Bet` in `TRACKS.md` before opening tracks:
 
 - **What it is.** The mechanism, its form, what it reads, and what its tracks leave alone.
-- `Ground: <one sentence true of the mechanism as built that a change of design makes false>`.
+- `Ground: <one sentence true of the mechanism as built at architecture or mechanism height that a change of design makes false; never a single guard, heuristic, or constant>`.
 - `Changes: <which clause of the ended bet's Ground becomes false in code or data, and which confirmed Design fault ability it supplies>` (required after any ended bet).
 - **The remarks it passes.** Every `Check:` in `## Operator's words` with this bet's answer
   and the part of the design that makes it true. One failed check drops the bet.
@@ -223,7 +231,9 @@ Write the bet under `## Bet` in `TRACKS.md` before opening tracks:
   the prototype or exemplar check.
 - **Its figures.** Ordered readings from today to the bar, each step larger than the spread
   in `PROFILE.md` (or read on a paired seam with smaller spread).
-- **Its test.** What reads those figures, with the proof that it can decide from
+- **Its test.** What reads those figures, with the proof that it can decide (including the
+  instrument ceiling and, when starting at the floor, a minimum-viable capability check
+  before noisy or adversarial benchmarks) from
   [references/deciding-test.md](references/deciding-test.md).
 - **Its end.** The reading that ends the bet, as a figure. Copy operator tripwires verbatim.
 - `Repairs: 0 of <allowed>`. Set it before the first result, 1 by default. Every change made
@@ -265,8 +275,11 @@ cheapest-instrument ladder in
 [references/waste-and-tending.md](references/waste-and-tending.md) (freezing upstream inputs
 and computing best-case kills before expensive runs). Before keeping a passing code win,
 run a **fresh-context read-only diff audit** over `git diff` alone per
-[references/bottleneck-resolution.md](references/bottleneck-resolution.md), and archive
-reverted diffs under `<goal-dir>/patches/`. Label any symptom fix explicitly in `TRIED.md`
+[references/bottleneck-resolution.md](references/bottleneck-resolution.md), and commit the
+kept change (or record its exact base commit). When an experiment fails or regresses,
+archive its patch under `<goal-dir>/patches/` and revert the working tree completely so
+`git diff` is empty before the next track starts; never carry un-reverted trial edits
+across tracks or bets. Label any symptom fix explicitly in `TRIED.md`
 with why the producer is out of reach. For live processes, reload at the next boundary per
 [references/waste-and-tending.md](references/waste-and-tending.md). Raise the bet's
 `Tracks:` count by one for each track that ends.
@@ -301,7 +314,9 @@ saying where the goal stands.
 
 Compact first when `GOAL.md` or `TRACKS.md` passes about 150 lines: move older readings and
 spent bets to `ARCHIVE.md`. Keep the active goal, current bet or plan, and latest two
-readings in live files. Keep `BETS.md` intact.
+readings in live files. When `BETS.md` passes about 200 lines, move older full post-mortems
+to `ARCHIVE.md` while keeping the one-line summary table of every ended bet and the latest
+3–5 full post-mortems live in `BETS.md`.
 
 In **Delivery mode**, return to step 6 for the next open track until every use case reads
 `works`.
@@ -338,16 +353,19 @@ Checkable from the goal directory alone:
 - `## Open question` holds only a hard block with no runnable work left. `## Ready for
   review` appears only with automated evidence, passing tests, and clean commits. `## Met`
   holds only operator words.
-- `GOAL.md` and `TRACKS.md` stay near or under 150 lines via `ARCHIVE.md`.
+- `GOAL.md` and `TRACKS.md` stay near or under 150 lines, and `BETS.md` stays compact near
+  or under 200 lines (full summary table live, older full post-mortems in `ARCHIVE.md`).
 - Improve mode: `PROFILE.md` cites records per dimension, baseline spread (or ideal/actual
   paths, waste table, and fresh judge), current ranked bottleneck or failure-family share
   table (refreshed after wins), cause question, contrast, why-chain, cause class,
   and `Design fault:` when asked at design height.
-- Improve mode: `BETS.md` holds a post-mortem per ended bet. `TRACKS.md` holds one verified
-  `## Bet` (`Ground:`, `Changes:` checked by a fresh reader after any ended bet, reach,
-  spread-cleared figures, a test shown able to decide, end, `Repairs:`, and `Tracks:`
-  matching `TRIED.md`), `## Spent bets`, and ranked single-cause `## Open tracks`.
-  `FIELD.md` holds the gated survivor for post-bet pivots. Kept code wins passed a
-  fresh-context diff audit, and long bets logged periodic Strategy Critic check-ins.
+- Improve mode: `BETS.md` holds a one-line summary row per ended bet plus recent full
+  post-mortems. `TRACKS.md` holds a single verified `## Bet` (`Ground:` at mechanism height,
+  `Changes:` checked by a fresh reader after any ended bet, reach, spread-cleared figures,
+  a test shown able to decide, end, `Repairs:`, and `Tracks:` matching `TRIED.md`),
+  `## Spent bets`, and ranked single-cause `## Open tracks`. `FIELD.md` holds the gated
+  survivor for post-bet pivots. Kept code wins passed a fresh-context diff audit, failed
+  trials were archived under `<goal-dir>/patches/` and cleanly reverted, and long bets
+  logged periodic Strategy Critic check-ins.
 - `TRIED.md` logs every ended track, fix, or dead candidate with its gate or measure and
   cases. Spend stays within `Worth:` unless the operator raised it.
