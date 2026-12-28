@@ -68,6 +68,7 @@ from ostler.book.played import never_played, record as record_plays, skipped_nam
 from ostler.book.planner import plan
 from ostler.book.platformplay import play_platform
 from ostler.book.progress import Progress, journey_lines, stopped_line, tally, verdict_lines
+from ostler.book.qa_record import BookQaRecorder
 from ostler.book.register import Settled, load as load_register, path as register_path, save as save_register, settle
 from ostler.book.runner import Deliveries, attempt, blocked, walk
 from ostler.book.runstandin import RunStandIn
@@ -545,10 +546,15 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     if isinstance(begun, int):
         return begun
     surface, stack = begun
-    record_to = getattr(surface, "record_to", None)
-    if callable(record_to):
-        record_to(os.path.join(args.out, "videos"))
-        os.makedirs(os.path.join(args.out, "videos"), exist_ok=True)
+    out_dir = Path(args.out) if args.out else None
+    spec_dir = (out_dir.parent if out_dir.name == "qa" else out_dir) if out_dir else None
+    recorder = BookQaRecorder(spec_dir, args.service, append=bool(getattr(args, "append_qa", False))) if (spec_dir and not args.cells) else None
+    surface_target = recorder.prepare_surface(surface) if recorder is not None else "call"
+    if recorder is None:
+        record_to = getattr(surface, "record_to", None)
+        if callable(record_to):
+            record_to(os.path.join(args.out, "videos"))
+            os.makedirs(os.path.join(args.out, "videos"), exist_ok=True)
     results: list[JourneyResult] = []
     skipped = frozenset(args.skip_journey)
     journeys = [j for j in service.journeys
@@ -570,6 +576,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         sick = unhealthy(service, surface, resets)
         if sick:
             print(f"could not judge: {sick}")
+            if recorder is not None:
+                recorder.close(ok=False, invalid=True)
             return 3
         model, why = renewed(service, surface, resets, unused=True)
         for at, journey in enumerate(journeys, 1):
@@ -580,11 +588,16 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
                 model, why = renewed(service, surface, resets, unused=True)
             resets.clean = False
             Signin.recording(surface, journey.title(), Owners.pending)
+            scenario_id = recorder.start_journey(journey.title(), surface_target) if recorder is not None else ""
             limit = limits.of(journey)
             result = walk(journey, model, surface, limit.seconds) if model is not None else blocked(journey, surface, why)
+            final_shot = recorder.capture_final_screenshot(surface, scenario_id) if (recorder is not None and surface_target == "page") else None
             finish = getattr(surface, "finish", None)
             if callable(finish):
                 result.video = str(finish())
+            trace_path = recorder.trace_path_of(surface) if (recorder is not None and surface_target == "page") else None
+            if recorder is not None:
+                recorder.finish_journey(scenario_id, surface_target, result, final_shot=final_shot, trace_path=trace_path)
             results.append(result)
             progress.journey(at, len(journeys), journey.title(), result.verdict, lap)
             print("\n".join(journey_lines(result, limit, time.time() - started)))
@@ -636,8 +649,12 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     except Unhealthy as sick:
         print(f"could not judge: {sick}")
         print(f"what ran before it is no verdict: {len(results)} journeys")
+        if recorder is not None:
+            recorder.close(ok=False, invalid=True)
         return 3
     finally:
+        if recorder is not None and sys.exc_info()[0] is not None:
+            recorder.close(ok=False, invalid=True)
         stopped(surface, stack, args)
     skips = [r.skipped for r in results if r.skipped] + [c.skipped for c in played.cells if c.skipped] \
         + [s.skipped for s in tried.sent if s.skipped] + [t.skipped for t in tried.twins if t.skipped]
@@ -713,6 +730,8 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
     ) if bad]
     for line in verdict_lines(results, red):
         print(line)
+    if recorder is not None:
+        recorder.close(ok=not red)
     return 1 if red else 0
 
 

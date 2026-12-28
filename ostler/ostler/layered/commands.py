@@ -21,9 +21,8 @@ from ostler.layered.play.matching import Difference
 from ostler.layered.play.placed import Placed
 from ostler.layered.play.session import Finding, Session
 from ostler.layered.shelf import folder_of, is_layered, listed, refused
-from ostler.qa.manifest import RunManifest
-from ostler.qa.report import REPORT_FILE, write_report
-from ostler.qa.session import QaSession, clear_ledger
+from ostler.qa.report import write_report
+from ostler.qa.recorder import existing_criteria, open_recorder
 from ostler.qa.v2 import write_evidence_file
 from ostler.servicebook.stack import StackError
 from ostler.stack import open_v1_stack
@@ -57,7 +56,7 @@ def run(root: Path, args: argparse.Namespace) -> int:
         return refused(f"{args.service} has no entry {', '.join(lost)}")
     out_dir = Path(args.out) if args.out else None
     spec_dir = (out_dir.parent if out_dir.name == "qa" else out_dir) if out_dir else None
-    recorder = _open_recorder(spec_dir, args.service, append=bool(getattr(args, "append_qa", False))) if spec_dir else None
+    recorder = open_recorder(spec_dir, args.service, append=bool(getattr(args, "append_qa", False))) if spec_dir else None
     session: Session | None = None
     window_used: Browser | None = None
     recorder_closed = False
@@ -83,7 +82,7 @@ def run(root: Path, args: argparse.Namespace) -> int:
     played.findings += [Finding(name, "look", [unseen]) for name in bare]
     if recorder is not None and spec_dir is not None and session is not None:
         status = "passed" if played.green else "failed"
-        criteria = _existing_criteria(spec_dir) if getattr(args, "append_qa", False) else []
+        criteria = existing_criteria(spec_dir) if getattr(args, "append_qa", False) else []
         criteria = list(dict.fromkeys([*criteria, *session.recorded_scenarios]))
         recorder.close(status=status)
         recorder_closed = True
@@ -95,51 +94,6 @@ def run(root: Path, args: argparse.Namespace) -> int:
         report.write(args.service, played, out_dir)
     print(report.text(args.service, "local", played))
     return 0 if played.green else 1
-
-
-def _open_recorder(spec_dir: Path, service: str, *, append: bool) -> QaSession:
-    if append and (spec_dir / "qa" / "qa-run.ndjson").is_file():
-        session = QaSession(spec_dir)
-        run_id = f"layered-{service}-{uuid.uuid4().hex[:8]}"
-        manifest = RunManifest(spec_dir, run_id)
-        if manifest.path.is_file():
-            try:
-                manifest.data = json.loads(manifest.path.read_text(encoding="utf-8"))
-                run_id = str(manifest.data.get("runId") or run_id)
-            except json.JSONDecodeError:
-                pass
-        session._manifest = manifest
-        session._data = {
-            "run_id": run_id,
-            "story": service,
-            "env": {},
-            "captures": {},
-            "daemons": [],
-            "step_count": 0,
-            "assert_count": 0,
-            "pass_count": 0,
-            "fail_count": 0,
-            "started_monotonic": 0.0,
-            "started_wall": 0.0,
-        }
-        return session
-    clear_ledger(spec_dir)
-    (spec_dir / "qa-evidence.json").unlink(missing_ok=True)
-    (spec_dir / REPORT_FILE).unlink(missing_ok=True)
-    session = QaSession.create(spec_dir, f"layered-{uuid.uuid4().hex[:8]}", service, {})
-    session.write_session_start()
-    return session
-
-
-def _existing_criteria(spec_dir: Path) -> list[str]:
-    evidence = spec_dir / "qa-evidence.json"
-    if not evidence.is_file():
-        return []
-    try:
-        data = json.loads(evidence.read_text(encoding="utf-8"))
-        return [str(row["id"]) for row in data.get("criteria", []) if isinstance(row, dict) and row.get("id")]
-    except (json.JSONDecodeError, OSError):
-        return []
 
 
 def look(root: Path, args: argparse.Namespace) -> int:

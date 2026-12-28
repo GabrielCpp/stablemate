@@ -67,7 +67,7 @@ class PageSurface:
 
     def record(self, name: str) -> None:
         """Starts the video named `name` and opens the first screen in it."""
-        if self.browser.video_dir is not None:
+        if self.browser.video_dir is not None or getattr(self.browser, "trace_dir", None) is not None:
             self.browser.begin(name)
             self.open()
 

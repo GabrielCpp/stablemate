@@ -80,6 +80,11 @@ class Browser(ListReader):
         self._rules = resolving(self.built_for)
         self.hang_guard = hang_guard
         self.video_dir: str | None = None
+        self.trace_dir: str | None = None
+        self.screenshot_dir: str | None = None
+        self.last_trace: str = ""
+        self.last_shot: str = ""
+        self._tracing = False
         self._pw: Any = None
         self._browser: Any = None
         self.page: Any = None
@@ -131,27 +136,62 @@ class Browser(ListReader):
         self._listen()
 
     def begin(self, name: str) -> None:
-        """Starts a recording named `name` in a fresh context, when a video directory is set. The page is blank."""
-        if self.video_dir is None:
+        """Starts a recording named `name` in a fresh context, when a video or trace directory is set. The page is blank."""
+        if self.video_dir is None and self.trace_dir is None:
             return
         self.context.close()
         self._recording = name
-        self._make(record=True)
+        self.last_trace = ""
+        self.last_shot = ""
+        self._make(record=self.video_dir is not None)
+        if self.trace_dir is not None:
+            os.makedirs(self.trace_dir, exist_ok=True)
+            self.context.tracing.start(screenshots=True, snapshots=True)
+            self._tracing = True
 
     def offset(self) -> float | None:
         """Seconds from the start of the recording to now, or None when nothing is recording."""
         return time.monotonic() - self._began if self._recording else None
 
+    def screenshot(self, label: str = "") -> str:
+        if self.page is None or self.screenshot_dir is None:
+            return ""
+        os.makedirs(self.screenshot_dir, exist_ok=True)
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "-", label or self._recording or "shot").strip("-._") or "shot"
+        kept = os.path.join(self.screenshot_dir, f"{name}.png")
+        try:
+            self.page.screenshot(path=kept, full_page=True)
+        except Exception:
+            return ""
+        self.last_shot = kept
+        return kept
+
     def finish(self) -> str:
         """Ends the recording. The video is kept as `<video_dir>/<name>.webm` and its path returned."""
-        if not self._recording or self.video_dir is None:
+        if not self._recording:
             return ""
         name, self._recording = self._recording, ""
-        video = self.page.video
-        self.context.close()
-        written = video.path()
-        kept = os.path.join(self.video_dir, re.sub(r"[^A-Za-z0-9_.-]+", "-", name) + ".webm")
-        os.replace(written, kept)
+        safe = re.sub(r"[^A-Za-z0-9_.-]+", "-", name)
+        if self._tracing and self.trace_dir is not None:
+            os.makedirs(self.trace_dir, exist_ok=True)
+            trace_path = os.path.join(self.trace_dir, safe + ".zip")
+            try:
+                self.context.tracing.stop(path=trace_path)
+                self.last_trace = trace_path
+            except Exception:
+                self.last_trace = ""
+            finally:
+                self._tracing = False
+        kept = ""
+        if self.video_dir is not None:
+            video = self.page.video
+            self.context.close()
+            if video is not None:
+                written = video.path()
+                kept = os.path.join(self.video_dir, safe + ".webm")
+                os.replace(written, kept)
+        else:
+            self.context.close()
         self._make()
         return kept
 
