@@ -96,18 +96,19 @@ class Qa(Workflow):
         status: Literal["passed", "refix"],
         problems: list[str] | None = None,
         closed_cases: list[str] | None = None,
+        checked: bool | None = None,
     ) -> Done:
         """End the pass: release the stack copy, commit what the pass wrote, and say what is red, what the operator answered and whether the story was reviewed."""
         self._release()
         self.call(commit_leftovers, self.ctx.story_slug, self.ctx.spec_dir, self._preexisting(), story_id=self.ctx.story_id)
-        record = self.call(read_check, self.ctx.spec_dir, self._criteria())
+        is_checked = self.call(read_check, self.ctx.spec_dir, self._criteria()).closed if checked is None else checked
         told = [gate("the operator's answer", work.note)] if status == "refix" and work.note else []
         return Done(
             Outcome(
                 status=status,
                 closed_cases=list(closed_cases or []),
                 problems=[*(problems or []), *told],
-                checked=record.closed,
+                checked=is_checked,
             )
         ).because("the pass ends: passed, or back to dev")
 
@@ -147,13 +148,14 @@ class Qa(Workflow):
         problems: list[str],
         stopped: list[str],
         closed_cases: list[str] | None = None,
+        checked: bool | None = None,
     ) -> Continue | Done:
         """Hand everything red to the builder, or to the operator when a journey outlived its own limit again after a repair."""
         again = self.call(note_overrun, self.ctx.spec_dir, stopped, list(self.output(covered_services).services)).again if stopped else []
         if again:
             question = gate("the story's happy path", overran_again_text(again, "\n\n".join(problems)))
             return Continue(None, self.operator, question=question, state="play", value=work).because("over its time twice: ask")
-        return self._end(work, "refix", problems, closed_cases)
+        return self._end(work, "refix", problems, closed_cases, checked=checked)
 
     def _hold_tests(self, work: Work, record: CheckRecord, accepted: list[str]) -> Continue | tuple[list[str], list[str]]:
         """Run the checker's tests again. A changed test goes to the resolver, which accepts the change or restores the test. Each red one is a problem for the builder."""
@@ -204,7 +206,7 @@ class Qa(Workflow):
         plans = list(read.plans.values())
         self.call(write_qa_plan, self.ctx.spec_dir, plans)
         if len(plans) < len(services) or any(plan.exit_code == AFFECTED_USAGE_EXIT for plan in plans):
-            return self._end(work, "refix", problems, closed_cases)
+            return self._end(work, "refix", problems, closed_cases, checked=checked.closed)
         stopped: list[str] = []
         path = self.call(happy_path, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
         if path.journey:
@@ -220,7 +222,7 @@ class Qa(Workflow):
         elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
             problems.append(gate("the story's happy path", unwritten_text(total)))
         if problems:
-            return self._red(work, problems, stopped, closed_cases)
+            return self._red(work, problems, stopped, closed_cases, checked=checked.closed)
         return Continue(None, self.stamp, work=work.facing([]).told(""), closed_cases=closed_cases).because("the happy path is green")
 
     def stamp(self, work: Work, closed_cases: list[str] | None = None) -> Continue | Done:
