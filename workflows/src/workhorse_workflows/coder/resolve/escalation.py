@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -54,6 +55,9 @@ def compose_escalation(
     """Build the gate body for one escalation, preserving what is already on disk."""
     context = story_folder.story_context_path(story_path)
     prior = context.read_text(encoding="utf-8") if context.exists() else ""
+    if number <= 0:
+        seen = [int(match) for match in re.findall(r"\*\*Escalation #(\d+)\b", prior)]
+        number = max(seen, default=0) + 1
 
     story = story_slug or story_path or "(unknown story)"
     lines = [
@@ -61,7 +65,7 @@ def compose_escalation(
         "",
         "## Questions from the agent",
         "",
-        f"**Escalation #{number or 1} for story `{story}`.**",
+        f"**Escalation #{number} for story `{story}`.**",
         "",
     ]
     lines += _section(
@@ -107,14 +111,14 @@ def compose_escalation(
         ]
     logger.info(
         "escalation #%s for %s: %s block, %s tried",
-        number or 1,
+        number,
         story,
         block_kind or "unknown",
         len(tried or []),
         extra={"activity": True},
     )
     body = "\n".join(lines).rstrip() + "\n"
-    return OperatorGate(body=body, number=number or 1)
+    return OperatorGate(body=body, number=number)
 
 
 def escalation(
@@ -123,7 +127,7 @@ def escalation(
     block_kind: str,
     where: str,
     notes: str,
-    number: int = 1,
+    number: int = 0,
     result: OperatorResolution | None = None,
     findings: Sequence[GateFinding] = (),
     story: StoryPaths | None = None,

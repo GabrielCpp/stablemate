@@ -138,3 +138,17 @@ def test_a_long_history_is_bounded_and_says_where_it_was_cut(tmp_path: Path) -> 
 def test_an_older_resolution_without_a_tried_list_still_parses() -> None:
     """`tried` is added, defaulted and never required — a resumed run's checkpoint, and a resolver that answered rather than escalated, both predate it."""
     assert OperatorResolution.model_validate({"decision": "answered", "summary": "use dev"}).tried == []
+
+
+def test_default_number_increments_from_prior_escalations(tmp_path: Path) -> None:
+    story = _story(tmp_path)
+    (Path(story).parent / "context.md").write_text(
+        "STATUS: CONSUMED\n\n**Escalation #1 for story `STORY-1`.**\n\n"
+        "**Escalation #2 for story `STORY-1`.**\n",
+        encoding="utf-8",
+    )
+
+    gate = compose_escalation(LOG, story_path=story, story_slug="STORY-1", block_kind="qa")
+
+    assert gate.number == 3
+    assert "**Escalation #3 for story `STORY-1`.**" in gate.body
