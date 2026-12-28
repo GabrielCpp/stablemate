@@ -210,53 +210,38 @@ class Qa(Workflow):
             return self._end(work, "refix", problems, closed_cases, checked=checked.closed)
         stopped: list[str] = []
         surfaces = self.call(surface_plan, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
-        if surfaces.layered:
-            spec_out = str(Path(self.ctx.spec_dir))
-            if surfaces.plays:
-                for idx, item in enumerate(surfaces.plays):
-                    shown = ", ".join(item.entries) if item.entries else "whole book"
-                    target_label = item.module or labels.get(item.service, item.service)
-                    self.logger.info("playing %s of %s", shown, target_label, extra={"activity": True})
-                    play = self.call(
-                        book_run,
-                        item.service,
-                        item.entries,
-                        target.copy_of(item.service).lease,
-                        spec_out,
-                        [],
-                        idx == 0,
-                        module=item.module,
-                        append_qa=idx > 0,
-                        whole=item.whole,
-                    )
-                    summary_path = HappyPath(service=item.service, journey=(item.entries[0] if item.entries else "whole"))
-                    self.call(write_qa_plan, self.ctx.spec_dir, plans, summary_path, play.exit_code)
-                    name = f"ostler book run {target_label}"
-                    if play.exit_code == ENVIRONMENT_EXIT:
-                        return Continue(play, self.operator, question=gate(name, play.output), state="play", value=work).because("the play could not run: ask")
-                    if play.exit_code:
-                        stopped += [f"{item.service}: {title}" for title in play.timeouts]
-                        problems.append(gate(name, overran_text(stopped, play.output)))
-                if not problems:
-                    proof = self.call(verify_qa_proof, self.ctx.spec_dir)
-                    if proof.exit_code:
-                        problems.append(gate("qa proof", proof.output))
-            elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
-                problems.append(gate("the story's happy path", unwritten_text(total)))
-        else:
-            path = self.call(happy_path, list(services), read.plans, self._preexisting(), self.ctx.story_slug, self.ctx.story_id)
-            if path.journey:
-                self.logger.info("playing the happy path %s of %s", path.journey, path.service, extra={"activity": True})
-                play = self.call(book_run, path.service, [], target.copy_of(path.service).lease, out_dir, [path.journey], True)
-                self.call(write_qa_plan, self.ctx.spec_dir, plans, path, play.exit_code)
-                name = f"ostler book run {labels[path.service]}"
+        spec_out = str(Path(self.ctx.spec_dir))
+        if surfaces.plays:
+            for idx, item in enumerate(surfaces.plays):
+                shown = ", ".join(item.entries) if item.entries else "whole book"
+                target_label = item.module or labels.get(item.service, item.service)
+                self.logger.info("playing %s of %s", shown, target_label, extra={"activity": True})
+                play = self.call(
+                    book_run,
+                    item.service,
+                    item.entries if surfaces.layered else [],
+                    target.copy_of(item.service).lease,
+                    spec_out,
+                    [] if surfaces.layered else item.entries,
+                    idx == 0,
+                    module=item.module,
+                    append_qa=idx > 0,
+                    whole=item.whole,
+                )
+                summary_path = HappyPath(service=item.service, journey=(item.entries[0] if item.entries else "whole"))
+                self.call(write_qa_plan, self.ctx.spec_dir, plans, summary_path, play.exit_code)
+                name = f"ostler book run {target_label}"
                 if play.exit_code == ENVIRONMENT_EXIT:
                     return Continue(play, self.operator, question=gate(name, play.output), state="play", value=work).because("the play could not run: ask")
                 if play.exit_code:
-                    stopped = [f"{path.service}: {title}" for title in play.timeouts]
+                    stopped += [f"{item.service}: {title}" for title in play.timeouts]
                     problems.append(gate(name, overran_text(stopped, play.output)))
-            elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
-                problems.append(gate("the story's happy path", unwritten_text(total)))
+            if not problems:
+                proof = self.call(verify_qa_proof, self.ctx.spec_dir)
+                if proof.exit_code:
+                    problems.append(gate("qa proof", proof.output))
+        elif total := sum(plan.changed for plan in plans if OUTSIDE_SYSTEM not in plan.reason):
+            problems.append(gate("the story's happy path", unwritten_text(total)))
         if problems:
             return self._red(work, problems, stopped, closed_cases, checked=checked.closed)
         return Continue(None, self.stamp, work=work.facing([]).told(""), closed_cases=closed_cases).because("the happy path is green")

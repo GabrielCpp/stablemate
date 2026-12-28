@@ -9,6 +9,7 @@ from workhorse.pyflow.engine import RunEnv
 
 from coder.qa.test_flow import (
     FOOTER,
+    JOURNEY,
     _Agent,
     _Book,
     _flow,
@@ -118,3 +119,48 @@ def test_layered_qa_plays_whole_book_when_plan_is_whole(
     assert result.status == "passed", result
     [argv] = scripted.argv["run"]
     assert "--only" not in argv
+
+
+def test_journey_qa_plays_all_affected_journeys_and_checks_proof(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    held = _Agent(lane, built="")
+    held.build("services/api/service.py", "# journey book\n")
+    report = affected_report(
+        plan="partial",
+        only=["CreateReport"],
+        by_journey=[JOURNEY],
+        direct_only=["CreateReport"],
+        direct_journeys=[],
+    )
+    scripted = book(plans={"services.api": report}, on_run=_seed_proof)
+
+    result = drive_flow(_flow(), env(), _Agent(lane))
+
+    assert result.status == "passed", result
+    [argv] = scripted.argv["run"]
+    played = [argv[i + 1] for i, token in enumerate(argv) if token == "--journey"]
+    assert played == [JOURNEY]
+    out = argv[argv.index("--out") + 1]
+    assert out == str(_spec_dir())
+
+
+def test_journey_qa_fails_to_refix_when_proof_is_missing(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    held = _Agent(lane, built="")
+    held.build("services/api/service.py", "# journey book\n")
+    report = affected_report(
+        plan="partial",
+        only=["CreateReport"],
+        by_journey=[JOURNEY],
+        direct_only=[],
+        direct_journeys=[],
+    )
+    book(plans={"services.api": report})
+
+    result = drive_flow(_flow(), env(), _Agent(lane))
+
+    assert result.status == "refix", result
+    assert any("qa proof" in item for item in result.problems), result.problems
+

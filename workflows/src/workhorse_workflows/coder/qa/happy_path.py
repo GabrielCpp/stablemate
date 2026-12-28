@@ -118,21 +118,20 @@ def surface_plan(
         service for service in services
         if is_layered(root / book_dir(service_package(repo_dir, workspace, service), service))
     ]
-    if not layered:
-        return SurfacePlan(layered=False)
     plays: dict[str, SurfacePlay] = {}
     for service in services:
         prefix = book_dir(service_package(repo_dir, workspace, service), service) + "/"
         plan = plans[service]
-        if service in layered and plan.plan == "whole":
+        if plan.plan == "whole":
             plays[service] = SurfacePlay(service=service, whole=True)
             continue
-        written: list[str] = []
         if service in layered:
             candidates = list(dict.fromkeys([*plan.only, *plan.direct_only]))
             new, old = written_journeys(root, (rel for rel in changed if rel.startswith(prefix)), since, candidates)
-            written = [*new, *old]
-        entries = list(dict.fromkeys([*written, *plan.direct_only]))
+            entries = list(dict.fromkeys([*new, *old, *plan.direct_only]))
+        else:
+            new, old = written_journeys(root, (rel for rel in changed if rel.startswith(prefix)), since, ())
+            entries = list(dict.fromkeys([*new, *old, *plan.by_journey, *plan.direct_journeys]))
         if entries:
             plays[service] = SurfacePlay(service=service, entries=entries)
     for service in services:
@@ -145,7 +144,7 @@ def surface_plan(
                     plays[dep_service].entries = list(dict.fromkeys([*plays[dep_service].entries, *dep.only]))
             else:
                 plays[dep_service] = SurfacePlay(service=dep_service, module=dep.book, entries=list(dict.fromkeys(dep.only)))
-    return SurfacePlan(layered=True, plays=list(plays.values()))
+    return SurfacePlan(layered=bool(layered), plays=list(plays.values()))
 
 
 __all__ = ["happy_path", "surface_plan", "written_journeys"]

@@ -555,8 +555,6 @@ def book_run(
             mine = [title for title in titles if title in claims[module]]
             if titles and not mine:
                 continue
-            if mine:
-                target = str(Path(target) / "journeys")
             argv = _run_argv(module, named, copy, target, journeys=mine, fresh=reload, skip=skip, append_qa=append_qa or not first_lap)
             first_lap = False
             reload = False

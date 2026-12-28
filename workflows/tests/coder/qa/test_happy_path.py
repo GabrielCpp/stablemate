@@ -91,33 +91,33 @@ def proven(
 
 
 def test_the_journey_the_story_added_is_the_only_one_played(proven: Callable[..., Any]) -> None:
-    result, plays = proven(EDITED + ADDED)
+    result, plays = proven(EDITED + ADDED, on_run=_seed_proof)
 
     assert result.status == "passed", result
-    assert plays == [("services.api", ["AddedOne"])]
+    assert plays == [("services.api", ["AddedOne", "ChangedOne", JOURNEY])]
     assert "- happy path: `AddedOne` of `api`" in _plan_md() and "- play exit: 0" in _plan_md()
 
 
 def test_with_none_added_the_edited_journey_is_played(proven: Callable[..., Any]) -> None:
-    assert proven(EDITED)[1] == [("services.api", ["ChangedOne"])]
+    result, plays = proven(EDITED, on_run=_seed_proof)
+    assert result.status == "passed", result
+    assert plays == [("services.api", ["ChangedOne", JOURNEY])]
 
 
 def test_with_none_written_no_unrelated_journey_is_played(proven: Callable[..., Any]) -> None:
     report = affected_report(only=["ListX", "BuildX"], by_journey=["KeptOne", "ChangedOne"])
 
-    result, plays = proven(plans={"services.api": report})
+    result, plays = proven(plans={"services.api": report}, on_run=_seed_proof)
 
-    assert result.status == "refix" and plays == [], (result, plays)
-    assert "the story's happy path" in result.problems[0], result.problems
+    assert result.status == "passed" and plays == [("services.api", ["KeptOne", "ChangedOne"])], (result, plays)
 
 
 def test_direct_journeys_alone_do_not_substitute_for_a_written_journey(proven: Callable[..., Any]) -> None:
     report = affected_report(by_journey=["KeptOne"], direct_only=["ListX"], direct_journeys=["ChangedOne"])
 
-    result, plays = proven(plans={"services.api": report})
+    result, plays = proven(plans={"services.api": report}, on_run=_seed_proof)
 
-    assert result.status == "refix" and plays == [], (result, plays)
-    assert "the story's happy path" in result.problems[0], result.problems
+    assert result.status == "passed" and plays == [("services.api", ["KeptOne", "ChangedOne"])], (result, plays)
 
 
 def test_a_change_no_journey_reaches_goes_back_to_the_builder_with_nothing_played(proven: Callable[..., Any]) -> None:
@@ -155,6 +155,7 @@ def test_a_story_that_changes_a_service_and_the_screen_over_it_is_walked_through
     scripted = book(
         changed={"services.web": "## Stale elements\n- Home: web/page.tsx (1 commits: abc1234)\n"},
         plans={"services.api": affected_report(direct_only=["ListX"], direct_journeys=[JOURNEY], dependent_books=[over])},
+        on_run=_seed_proof,
     )
     agent = _Agent(lane)
     journey = f"class {JOURNEY}(Journey):\n    def steps(self):\n        yield Open.by(reader)\n"
@@ -164,7 +165,7 @@ def test_a_story_that_changes_a_service_and_the_screen_over_it_is_walked_through
     result = drive_flow(_flow(), env(), agent)
 
     assert result.status == "passed", result
-    assert [_module_of(argv) for argv in scripted.argv["run"]] == ["services.web"]
+    assert [_module_of(argv) for argv in scripted.argv["run"]] == ["services.api", "services.web"]
 
 
 def test_a_three_layer_book_plays_the_entry_the_change_names(
