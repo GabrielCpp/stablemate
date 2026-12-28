@@ -55,6 +55,7 @@ class Sent:
     came: Came
     wire: dict[str, Any] = field(default_factory=dict)
     """The call as a line of the log may name it."""
+    detail: dict[str, Any] = field(default_factory=dict)
 
 
 def send(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
@@ -113,7 +114,17 @@ def _command(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
         line.extend(placed.get(len(words_in), ()))
     line = asked.sent(line) if asked.sent else line
     said = " ".join([*(f"{name}={shlex.quote(value)}" for name, value in settings.items()), shlex.join(line)])
-    return Sent(said + (f" < {brief(text)}" if text else ""), app.command(line, text, settings))
+    came = app.command(line, text, settings)
+    detail = {
+        "surface": "command",
+        "argv": list(line),
+        "env_keys": sorted(settings),
+        "stdin": text,
+        "stdout": came.out,
+        "stderr": came.err,
+        "exit": came.code,
+    }
+    return Sent(said + (f" < {brief(text)}" if text else ""), came, detail=detail)
 
 
 def _option_words(name: str, value: Any, *, repeat: bool = False) -> list[str]:
@@ -168,8 +179,18 @@ def _call(asked: Asked, app: App, sources: Mapping[str, words.From]) -> Sent:
             reason = HTTPStatus(came.code).phrase
         except ValueError:
             reason = ""
+    detail = {
+        "surface": "call",
+        "method": goes.method,
+        "path": goes.path,
+        "headers": dict(goes.headers),
+        "request_body": goes.body.decode(errors="replace") if goes.body is not None else None,
+        "status": came.code,
+        "response_headers": dict(came.headers),
+        "response_body": came.out,
+    }
     return Sent(text, came, {"method": goes.method, "path": goes.path.partition("?")[0], "address": goes.path, "status": came.code,
-                             "reason": reason, "pattern": goes.path if asked.other else asked.entry.address.partition(" ")[2]})
+                             "reason": reason, "pattern": goes.path if asked.other else asked.entry.address.partition(" ")[2]}, detail=detail)
 
 
 def _body(given: Mapping[str, Any], sources: Mapping[str, words.From]) -> tuple[bytes, str]:

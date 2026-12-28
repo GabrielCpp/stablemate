@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -19,6 +21,10 @@ from ostler.layered.play.matching import Difference
 from ostler.layered.play.placed import Placed
 from ostler.layered.play.session import Finding, Session
 from ostler.layered.shelf import folder_of, is_layered, listed, refused
+from ostler.qa.manifest import RunManifest
+from ostler.qa.report import REPORT_FILE, write_report
+from ostler.qa.session import QaSession, clear_ledger
+from ostler.qa.v2 import write_evidence_file
 from ostler.servicebook.stack import StackError
 from ostler.stack import open_v1_stack
 
@@ -49,18 +55,91 @@ def run(root: Path, args: argparse.Namespace) -> int:
     only = {name.strip() for each in args.only for name in each.split(",")}
     if lost := sorted(only - {name for name, value in ns.items() if isinstance(value, type) and issubclass(value, words.Entry)}):
         return refused(f"{args.service} has no entry {', '.join(lost)}")
-    with staged(root, args, ns) as (app, window):
-        played = Session(ns, folder, app, app.settings(ns), app.outside(), window, signing_in=app.signing_in()).play(only)
-        if not only:
-            code.compare_rules(app, ns, played)
-            code.lines_left(app, lambda: changes.opened(root, args).in_book(), played)
+    out_dir = Path(args.out) if args.out else None
+    spec_dir = (out_dir.parent if out_dir.name == "qa" else out_dir) if out_dir else None
+    recorder = _open_recorder(spec_dir, args.service, append=bool(getattr(args, "append_qa", False))) if spec_dir else None
+    session: Session | None = None
+    window_used: Browser | None = None
+    recorder_closed = False
+    try:
+        with staged(root, args, ns, record_dir=recorder.qa_dir if recorder else None, trace_name=args.service) as (app, window):
+            window_used = window
+            session = Session(
+                ns, folder, app, app.settings(ns), app.outside(), window,
+                signing_in=app.signing_in(), recorder=recorder, scenario_prefix=args.service,
+            )
+            played = session.play(only)
+            if not only:
+                code.compare_rules(app, ns, played)
+                code.lines_left(app, lambda: changes.opened(root, args).in_book(), played)
+        if recorder is not None and session is not None and window_used is not None:
+            session.record_browser_media(window_used.video_path, window_used.trace_path)
+    finally:
+        if recorder is not None and not recorder_closed and sys.exc_info()[0] is not None:
+            recorder.close(status="invalid")
+            recorder_closed = True
     unseen = Difference("look: the book keeps no picture of this page. Take them with `ostler book look`", gap=True)
     bare = [name for name in sorted(pages_of(ns)) if (not only or name in only) and not (folder / "look" / name).is_dir()]
     played.findings += [Finding(name, "look", [unseen]) for name in bare]
-    if args.out:
-        report.write(args.service, played, Path(args.out))
+    if recorder is not None and spec_dir is not None and session is not None:
+        status = "passed" if played.green else "failed"
+        criteria = _existing_criteria(spec_dir) if getattr(args, "append_qa", False) else []
+        criteria = list(dict.fromkeys([*criteria, *session.recorded_scenarios]))
+        recorder.close(status=status)
+        recorder_closed = True
+        recorder.finalize_log_artifact()
+        evidence = write_evidence_file(spec_dir, recorder.run_id, status, criteria)
+        recorder.register_artifact(evidence, kind="qa-evidence")
+        write_report(spec_dir)
+    if out_dir is not None:
+        report.write(args.service, played, out_dir)
     print(report.text(args.service, "local", played))
     return 0 if played.green else 1
+
+
+def _open_recorder(spec_dir: Path, service: str, *, append: bool) -> QaSession:
+    if append and (spec_dir / "qa" / "qa-run.ndjson").is_file():
+        session = QaSession(spec_dir)
+        run_id = f"layered-{service}-{uuid.uuid4().hex[:8]}"
+        manifest = RunManifest(spec_dir, run_id)
+        if manifest.path.is_file():
+            try:
+                manifest.data = json.loads(manifest.path.read_text(encoding="utf-8"))
+                run_id = str(manifest.data.get("runId") or run_id)
+            except json.JSONDecodeError:
+                pass
+        session._manifest = manifest
+        session._data = {
+            "run_id": run_id,
+            "story": service,
+            "env": {},
+            "captures": {},
+            "daemons": [],
+            "step_count": 0,
+            "assert_count": 0,
+            "pass_count": 0,
+            "fail_count": 0,
+            "started_monotonic": 0.0,
+            "started_wall": 0.0,
+        }
+        return session
+    clear_ledger(spec_dir)
+    (spec_dir / "qa-evidence.json").unlink(missing_ok=True)
+    (spec_dir / REPORT_FILE).unlink(missing_ok=True)
+    session = QaSession.create(spec_dir, f"layered-{uuid.uuid4().hex[:8]}", service, {})
+    session.write_session_start()
+    return session
+
+
+def _existing_criteria(spec_dir: Path) -> list[str]:
+    evidence = spec_dir / "qa-evidence.json"
+    if not evidence.is_file():
+        return []
+    try:
+        data = json.loads(evidence.read_text(encoding="utf-8"))
+        return [str(row["id"]) for row in data.get("criteria", []) if isinstance(row, dict) and row.get("id")]
+    except (json.JSONDecodeError, OSError):
+        return []
 
 
 def look(root: Path, args: argparse.Namespace) -> int:
@@ -92,7 +171,14 @@ def pages_of(ns: dict[str, Any]) -> set[str]:
 
 
 @contextmanager
-def staged(root: Path, args: argparse.Namespace, ns: dict[str, Any]) -> Iterator[tuple[Placed, Browser | None]]:
+def staged(
+    root: Path,
+    args: argparse.Namespace,
+    ns: dict[str, Any],
+    *,
+    record_dir: Path | None = None,
+    trace_name: str = "browser",
+) -> Iterator[tuple[Placed, Browser | None]]:
     """A copy of the stack that starts empty and is taken down after, with a browser when the book has a screen."""
     copy = args.copy or f"play-{args.service.rpartition('.')[2]}"
     stack = open_v1_stack(root, args.service.split(".")[1], copy_name=copy, code=Path.cwd())
@@ -100,7 +186,7 @@ def staged(root: Path, args: argparse.Namespace, ns: dict[str, Any]) -> Iterator
         app = Placed(stack, args.service)
         stack.down()
         stack.up()
-        with Browser(app.page()) if wiring.sub_of(ns, words.Screen) else nullcontext() as window:
+        with Browser(app.page(), record_dir=record_dir, trace_name=trace_name) if wiring.sub_of(ns, words.Screen) else nullcontext() as window:
             yield app, window
     finally:
         stack.down()

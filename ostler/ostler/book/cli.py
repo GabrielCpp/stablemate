@@ -124,6 +124,7 @@ def build_parser(embedded: bool = False) -> argparse.ArgumentParser:
     run.add_argument("service")
     run.add_argument("--journey", action="append")
     run.add_argument("--out", default=None, help=OUT_HELP)
+    run.add_argument("--append-qa", action="store_true", help="append to an existing QA ledger under --out instead of clearing it")
     run.add_argument("--no-stack", action="store_true")
     run.add_argument("--cells", metavar="FILE", help="play only the scenes of the cells a `cells` listing names, and no journey or input class")
     run.add_argument("--fresh-data", action="store_true", help="reload the application's data through the book's stack `fresh` command before any call is played")

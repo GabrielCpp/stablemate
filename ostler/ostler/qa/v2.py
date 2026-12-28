@@ -249,22 +249,20 @@ def run_plan(
     return status, message, summary
 
 
-def _write_evidence(
-    document: PlanDocument,
-    results: dict[str, ScenarioResult],
+def write_evidence_file(
+    spec_dir: Path,
+    run_id: str,
     status: str,
+    criteria_ids: list[str],
+    aborted_scenarios: set[str] | None = None,
 ) -> Path:
-    aborted = {
-        scenario_id
-        for scenario_id, result in results.items()
-        if result.aborted
-    }
-    log_path = document.spec_dir / "qa" / "qa-run.ndjson"
+    aborted = aborted_scenarios or set()
+    log_path = spec_dir / "qa" / "qa-run.ndjson"
     records, unreadable = run_log.read_records(log_path)
     if unreadable:
         raise ValueError(f"{log_path}: {unreadable[0]}")
     log_records = [record for record in records if record.get("kind") == "assert"]
-    manifest_path = document.spec_dir / "qa" / "run-manifest.json"
+    manifest_path = spec_dir / "qa" / "run-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     artifacts_by_scenario: dict[str, list[str]] = {}
     for artifact in manifest.get("artifacts", []):
@@ -311,12 +309,9 @@ def _write_evidence(
             ]
         return row_data
 
-    criteria = [
-        row(cid) | {"kind": "behavioral"}
-        for cid in dict.fromkeys(c for s in document.data["scenarios"] for c in s.get("covers", []))
-    ]
+    criteria = [row(cid) | {"kind": "behavioral"} for cid in dict.fromkeys(criteria_ids)]
     data = {
-        "runId": document.run_id,
+        "runId": run_id,
         "qa_run_log": "qa/qa-run.ndjson",
         "report": REPORT_FILE,
         "overall": {
@@ -327,9 +322,25 @@ def _write_evidence(
         }[status],
         "criteria": criteria,
     }
-    path = document.spec_dir / "qa-evidence.json"
+    path = spec_dir / "qa-evidence.json"
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return path
+
+
+def _write_evidence(
+    document: PlanDocument,
+    results: dict[str, ScenarioResult],
+    status: str,
+) -> Path:
+    aborted = {
+        scenario_id
+        for scenario_id, result in results.items()
+        if result.aborted
+    }
+    criteria_ids = [
+        str(c) for s in document.data["scenarios"] for c in s.get("covers", [])
+    ]
+    return write_evidence_file(document.spec_dir, document.run_id, status, criteria_ids, aborted)
 
 
 def _daemon_cwd(session: QaSession, daemon: Mapping[str, Any], variables: dict[str, str], root: Path) -> Path:

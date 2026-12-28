@@ -152,7 +152,8 @@ def _scenarios(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if record.get("kind") != "scenario_start":
             continue
         scenario_id = str(record.get("scenario", ""))
-        order.append(scenario_id)
+        if scenario_id not in by_id:
+            order.append(scenario_id)
         by_id[scenario_id] = {
             "id": scenario_id,
             "target": str(record.get("target", "")),
