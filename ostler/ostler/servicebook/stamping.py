@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import sys
 from collections.abc import Mapping, Sequence
@@ -104,12 +105,24 @@ def code_of(book: Book, app: str, *, cache: StampCache | None = None) -> CodeRea
     return CodeReach(app, "HEAD", book.service.ignore, kept_files(book, pointers))
 
 
+def _element_source(path: Path, name: str) -> str:
+    text = path.read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == name:
+            start = min((d.lineno for d in node.decorator_list), default=node.lineno)
+            end = node.end_lineno or node.lineno
+            lines = text.splitlines()
+            return "\n".join(lines[start - 1 : end])
+    return text
+
+
 def _upstream_digest(up_book: Book, up_name: str, *, cache: StampCache | None = None) -> str:
     element = up_book.elements.get(up_name)
     if element is None:
         raise BookError(f"{up_book.module} has no element named {up_name}")
     kept = cache.kept_for(up_book, marks_kept) if cache is not None else marks_kept(up_book)
-    parts = [up_book.file(element).read_text(encoding="utf-8")]
+    parts = [_element_source(up_book.file(element), up_name)]
     for mark in sorted(kept.values(), key=lambda m: (m.element, m.source)):
         if mark.element == up_name or mark.element.startswith(f"{up_name}."):
             parts.append(f"{mark.element}:{mark.digest}:{mark.source}")
