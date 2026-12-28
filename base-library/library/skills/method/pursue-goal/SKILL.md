@@ -59,6 +59,11 @@ Load the reference that matches your current branch:
 - [references/waste-and-tending.md](references/waste-and-tending.md): ideal-path profiling,
   eight waste kinds, two-unit tax pricing, fresh-judge checks, cheapest-instrument ladder,
   kaizen versus kaikaku, and tending a live process or feed.
+- [references/bottleneck-resolution.md](references/bottleneck-resolution.md): performance
+  hotspot and issue failure-family share profiling, inference-first measurement gate,
+  Amdahl/Pareto floor, tiered screening with paired deltas, safe mechanical batching,
+  fresh-context diff audits, mandatory re-profiling, and periodic Strategy Critic
+  check-ins. Delegate pure numeric tuning loops to {{ skill_link("perf-tune") }}.
 
 ## Steering
 
@@ -160,18 +165,24 @@ baseline), compare its trace against the current trace where the gap first opens
 For a working mechanism or live process, run ideal-path versus actual-path profiling, count
 all eight waste kinds, price recurring taxes, and run the fresh judge per
 [references/waste-and-tending.md](references/waste-and-tending.md). An unrecorded stage is
-the first tax.
+the first tax. For performance bottlenecks or recurring issue/failure sets, also build the
+ranked **share breakdown** in `PROFILE.md` (stage/component `%` of runtime or cost, or
+failure-family/producer `%` of remaining failures) per
+[references/bottleneck-resolution.md](references/bottleneck-resolution.md).
 
 Done when `PROFILE.md` cites the record for every dimension, records baseline and spread
-(or ideal/actual paths, waste table, and fresh-judge findings), and names the dominant loss
-or top tax in one line.
+(or ideal/actual paths, waste table, and fresh-judge findings), holds the ranked
+bottleneck or failure-family share table when applicable, and names the #1 remaining loss,
+bottleneck, or tax in one line.
 
 ## 4. The cause question (Improve mode)
 
-Write one plain-words question from the dominant loss or top tax: why does this happen.
-Hand it to `isolating-causes` with the record as its cases, then `root-cause` for the
-why-chain. Test hypotheses in `## Operator's words` first. Stop every why-chain at the
-producer or workflow construct, never at a produced artifact or symptom.
+Write one plain-words question from the #1 remaining loss, bottleneck, or failure family:
+why does this happen. Group recurring failures by shared producer before diagnosing single
+cases so one fix clears the whole family. Hand the question to `isolating-causes` with the
+record's failing and passing sets as cases, then `root-cause` for the why-chain. Test
+hypotheses in `## Operator's words` first. Stop every why-chain at the producer or workflow
+construct, never at a produced artifact or symptom.
 
 Sort the cause by whether fixing it redraws the ideal path:
 
@@ -240,26 +251,41 @@ In **Delivery mode**, run the top open track (and independent slices sharing no 
 state via subagents). Integrate edits and verify each slice. If a slice fails to converge
 across two attempts, pause it and run steps 3 to 5 on it in Improve mode.
 
-In **Improve mode**, work one track at a time. Run its isolated producer-seam check first.
-A dead track gets its `TRIED.md` line and the next track starts. Gate new constructs with
-`vet-proposal` and `vet-proposal` (and `decompose` when crossing modules or adding a
-concept). Work one variable at a time through the cheapest-instrument ladder in
-[references/waste-and-tending.md](references/waste-and-tending.md), freezing upstream inputs
-and computing best-case kills before expensive runs. Label any symptom fix explicitly in
-`TRIED.md` with why the producer is out of reach. For live processes, reload at the next
-boundary per [references/waste-and-tending.md](references/waste-and-tending.md). Raise the
-bet's `Tracks:` count by one for each track that ends.
+In **Improve mode**, work one track at a time (or batch 3–5 independent, obviously safe
+mechanical wins into one evaluation per
+[references/bottleneck-resolution.md](references/bottleneck-resolution.md), bisecting only
+on failure or regression). When a track is pure numeric tuning on a working mechanism with
+locked invariants, delegate it to {{ skill_link("perf-tune") }}. Run the track's isolated
+producer-seam check first; a dead track gets its `TRIED.md` line and the next track starts.
+Gate new constructs with `vet-proposal` (and `decompose` when crossing modules or adding a
+concept). Pass the inference-first gate and Amdahl/Pareto share floor (`>= 5%`) before any
+expensive evaluation, lock verifiers/benchmarks/goldens against edits, verify invariants
+before measuring, screen on a fast tier before full paired cases, and work through the
+cheapest-instrument ladder in
+[references/waste-and-tending.md](references/waste-and-tending.md) (freezing upstream inputs
+and computing best-case kills before expensive runs). Before keeping a passing code win,
+run a **fresh-context read-only diff audit** over `git diff` alone per
+[references/bottleneck-resolution.md](references/bottleneck-resolution.md), and archive
+reverted diffs under `<goal-dir>/patches/`. Label any symptom fix explicitly in `TRIED.md`
+with why the producer is out of reach. For live processes, reload at the next boundary per
+[references/waste-and-tending.md](references/waste-and-tending.md). Raise the bet's
+`Tracks:` count by one for each track that ends.
 
 Done when each finished track has a `TRIED.md` line naming the result, why, the measure or
-instrument rung, and the cases it ran on, and Improve mode raised `Tracks:`.
+instrument rung, and the cases it ran on, every kept code win cleared a fresh-context diff
+audit, and Improve mode raised `Tracks:`.
 
 ## 7. Measure again
 
 Run the operator's benchmark or automated acceptance harness (or read its last allowed run).
-Judge every dimension with cited evidence. A track clearing its own check moves nothing
-until this reading says so. In Improve mode, check every other dimension and waste kind for
-regressions, and read the bet's figures beside their starting values. Add a dated bullet to
-`## Figure` in `GOAL.md`.
+Judge every dimension with cited evidence, using paired per-case deltas whenever case
+breakdowns exist so one regression cannot hide behind an average. A track clearing its own
+check moves nothing until this reading says so. In Improve mode, check every other
+dimension and waste kind for regressions, read the bet's figures beside their starting
+values, and **re-profile** the bottleneck or failure-family share table in `PROFILE.md`
+after every substantial win per
+[references/bottleneck-resolution.md](references/bottleneck-resolution.md). Add a dated
+bullet to `## Figure` in `GOAL.md`.
 
 Write one line per use case: `works`, `works in part`, or `not yet`, with evidence and what
 blocks any unmet one.
@@ -280,8 +306,13 @@ readings in live files. Keep `BETS.md` intact.
 In **Delivery mode**, return to step 6 for the next open track until every use case reads
 `works`.
 
-In **Improve mode**, end the bet when its end reading shows, its track or repair count is
-used up, or two consecutive `step-back` reviews name the approach. Record a post-mortem entry
+In **Improve mode**, run the non-blocking fresh-context **Strategy Critic** check-in per
+[references/bottleneck-resolution.md](references/bottleneck-resolution.md) on every hourly
+clock nudge, half-worth/full-worth checkpoint, or every 3–5 tracks inside a long bet to
+audit measurement ROI, bottleneck/root-cause alignment, and repeated failure families, log
+its tactic under `## Decisions`, and continue immediately. End the bet when its end reading
+shows, its track or repair count is used up, or two consecutive `step-back` reviews name
+the approach. Record a post-mortem entry
 in `BETS.md` naming its `Ground:`, measured result, failure mode with its cause (or `cause
 unknown`), whether the build matched the bet, and what survived or was refuted. Add a
 one-line pointer under `## Spent bets` and empty `## Open tracks`. Follow
@@ -309,13 +340,14 @@ Checkable from the goal directory alone:
   holds only operator words.
 - `GOAL.md` and `TRACKS.md` stay near or under 150 lines via `ARCHIVE.md`.
 - Improve mode: `PROFILE.md` cites records per dimension, baseline spread (or ideal/actual
-  paths, waste table, and fresh judge), cause question, contrast, why-chain, cause class,
+  paths, waste table, and fresh judge), current ranked bottleneck or failure-family share
+  table (refreshed after wins), cause question, contrast, why-chain, cause class,
   and `Design fault:` when asked at design height.
 - Improve mode: `BETS.md` holds a post-mortem per ended bet. `TRACKS.md` holds one verified
   `## Bet` (`Ground:`, `Changes:` checked by a fresh reader after any ended bet, reach,
   spread-cleared figures, a test shown able to decide, end, `Repairs:`, and `Tracks:`
-  matching `TRIED.md`), `## Spent bets`, and
-  ranked single-cause `## Open tracks`. `FIELD.md` holds the gated survivor for post-bet
-  pivots.
+  matching `TRIED.md`), `## Spent bets`, and ranked single-cause `## Open tracks`.
+  `FIELD.md` holds the gated survivor for post-bet pivots. Kept code wins passed a
+  fresh-context diff audit, and long bets logged periodic Strategy Critic check-ins.
 - `TRIED.md` logs every ended track, fix, or dead candidate with its gate or measure and
   cases. Spend stays within `Worth:` unless the operator raised it.

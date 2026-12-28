@@ -26,7 +26,10 @@ Assign every minute and dollar in the gap to one of eight kinds. Record zero rea
 | Open loop | output nobody reads, or defect filed nowhere | stage lacks a receiver |
 | Oversize pass | single pass exceeds its ideal term | oversized input or unneeded work |
 
-Break `Oversize pass` down by turn, test, call, or failure kind. For timed runs, record
+Break `Oversize pass` down by turn, test, call, or failure kind — and for compute, latency,
+memory, or recurring failure-family shares, apply the ranked breakdown, inference-first
+gate, tiered screening, and fresh-context diff audit in
+[bottleneck-resolution.md](bottleneck-resolution.md). For timed runs, record
 the script, its hash, and machine load at start and end.
 
 For each gap item write its **reach**: what the unit costs if the item drops to zero. Ignore
