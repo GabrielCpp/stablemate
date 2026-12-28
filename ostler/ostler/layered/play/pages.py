@@ -5,6 +5,7 @@ import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from ostler import words
@@ -40,6 +41,7 @@ class Walked:
     reached: set[tuple[str, str]] = field(default_factory=set)
     differences: list[Difference] = field(default_factory=list)
     gone: list[Unsaid] = field(default_factory=list)
+    screenshots: list[Path] = field(default_factory=list)
 
 
 class Pages:
@@ -82,13 +84,23 @@ class Pages:
                     came.gone.append(gone)
                     break
                 came.steps += 1
+                self._capture(came, f"{entry.__name__}-{done[-1] if done else event.what}")
                 if came.differences:
                     break
         except Lost as lost:
             came.differences = [Difference(f"page: {lost}")]
+            self._capture(came, f"{entry.__name__}-lost")
         self.memory.settle()
         came.text, came.reached = ", ".join(done), {*sheet.ended, (entry.__name__, "")}
         return came
+
+    def _capture(self, came: Walked, label: str) -> None:
+        take = getattr(self.window, "screenshot", None)
+        if take is None:
+            return
+        shot = take(label)
+        if shot is not None:
+            came.screenshots.append(shot)
 
     def paths(self, entry: Any, sends: dict[str, Any]) -> list[list[Event]]:
         """The shortest ways to each act, each end and each part, found in the book before the app is touched."""

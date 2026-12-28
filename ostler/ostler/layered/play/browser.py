@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from itertools import product
+from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -86,26 +87,69 @@ class Window(Protocol):
     def wait(self, seconds: float) -> None: ...
 
 
+def _safe_label(label: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", label).strip("-._") or "step"
+
+
 class Browser:
     """One browser with one page. What the app keeps in the browser stays until it closes."""
 
-    def __init__(self, address: str) -> None:
+    def __init__(self, address: str, *, record_dir: Path | None = None, trace_name: str = "browser") -> None:
         self.address = address.rstrip("/")
         self.shows: set[str] = set()
+        self.record_dir = record_dir
+        self.trace_name = _safe_label(trace_name)
+        self.video_path: Path | None = None
+        self.trace_path: Path | None = None
+        self.screenshots: list[Path] = []
+        self._context: Any = None
+        self._shot_index = 0
 
     def __enter__(self) -> "Browser":
         from playwright.sync_api import sync_playwright
 
         self.runs = sync_playwright().start()
         self.browser = self.runs.chromium.launch()
-        self.page = self.browser.new_context().new_page()
+        if self.record_dir is not None:
+            videos_dir = self.record_dir / "videos"
+            videos_dir.mkdir(parents=True, exist_ok=True)
+            (self.record_dir / "traces").mkdir(parents=True, exist_ok=True)
+            (self.record_dir / "screenshots").mkdir(parents=True, exist_ok=True)
+            self._context = self.browser.new_context(record_video_dir=str(videos_dir))
+            self._context.tracing.start(screenshots=True, snapshots=True)
+        else:
+            self._context = self.browser.new_context()
+        self.page = self._context.new_page()
         self.page.set_default_timeout(PATIENCE * 1000)
         self.page.on("request", lambda asked: self.shows.add(asked.url) if asked.resource_type in SHOWS else None)
         return self
 
     def __exit__(self, *_: object) -> None:
+        video = self.page.video if self.record_dir is not None else None
+        if self.record_dir is not None and self._context is not None:
+            trace = self.record_dir / "traces" / f"{self.trace_name}.zip"
+            self._context.tracing.stop(path=str(trace))
+            if trace.is_file():
+                self.trace_path = trace
+        if self._context is not None:
+            self._context.close()
+        if video is not None:
+            recorded = Path(video.path())
+            if recorded.is_file():
+                self.video_path = recorded
         self.browser.close()
         self.runs.stop()
+
+    def screenshot(self, label: str) -> Path | None:
+        if self.record_dir is None:
+            return None
+        shots_dir = self.record_dir / "screenshots"
+        shots_dir.mkdir(parents=True, exist_ok=True)
+        self._shot_index += 1
+        target = shots_dir / f"{self._shot_index:03d}-{_safe_label(label)}.png"
+        self.page.screenshot(path=str(target), full_page=True)
+        self.screenshots.append(target)
+        return target
 
     def open(self, path: str) -> None:
         self._try(lambda: self.page.goto(self.address + path, wait_until="commit"), f"{path} does not open")
