@@ -27,11 +27,21 @@ tool writes and reads, such as dependencies, do not count.
 
 The story stays under 350 words above its notes.
 
-The front matter names under `delivers:` each use case step and each design section the
-story makes true, as `<page>#<anchor>`. An open story owns a use case step alone. A part
-that stays planned after the story ships is left out of its list. When the story needs
-something a page contradicts, the page changes first, with its owner's approval.
-`ostler system-design gaps <milestone>` prints the places no story delivers.
+The front matter names under `delivers:` each target unit or design section the story makes true:
+
+- `target/manuals/<flow>#U<n> steps <first>-<last>` (or `step <k>`, or `#U<n>` for the full use
+  case or a `[REMOVE]` deletion)
+- `target/features/<area>/<page>#<section-slug>` (for an added, modified, or `[REMOVE]` rule)
+- `target/mockups/<screen>#<unit>` (matching `data-delivers="<unit>"`) or
+  `target/mockups/<screen>#layout` (matching `data-delivers-layout`)
+- `<page>#<anchor>` for linked `systems/` design pages
+
+An open story owns each manual step alone, and a story delivering later steps (`3-5`) depends on
+the story delivering the preceding prefix (`1-2`). A part that stays planned after the story ships
+is left out of its list. When the story needs something a page contradicts, the page changes first,
+with its owner's approval. `ostler milestone check-split <milestone>` mechanically proves 100%
+coverage across `M/target/` with zero collisions; `ostler system-design gaps <milestone>` reports
+uncovered places on linked `systems/` pages.
 
 ## The title
 

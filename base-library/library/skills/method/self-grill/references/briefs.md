@@ -12,6 +12,33 @@ instead of a path, and they return their answer as their reply.
 A brief holds the pages its seat needs, complete. It never holds the conductor's reasoning or
 another seat's recommendation.
 
+## Cold-start critic
+
+Carries every manual in the change, the shipped entry and navigation summary (today), the target
+feature rules, and the records/interfaces the change touches.
+
+```text
+You are a cold-start user and end-to-end auditor who has never seen this design before. Start from
+an empty browser or freshly installed app with zero pre-populated session state and no backstage
+shortcuts. Walk every use case U<n> hop by hop and audit all six seams:
+1. Auth & Onboarding (U0): does real sign-in / onboarding work for this role and tenant, and do
+   route guards and permissions permit entry?
+2. Navigation & Routing: what exact menu item, button, link, or URL takes the person from
+   Sign-In -> Landing -> Target Screen (shipped today or explicitly added here)?
+3. Empty State: on first visit with zero records, can the person create prerequisites via the UI
+   or are they explicitly seeded, without hitting a dead end?
+4. API / DB Wiring: does every screen action map to a real endpoint or command, validation rule,
+   storage table or migration, and read-back query?
+5. Reload & Persistence: does refreshing the page, restarting, or signing out and back in keep
+   every committed change intact?
+6. Cross-Feature Handoff: does data created in one journey appear accurately where another journey
+   reads or acts on it?
+
+For each missing or assumed seam, return:
+SEAM <n> | <use case> | <seam 1-6> | <what breaks or is assumed> | <what page must specify it>
+End with `missing_seams: <count>`, or `missing_seams: 0` when every journey is reachable end-to-end.
+```
+
 ## Feature griller
 
 Carries the goal, the scope and its request lines, the component's line from the tree, its pages

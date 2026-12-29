@@ -74,3 +74,22 @@ The contract between the design and the service it calls or offers.
 - For an API the design calls, write down its paging, its query language, its limits and its
   failure codes. They feed Size and Load. Mark each fact the docs leave unconfirmed, and name the
   first slice that confirms it on the real service.
+
+## Production readiness (delta-scoped)
+
+Run on every component the change touches and classify each item as **Carried**, **Designed**,
+**Inherited**, or **Accepted**.
+
+- **Auth, permissions, multi-tenancy & PII:** Which actor can perform each action on each resource?
+  Are route guards, role checks, tenant boundaries, and PII/secret redaction explicit?
+- **Empty, loading & error states:** What does the person see with zero records, while a request is
+  in flight, and when an action fails (what failed, what survived, how to retry safely)?
+- **Persistence, migrations & rollout/rollback:** Does state survive reload and sign-out? Is the
+  schema or data migration zero-downtime, idempotent on backfill, and safe to roll back?
+- **Degraded, offline & partial-failure paths:** What happens when the network drops, an upstream
+  service stalls, or a multi-step write fails halfway? Where are idempotency keys and concurrency
+  guards?
+- **Backward compatibility & existing receivers:** Which existing callers (API, CLI, webhooks, UI)
+  depend on changed records or endpoints, and what must not regress?
+- **Observability, kill-switches & budgets (SLOs):** Which error signals or metrics expose failure,
+  can rollout be gated or reverted, and are hot paths bounded against N+1 queries or runaway spend?

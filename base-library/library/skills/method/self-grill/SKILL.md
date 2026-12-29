@@ -20,6 +20,7 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 
 | Seat | Model | Job |
 | --- | --- | --- |
+| **Cold-start critic** | {{ power_model("high") }} | walks every journey from cold start (`U0` sign-in) across 6 wiring seams |
 | **Griller** | {{ power_model("medium") }} | asks every open question of one component or one feature |
 | **Answerer** | {{ power_model("high") }} | answers each question and decides what no page settles |
 | **Readers**, three per manual | {{ power_model("low") }} | say back the manual and how the design carries it |
@@ -140,16 +141,65 @@ Mechanism grill done when: each feature's griller returns no question whose answ
 what is stored or what the person sees on the way. After three rounds, its remaining questions go
 to the owner.
 
-## 4. List the features and write their manuals
+## 4. List the features, write their manuals, and run the Cold-Start Walkthrough Critic
 
 List what each component offers now, one line per feature: who uses it, the request line it
 serves, and the record it reads or changes. A feature with no request line is unasked. Cut it,
 or name today's behaviour it keeps.
 
-Turn the features into use cases and write one manual per flow with [[self-grill]]. Each step
-says what the person does, what they see, and links the design item that does it.
+Turn the features into use cases and write one manual per flow with
+[references/manual-first.md](references/manual-first.md). Each step says what the person does,
+what they see, and links the design item that does it.
 
-Done when: every feature is used by a flow, and every step links a design item.
+**Unbroken cold-start reachability (no teleporting):** every use case `U<n>` either starts at
+**App Open -> Real Sign-In (`U0`)** or explicitly chains from a live-played entry journey
+(`starts_from: U0-sign-in -> nav-to-<area>`). Never begin a journey mid-air on an unverified page.
+
+Then dispatch a fresh-context **Cold-Start Walkthrough Critic** (brief in
+[references/briefs.md](references/briefs.md)). Starting from an empty browser or cold app with no
+backstage shortcuts, it walks every journey hop by hop and audits six wiring seams:
+
+1. **Auth & Onboarding (`U0`):** real UI sign-in or onboarding works for the role and tenant; route
+   guards and permissions allow entry.
+2. **Navigation & Routing:** exact menu item, button, link, or route from Sign-In -> Landing ->
+   Target Screen (already shipped or explicitly designed in the change).
+3. **Empty State:** first visit with zero existing records does not dead-end; prerequisites can be
+   created through the UI or are explicitly seeded.
+4. **API / DB Wiring:** every screen action maps to a concrete API endpoint or command, validation
+   rule, persistence table or migration, and read-back query.
+5. **Reload & Persistence:** refreshing the page, reopening the app, or signing out and back in
+   preserves state cleanly.
+6. **Cross-Feature Handoff:** data created or mutated in Journey A actually appears where Journey B
+   reads or acts on it.
+
+Every missing seam goes back to step 3 or the manual before approval — never deferred as an
+implementation detail.
+
+### Production Readiness Lens (delta-scoped)
+
+Alongside the six UX/product lenses in [references/design-lenses.md](references/design-lenses.md)
+and [references/lenses.md](references/lenses.md), run the **Production Readiness Lens** on every
+component the change touches. Classify each touched limit strictly as **Carried**, **Designed**,
+**Inherited**, or **Accepted** so production safety is explicit without bloating scope:
+
+- **Auth, permissions, multi-tenancy & privacy/PII:** `actor × resource × action` rules, route
+  guards, tenant isolation, and redaction or audit trail.
+- **Empty, loading, error & boundary states:** first-run empty state, in-flight loading feedback,
+  actionable error states (what failed, what survived, way out), and retry safety without duplicate
+  writes.
+- **Persistence, migration & rollout/rollback safety:** durable state across reload/restart,
+  zero-downtime deploy ordering, idempotent backfill, and safe rollback.
+- **Degraded, offline & partial-failure paths:** behaviour when upstream services, networks, or
+  background jobs are slow, unavailable, or fail halfway; idempotency keys, concurrent writers, and
+  compensation.
+- **Backward compatibility & existing receivers:** existing callers (API, CLI, webhooks, UI) and
+  behaviours that must not regress.
+- **Observability, kill-switches & latency/cost budgets:** structured error signals, metrics,
+  gradual rollout flags, and bounds on hot-path queries or external spend.
+
+Done when: every feature is used by a flow, every step links a design item, the Cold-Start
+Walkthrough Critic reports zero missing seams, and every touched production-readiness limit is
+classified `Carried / Designed / Inherited / Accepted`.
 
 ## 5. Ask three readers about each manual
 
@@ -187,7 +237,7 @@ A habit of similar software justifies the shape of a control that a feature need
 justifies a feature. Redraw, open every state, and look at it.
 
 Then trace the redrawn screens with
-[screen-trace.md](../design-lenses/references/screen-trace.md): each control to its rule, and
+[screen-trace.md](references/screen-trace.md): each control to its rule, and
 each value to its stored field.
 
 Done when: a fresh product manager returns no cut and no flow it could not finish, and the trace
@@ -247,6 +297,10 @@ the page's opening and its path in the closing message.
 - A manual was written for a feature nobody grilled.
 - The readers were asked whether they understand, and not to say it back.
 - The product manager judged the page's source instead of its picture.
+- A journey teleports straight onto a target screen without a `U0` sign-in and navigation path, or
+  relies on a backstage fixture shortcut instead of real entry.
+- A touched production-readiness limit (auth, empty/loading/error, persistence, or degraded/offline
+  path) is ignored instead of classified `Carried`, `Designed`, `Inherited`, or `Accepted`.
 - A control stayed because another product has it, and no feature needs it.
 - The owner learns what changed from the diff, or the brief says what changed and never why.
 - The brief names an agent, a round or a file.

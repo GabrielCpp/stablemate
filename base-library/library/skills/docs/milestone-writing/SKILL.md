@@ -7,14 +7,19 @@ applyTo: "**/products/*/milestones/*/**/*.md"
 
 # Author milestones
 
-A milestone is the contract for one release outcome:
+Three levels organize release work:
+
+- **Milestone**: regroups many epics into one release or product outcome under a single release
+  gate. It states what the release makes true and which decisions every epic preserves.
+- **Epic**: a bundle of related features supporting one capability within a milestone.
+- **Story**: a chunk of a feature (or one small self-contained feature) delivered vertically in
+  one build, review, and QA pass.
 
 ```text
 one milestone -> ordered epics -> vertical stories
 ```
 
-It tells Author what the release makes true and which decisions every epic preserves.
-Author cuts the epics and the stories. The milestone never does.
+Author cuts the epics and the stories from the milestone. The milestone never cuts stories itself.
 
 [[contract-writing]] is the only writing style of the folder: load it before you write a page,
 and take the voice, the shape and the limits of every page from it. This skill says which pages
@@ -30,39 +35,51 @@ milestones. The reverse test catches one that is too small:
 
 Areas never replace this test. An area is a part of one release, approved with the others.
 
-## The folder
+## The folder (`M/target/` target-only layout)
 
-`ostler create milestone <slug> "<title>"` makes the folder, picks its number and mints its
-id. `ostler path milestone <slug>` prints it. The number carries the order of the milestones.
+Shipped trunk (`products/<product>/{manuals,features,mockups}/`) holds **100% shipped reality
+(`S_0`)** — never unbuilt rules or `due=` blindfolds on `main`. A milestone stages only its delta
+inside `M/target/` so unrelated work never sees unbuilt rules and unchanged use cases never rot.
+
+`ostler create milestone <slug> --title "<title>" --target` makes the folder, picks its number,
+mints its id, creates `target/{manuals,features,mockups}/`, and syncs `services/<repo>/product.yml`.
+`ostler path milestone <slug>` prints the folder. The number carries the order of the milestones.
 
 ```text
 milestones/NNNN-<slug>/
-  milestone.md                        the release, approved alone
-  areas/<area>/
-    area.md                           what the release changes in that area
-    journeys/<journey-slug>.md        one journey per file
-    mockups/<journey-slug>.html       one mockup per journey that changes a screen
-    grills/<topic>.md                 one settled grill per file
-    artifacts/<subject>.md            one subject per file: a measurement, a format, an inventory
-  grills/<topic>.md                   only what spans several areas
-  artifacts/<subject>.md              only what spans several areas
+  milestone.md                         thin L0 contract, approved alone
+  target/
+    manuals/<flow>.md                  ONLY new or modified ## U<n>. use cases
+    features/<area>/<page>.md          ONLY new or modified rule sections (## <Section>)
+    mockups/<screen>.html              ONE complete target mockup per changed screen
+  grills/<topic>.md                    settled grill records (optional L3 evidence)
+  artifacts/<subject>.md               measurements, inventories, grill logs (optional L3)
 ```
 
-**An area is a part of the product, named as its users name it:** the project editor, the
-report, the orders, the accounts, the billing. Take the areas from the product's system
-design when it has some. A layer, a service, a phase or an epic is not an area. Each area
-holds at least one journey of its own, and each journey sits in the area where the person
-ends it. A milestone has at most seven areas. One area is enough for a small release.
+- **Target manuals (`target/manuals/<flow>.md`)** carry `services: [<book>, ...]` frontmatter and
+  **only new or modified `## U<n>.` (or `## <PREFIX>-U<n>.`) use cases**. Unchanged use cases stay
+  solely on shipped trunk. Every use case either starts at **App Open -> Real Sign-In (`U0`)** or
+  explicitly chains from a live-played entry journey (`starts_from: U0-sign-in -> nav-to-<area>`),
+  with observable numbered steps and a `**Result:**` line.
+- **Target feature pages (`target/features/<area>/<page>.md`)** hold **only new or modified rule
+  sections** (`## <Section>`), preserving `date:` / `status:` header lines. Rules are strictly
+  cited by manual routes; uncited rules are pruned. A `## Production readiness (delta-scoped)`
+  section records limit classifications without creating a feature delivery unit.
+- **Target mockups (`target/mockups/<screen>.html`)** draw **one complete target screen** per
+  changed screen (never one copy per story). Mark each changed or added control/region with
+  `data-delivers="<unit>"` (referenced in stories as `target/mockups/<screen>#<unit>`), or mark a
+  whole-screen redesign/removal with `data-delivers-layout` (referenced as
+  `target/mockups/<screen>#layout`).
+- **Explicit deletion grammar (`[REMOVE]`):** absence in `target/` means "unchanged from `S_0`".
+  Declare any deleted use case or feature rule explicitly with `## U4. [REMOVE]` or
+  `## Legacy cap [REMOVE]` (or frontmatter `removes: [...]`) plus a one-line reason so deletions
+  become first-class deliverable units checked by `ostler milestone check-split`.
 
-**One file holds one thing.** A journey, a mockup, a grill topic or an artifact never shares
-a file with another. A reader opens the one they need, and a change to one shows as one file
-in the history.
+**One file holds one thing.** A manual flow, a feature rule page, a changed screen mockup, a grill
+topic, or an artifact never shares a file with another.
 
-**The journey slug joins the files.** It is the journey's title lowercased, with each run of
-other characters replaced by `-`. The mockup carries the same stem as the journey.
-
-A milestone with no `areas/` folder is the older shape, one page for the whole release, and
-every tool still reads it. Cut it by area when you next change its scope.
+Legacy milestones using `areas/<area>/` (with `area.md`, `journeys/`, `mockups/`) or a single flat
+`milestone.md` remain readable by every tool. Use `--target` for new feature milestones.
 
 ## The pages
 
@@ -83,13 +100,16 @@ status: proposed
 ## Epics
 ## Outcome
 ## Release Boundary
-## Areas
+## Architecture Decisions
 ## Non-Goals
-## <closing>
+## Accepted Tradeoffs
+## Pointers
 ```
 
 The optional keys are `id`, `kind`, `dependsOn`, `sourceItems` and `epics`. `kind: technical` marks
 the milestone described in `A technical milestone` below. A page without it is a feature milestone.
+Legacy `areas/` milestones also carry `## Areas`; target-only milestones link their `target/` files
+under `## Pointers` (and may omit `## Architecture Decisions` or `## Accepted Tradeoffs` when empty).
 
 - **Epics** belongs to ostler. `ostler milestone epics <milestone> <epic>...` writes it and the
   `epics:` key, in coding order. Leave both empty while the milestone is `proposed`.
@@ -98,76 +118,40 @@ the milestone described in `A technical milestone` below. A page without it is a
   splits the release by these points and refuses a milestone with none. An eighth outcome is a
   case of another one, or a second milestone.
 - **Release Boundary** says this is one release and names its gate. It separates what must
-  switch over together from what may land before. When the first story has a fixed shape, name
-  the one journey it proves.
-- **Areas** holds one point per area. The point states the main thing the area changes, then
-  links its page, so the owner can approve the release from this page alone. When one area
-  hands something to another, one paragraph walks that path in order.
-- **Non-Goals** names the near outcomes the release leaves out, one point each. A limit the
-  person still meets and a finding that serves no outcome land here too. The owner reads
-  both before approval.
-
-The outcomes hold what the owner asked for, and they bound the milestone. An area, a journey or
-a decision that serves none is a non-goal until the owner asks for it. The owner widens the
-release.
-
-A rule that binds every area is a point of the release boundary. A rule of one area stays there.
-
-### `areas/<area>/area.md`
-
-```markdown
-# <who gets what in this area>
-
-## User Journeys
-## Architecture Decisions
-## Constraints
-## Acceptance
-## <closing>
-```
-
-- **User Journeys** holds one point per journey: what the person ends with, linked to its page.
+  switch over together from what may land before. For UI epics, state the **Walking-Skeleton
+  Story 1** slice: Real Sign-In -> Navigation/Route -> Live Target Page backed by real API and a
+  live service-book scenario.
 - **Architecture Decisions** holds each decision already made as `- D4 (R1, R2). <the choice,
-  and the reason that rules out the tempting other one>`. The number is unique across the whole
-  milestone, and the parentheses name the outcomes it serves. Author refuses a decision
-  that names none.
-- **Constraints** holds each rule a plausible build of this area would break.
-- **Acceptance** holds what a reviewer can see in the running product, one line per outcome.
-  It covers every journey and every decision of the area.
+  and the reason that rules out the tempting other one>`. Numbers are unique across the milestone
+  and name the outcomes they serve.
+- **Non-Goals** names the near outcomes the release leaves out, one point each. A finding that
+  serves no outcome lands here too.
+- **Accepted Tradeoffs** lists each limit classified `Accepted` during Stage 2 (what the person
+  meets, who pays, and the sign that would reopen it).
+- **Pointers** lists the exact paths of `target/manuals/`, `target/features/`, `target/mockups/`,
+  and any linked system pages so `check_page.py` passes cleanly.
 
-Architecture Decisions and Constraints leave the page when the area has none. An area that
-outgrows a part is two areas, or it holds detail that belongs on a design page. A rewrite or a
-migration names the source of truth it is judged against in the area that carries it, and each
-source must be readable by the Author run.
+The outcomes hold what the owner asked for, and they bound the milestone. Any unit, journey or
+decision that serves none is a non-goal until the owner asks for it. The owner widens the release.
 
-### `areas/<area>/journeys/<journey-slug>.md`
+A rule that binds the whole release is a point of the release boundary. A rule of one feature stays
+in `target/features/<area>/<page>.md`.
 
-```markdown
----
-services: [web-app, api-service]
----
+### Legacy `areas/<area>/` pages
 
-# <what the person sets out to do>
-```
+When maintaining an older `areas/` milestone, `areas/<area>/area.md` carries `## User Journeys`,
+`## Architecture Decisions`, `## Constraints`, `## Acceptance`, and a closing paragraph, while
+`areas/<area>/journeys/<journey-slug>.md` carries `services: [<book>, ...]` frontmatter and links
+the manual, design page, and mockup.
 
-`services` lists the books under `services/` the journey goes through, and doctor refuses a
-book that does not exist. The opening says who the person is, what they set out to do and
-what they have at the end. One part walks the steps and links the manual, the design page and
-the mockup. A second part holds what the person meets when something goes wrong, only for what
-this release changes. A journey that outgrows its page is two journeys.
+### Grills and artifacts
 
-### Mockups, grills and artifacts
-
-- A **mockup** draws the screens of one journey, at the path above. A screen two journeys
-  share is drawn in the journey that changes it most, and the other links it.
 - A **grill** keeps the question, the answer chosen and the reason, so a later reader sees why
-  a decision holds. What it decided is a decision of the area. `grills/design.md` holds the
-  assumptions of the design: what was taken as true, what was built on it, the evidence, and
-  what to redo when it is wrong.
+  a decision holds. `grills/design.md` holds the assumptions of the design: what was taken as
+  true, what was built on it, the evidence, and what to redo when it is wrong.
 - An **artifact** is evidence: a measurement, an inventory, a source format. It opens by saying
   what it answers and for whom. One that a later design replaced is deleted, never kept beside
-  it, because the history holds it.
-  Its parts say what the evidence shows. The evidence itself, such as rows, code or a file
-  layout, sits under `Pointers`, one line or one block per item.
+  it, because the history holds it. Its raw rows, code, or layouts sit under `Pointers`.
 
 `Open Decisions` is a heading doctor refuses on every page. Settle the question first.
 
@@ -232,28 +216,87 @@ A writer sets `proposed`, and `approved`
 only on the owner's explicit word. The workflow sets `authored`, and the release sets
 `delivered`.
 
-## Session order
+## 2-Lane oversight & 5-Stage manual-first authoring spine
 
-1. Write the outcomes, then name the areas.
-2. Write `milestone.md` and one `area.md` per area, from research on today's product.
-3. Grill it. File each settled topic in its area and fold the decision into the area page.
-4. Run [[decompose]] where a design is needed, and link the pages it wrote. Its first slice
-   goes to the release boundary. What it lets go or rejects goes to the non-goals. Its
-   assumptions go to `grills/design.md`.
-5. Write one page per journey, then the mockup of each journey that changes a screen.
-6. Run [[self-grill]] on the milestone. Its screen trace cuts each control no rule asks for
-   and ties each value on a mockup to a stored field.
-7. Run the checks of the ready gate.
-8. Present `milestone.md` to the owner. Silence is not approval.
+One owner enters one of **two lanes** and keeps human oversight at **L0 (Decision Board)** while
+detail stays pull-on-demand at **L1–L3**:
+
+- **Feature Lane** — runs the 5-stage manual-first loop below and interrupts the owner at **only 2
+  mandatory gates** (Gate 1 after Stage 1, Gate 2 at Stage 5), plus escalation-only interrupts on
+  `S_0` reversals, unranked conflicts, or 3-round `[[step-back]]` circuit breakers.
+- **Improve / Fix / Perf Lane** — for defects, performance, or technical debt:
+  1. Red Loop & Share Profile (`[[isolating-causes]]`)
+  2. Origin & Lever (`[[root-cause]]`, `[[find-levers]]`)
+  3. Bounded Iteration (`[[pursue-goal]]` / `[[perf-tune]]` + `[[step-back]]` every 3–5 tracks)
+  4. Lock Regression (technical milestone or service-book test)
+
+**Push L0, Pull L1–L3.** Present an **ephemeral L0 Gate Card** (never committed as a shadow file
+beside `milestone.md`). The owner pulls **L1** (`diff(S_0, M/target)` / target units), **L2** (one
+`contract-writing`-checked page), or **L3** (`artifacts/` raw grill logs) only when L0 surfaces a
+tension.
+
+| Stage | Altitude | Owner produces | Fresh-context read-only challengers | Human oversight |
+| --- | --- | --- | --- | --- |
+| **1. Frame & Value** | Intent (L0) | Draft `milestone.md`: `Outcome` (`R1..Rn`), `Release Boundary`, `Non-Goals`, simplifying assumptions — grounded in `ostler search` of shipped `S_0`. | Value & Lever Critic (`[[vet-proposal]]`, `[[find-levers]]`, `[[brainstorm]]`) -> `keep / reshape / drop / escalate`. | **Gate 1 (Mandatory, ≤15 lines):** lock `R1..Rn`, Non-Goals, and escalated tradeoffs before design starts. |
+| **2. Manual-First Journeys, Rules & Limits** | Behaviour, Law & Production Safety (L1+L2) | 1. QA-playable `target/manuals/<flow>.md` (`## U<n>.`, anchored to Cold Start / Real Sign-In, observable steps, `Result:`, `services:`) **first**.<br>2. `target/features/<area>/*.md` rules strictly cited by routes (prune uncited rules).<br>3. State×action matrix (`[[hold-every-case]]`). | 1. **Cold-Start Walkthrough Critic** (`[[self-grill]]`: `U0` Auth -> Nav -> Empty -> API/DB -> Reload -> Handoff).<br>2. **Blind Rival Simplifier** (architectural milestones only).<br>3. **Feature-Only Griller** (`product-grill`, zero code access).<br>4. **3× Small-Model Manual Travelers**.<br>5. **6-Lens + Production Readiness Critic** (`Carried / Designed / Inherited / Accepted`). | Autonomous — interrupts owner only on `Owner` verdict (`S_0` reversal, unranked conflict, or 3-round `[[step-back]]`). |
+| **3. Visual Surface & Screen-Trace** *(auto-skipped for non-UI)* | Screens (L2) | One `target/mockups/<screen>.html` per changed screen with `data-delivers="<unit>"` or `data-delivers-layout`. | 6. **Evidence-Backed PM Mockup Critic** (rendered screenshots + 3–5 real competitor docs -> `keep / rename / move / merge / cut`).<br>7. **Fresh Screen-Trace Reader** (`untraced: 0`). | Autonomous (escalates only on `Owner` cuts or missing controls). |
+| **4. System Architecture** *(only when code shape changes)* | Code shape (`systems/`) | Update `services/<repo>/systems/` with `[[decompose]]` + receivers check ("what must not move"). | 8. **Decompose & Receivers Check** + cold reader per changed concept page. | Autonomous (surfaces new design words at Gate 2). |
+| **5. Join & Final Approval** | Whole-release coherence | Run `ostler doctor`, `check_page.py`, and `diff(S_0, M/target)`. | 9. **Cold Reader** (small model reads `milestone.md` alone).<br>10. **Join Griller** (shared records, words, cross-flow handoffs). | **Gate 2 (Mandatory, ≤20 lines + screenshots):** Ephemeral L0 Approval Card. Owner sets `status: approved`. |
+
+**Altitude escalation:** Stage 3 or Stage 4 never patches around a missing rule — it sends a
+three-line upward amendment to Stage 1 or Stage 2. Any challenger failing three rounds triggers
+`[[step-back]]`.
+
+## L0 Gate Card format (ephemeral — never commit)
+
+Compute Gate Cards directly from `milestone.md` and `target/` when asking the owner for a decision.
+Never commit a parallel summary file beside `milestone.md`.
+
+### Gate 1 Card (≤15 lines, after Stage 1)
+
+```text
+GATE 1 — <milestone slug>: <title>
+Problem: <1 sentence: who meets what today and what it costs>
+Outcomes:
+  - R1. <observable outcome>
+  - R2. <observable outcome>
+Release Boundary: <single release gate + Story 1 walking-skeleton journey>
+Non-Goals: <comma-separated exclusions>
+Escalated Tradeoffs: <none | 1 line per keep/reshape/drop/escalate question>
+Decision: Approve scope & R1..Rn to enter Stage 2? (Pull L1: milestone.md)
+```
+
+### Gate 2 Approval Card (≤20 lines + target screenshots, at Stage 5)
+
+```text
+GATE 2 — <milestone slug>: <title>
+Outcomes: R1..Rn (<1-line summary>)
+Diff(S_0 -> M/target):
+  - Manuals: <+N new, ~M modified, -K [REMOVE] use cases>
+  - Features: <+N rule sections, -K [REMOVE]>
+  - Mockups: <screen list & data-delivers units, or "none (non-UI)">
+Cold-Start Reachability: PASS (<U0 -> nav -> target -> reload verified across all U<n>>)
+Accepted Limits: <1 line per Accepted tradeoff from Stage 2, or "none">
+S_0 Reversals: <none | each reversed behaviour + decision>
+System Changes: <none | new design words / Rung 3-5 shifts>
+Challengers: Cold-Start PASS | Rivals <N kept/skipped> | Grill 0 open | Travelers 3/3 | Lenses+Prod PASS | Mockups+Trace <PASS/skipped> | Cold-Reader PASS | Join PASS
+Decision: Set status: approved? (Pull L1: target/ | L2: <page> | L3: artifacts/self-grill.md)
+```
 
 ## Ready gate
 
-- `ostler doctor` reports no finding on the milestone. It reads `milestone.md`, each
-  `area.md` and each journey page: the fixed headings have prose, every area and every journey
-  is linked from the page above it, every link resolves, and every journey names its books.
-- The page check of [[contract-writing]] exits 0 on every Markdown page of the folder, and
-  `milestone.md` passes its cold reader.
-- The owner set `status: approved`.
+- `ostler doctor` reports no error on the milestone (`milestone.md`, `target/manuals/`,
+  `target/features/`, valid `services:` books, zero dangling links, no `Open Decisions`).
+- The page check of [[contract-writing]] (`check_page.py`) exits 0 on `milestone.md` and every
+  target Markdown page, and `milestone.md` passes its cold reader.
+- The **Cold-Start Walkthrough Critic** (`[[self-grill]]`) passes with zero unbroken reachability
+  seams.
+- The owner sets `status: approved` after reviewing the Gate 2 L0 Approval Card (silence is not
+  approval).
+- Once Author (or a live session) splits the milestone into epics and stories,
+  `ostler milestone check-split <milestone>` exits 0 (100% coverage of every `target/` manual step,
+  `[REMOVE]` unit, feature section, and mockup unit, zero step collisions, and valid contiguous
+  step-prefix dependencies).
 
 Doctor warns while the milestone is `proposed` and errors from `approved` on. Author runs the
 same check and refuses to start on an error.

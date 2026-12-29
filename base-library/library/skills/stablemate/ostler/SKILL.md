@@ -43,7 +43,8 @@ Everything else an agent writes outside the code also goes to the artifacts fold
 
 | Document | Lives under the artifacts folder at | Command |
 |---|---|---|
-| milestone, with one folder per product area | `products/<product>/milestones/NNNN-<slug>/milestone.md` and `areas/<area>/` beside it | `ostler path milestone <slug>` |
+| milestone, target-only (`--target`) or legacy `areas/` | `products/<product>/milestones/NNNN-<slug>/milestone.md` with `target/{manuals,features,mockups}/` beside it | `ostler path milestone <slug>` |
+| repo-to-product binding | `services/<repo>/product.yml` (`product: <product>`) | `ostler milestone bind-product` |
 | manual | `products/<product>/manuals/<slug>.md` | `ostler path manual <slug>` |
 | product page, and the design of what the product does or produces | `products/<product>/<slug>.md` or `products/<product>/features/<feature>/` | the folder above the one `ostler path manual <slug>` prints |
 | system design page, for the shape of code a check enforces | `services/<repo>/systems/<system>.md` and the folder `<system>/` | `ostler path systems` |
@@ -60,6 +61,29 @@ The milestones order the work: a milestone's `dependsOn` milestones first, then 
 order. `okf.milestone_epics()` returns that list. Several milestones can be `approved` or `authored` at
 once, and `okf.select_milestone(status, name)` picks the one a run works. `create milestone --technical`
 makes one that removes debt and changes nothing a person sees.
+
+## Target-only milestones (`M/target/`), `delivers:`, and product binding
+
+New feature milestones stage only their delta inside `products/<product>/milestones/NNNN-<slug>/target/`
+so shipped trunk (`products/<product>/{manuals,features,mockups}/`) stays 100% shipped reality:
+
+- **`ostler create milestone <slug> --title "<title>" --target`** scaffolds `milestone.md` plus
+  `target/{manuals,features,mockups}/` and syncs `services/<repo>/product.yml`.
+- **`services/<repo>/product.yml`** stores `product: <product>` (synced from `agents.yml`
+  `book.product` by `ostler milestone bind-product` or `create milestone --target`). Service books
+  stay under `services/<repo>/<name>/` (keeping `services.<repo>.<name>` imports intact) while
+  `ostler` resolves shipped manuals from `products/<product>/manuals/`.
+- **Story `delivers: [target/...]`** binds each story to exact target units (checked by
+  `ostler doctor` and `ostler milestone check-split`):
+  - `target/manuals/<flow>#U<n> steps <first>-<last>` (or `step <k>`, or `#U<n>` for full case / `[REMOVE]`)
+  - `target/features/<area>/<page>#<section-slug>` (new, changed, or `[REMOVE]` rule sections)
+  - `target/mockups/<screen>#<unit>` (`data-delivers="<unit>"`) or `target/mockups/<screen>#layout` (`data-delivers-layout`)
+- **`ostler milestone check-split <name>`** mechanically verifies 100% coverage of every `target/`
+  manual step, `[REMOVE]` deletion, feature section, and mockup unit, zero duplicate step ownership,
+  and contiguous step-prefix dependencies across stories.
+- **`ostler milestone impact <name> --changed <unit>...`** classifies stories into
+  `unaffected_done`, `affected_done`, `unaffected_pending`, `affected_pending`, and
+  `amendment_units` when `target/` units are amended mid-milestone.
 
 ## `epic.md` — single source of truth for an epic
 
