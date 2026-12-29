@@ -52,7 +52,8 @@ class States:
         self.starts = names[0]
 
     def __set_name__(self, owner: type, name: str) -> None:
-        self.owner, self.name = owner, name
+        if self.owner is None:
+            self.owner, self.name = owner, name
 
     def __getattr__(self, name: str) -> StateValue:
         if name.startswith("__") or name not in self.names:

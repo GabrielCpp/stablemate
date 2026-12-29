@@ -127,7 +127,8 @@ class Field:
         self.code = (code,) if isinstance(code, str) else tuple(code)
 
     def __set_name__(self, owner: type, name: str) -> None:
-        self.owner, self.name = owner, name
+        if self.owner is None:
+            self.owner, self.name = owner, name
 
 
 class Opaque(Field):
