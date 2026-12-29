@@ -13,8 +13,11 @@ from dataclasses import dataclass
 
 from ostler.book.sources import BLOCK_OPEN, NOT_NAMES, TYPES, defined, entry_of, git, ignored, read
 
-SOURCE = (".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".svelte")
-TESTS = re.compile(r"_test\.(?:go|dart)$|(?:^|/)test_[^/]*\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$|(?:^|/)(?:tests?|__tests__|mocks|__mocks__)/")
+SOURCE = (".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".svelte", ".kt", ".kts", ".swift")
+TESTS = re.compile(
+    r"_test\.(?:go|dart)$|(?:^|/)test_[^/]*\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$|(?:Test|Tests)\.(?:kt|kts|swift)$"
+    r"|(?:^|/)(?:tests?|Tests|__tests__|mocks|__mocks__|commonTest|android(?:Unit|Instrumented)?Test|jvmTest|ios(?:X64|Arm64|SimulatorArm64)?Test|desktopTest|appleTest|nativeTest|jsTest|wasmJsTest)/"
+)
 WORD = re.compile(r"\w+")
 STRING = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`[^`]*`")
 CLOSER = re.compile(r"^[)}\]]+[;,]?$")
@@ -49,7 +52,7 @@ class Node:
 
 
 def scope_of(path: str) -> str:
-    return path.rpartition("/")[0] if path.endswith(".go") else path
+    return path.rpartition("/")[0] if path.endswith((".go", ".kt", ".kts", ".swift")) else path
 
 
 def indent_of(line: str) -> int:

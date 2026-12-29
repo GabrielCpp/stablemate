@@ -10,9 +10,10 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
-from ostler.book.codeunits import BUILDERS, DART, GO, PYTHON, Imported, Symbol, Unit, language_of, meaning
+from ostler.book.codeunits import BUILDERS, DART, GO, KOTLIN, PYTHON, SWIFT, Imported, Symbol, Unit, language_of, meaning
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git, ignored
+from ostler.book.swiftunits import swift_scope
 from ostler.book.unitstore import unit_of
 
 
@@ -167,7 +168,14 @@ class CodeReach:
         return blobs(self.root, self.rev, [path])[path].decode("utf-8", "replace")
 
     def scope_of(self, path: str) -> str:
-        return PurePosixPath(path).parent.as_posix() if language_of(path) == GO else path
+        lang = language_of(path)
+        if lang == GO:
+            return PurePosixPath(path).parent.as_posix()
+        if lang == KOTLIN:
+            return self.units[path].part_of or path
+        if lang == SWIFT:
+            return swift_scope(path)
+        return path
 
     def scopes_named(self, unit: Unit, module: str) -> list[str]:
         if unit.language == GO:
@@ -180,6 +188,10 @@ class CodeReach:
             return self.python_files(unit.path, module)
         if unit.language == DART:
             return self.dart_files(unit.path, module)
+        if unit.language == KOTLIN:
+            return [module] if module in self.scopes else []
+        if unit.language == SWIFT:
+            return [s for s in self.scopes if PurePosixPath(s).name == module and any(u.language == SWIFT for u in self.scopes[s])]
         return self.script_files(unit.path, module)
 
     def python_files(self, path: str, module: str) -> list[str]:
@@ -206,7 +218,7 @@ class CodeReach:
 
     def opened(self, unit: Unit, name: str) -> list[Symbol]:
         """What a bare name means through the files a Dart file opens whole, or through the file it is a part of."""
-        wholes = [self.units[path] for path in self.scopes_named(unit, unit.part_of)] if unit.part_of else []
+        wholes = [self.units[path] for path in self.scopes_named(unit, unit.part_of)] if unit.language == DART and unit.part_of else []
         return [symbol for each in (unit, *wholes) for module in each.opens for symbol in self.exported(each, Imported(module, name))]
 
     def script_files(self, path: str, module: str) -> list[str]:
@@ -253,6 +265,9 @@ class CodeReach:
                     found += self.exported(inner, inner.imports[taken.name], depth + 1)
                 for passed in inner.passes_on:
                     found += self.exported(inner, Imported(passed, taken.name), depth + 1)
+        if not found and unit.language == KOTLIN and "." in taken.module:
+            pkg, owner = taken.module.rsplit(".", 1)
+            found += [s for s in self.members_of(owner, pkg) if last(s) == taken.name]
         return found
 
     def named(self, symbol: Symbol) -> Named:
@@ -263,13 +278,17 @@ class CodeReach:
         scope = self.scope_of(symbol.path)
         found: list[Symbol] = []
         called: set[str] = set()
-        if symbol.owner:
-            found += self.by_scope[scope].get(symbol.owner, [])
+        owners = self.by_scope[scope].get(symbol.owner, []) if symbol.owner else []
+        found += owners
+        abstract_owner = any(o.abstract for o in owners)
         for before, name in symbol.refs:
             if not before:
-                own = self.by_scope[scope].get(name)
+                own_member = [s for s in self.members_of(symbol.owner, scope) if last(s) == name] if symbol.owner and unit.language in (KOTLIN, SWIFT) else []
+                own = own_member or self.by_scope[scope].get(name)
                 if own:
                     found += own
+                    if own_member and abstract_owner:
+                        called.add(name)
                 elif name in unit.imports and unit.imports[name].name:
                     found += self.exported(unit, unit.imports[name])
                 else:
@@ -279,6 +298,8 @@ class CodeReach:
                 own = [s for s in self.members_of(symbol.owner, scope) if last(s) == name]
                 found += own
                 if own:
+                    if abstract_owner:
+                        called.add(name)
                     continue
             taken = unit.imports.get(before)
             if taken is not None:
@@ -346,7 +367,7 @@ class CodeReach:
             if not symbol.member and symbol.name:
                 for member in self.answering(symbol):
                     held[last(member)].append(member)
-                    if last(member) in called or (last(member) in BUILDERS and member.owner == symbol.name):
+                    if last(member) in called or (member.owner == symbol.name and (last(member) in BUILDERS or (last(member) == "body" and self.units[symbol.path].language == SWIFT))):
                         fresh.append(member)
             for used in fresh:
                 if id(used) not in done and id(used) not in stop:

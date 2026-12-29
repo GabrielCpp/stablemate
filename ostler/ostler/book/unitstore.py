@@ -7,12 +7,14 @@ import hashlib
 import sys
 from pathlib import Path
 
-from ostler.book import codeunits, dartunits, mentions, sources
-from ostler.book.codeunits import DART, Unit, language_of, read_unit
+from ostler.book import codeunits, dartunits, gounits, kotlinunits, mentions, sources, swiftunits
+from ostler.book.codeunits import DART, KOTLIN, SWIFT, Unit, language_of, read_unit
 from ostler.book.dartunits import dart_unit
+from ostler.book.kotlinunits import kotlin_unit
+from ostler.book.swiftunits import swift_unit
 from ostler.index import IndexStore
 
-PARSERS = (codeunits, dartunits, mentions, sources)
+PARSERS = (codeunits, dartunits, gounits, kotlinunits, swiftunits, mentions, sources)
 
 
 @functools.cache
@@ -30,7 +32,14 @@ def unit_key(path: str, source: str) -> str:
 
 
 def parsed(path: str, source: str) -> Unit:
-    return dart_unit(path, source) if language_of(path) == DART else read_unit(path, source)
+    language = language_of(path)
+    if language == DART:
+        return dart_unit(path, source)
+    if language == KOTLIN:
+        return kotlin_unit(path, source)
+    if language == SWIFT:
+        return swift_unit(path, source)
+    return read_unit(path, source)
 
 
 def unit_of(path: str, source: str) -> Unit:

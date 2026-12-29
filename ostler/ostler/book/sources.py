@@ -233,17 +233,18 @@ def undeclared_calls(service: Service[Any], app_root: str, tracked: list[str]) -
 
 
 DEFINITIONS = (
-    re.compile(r"^func\s+(?:\([^)]*\)\s*)?(\w+)"),
+    re.compile(r"^\s*(?:(?:public|private|fileprivate|internal|open|final|static|class|override|mutating|nonmutating|nonisolated|async)\s+)*func\s+(?:\([^)]*\)\s*)?(\w+)"),
+    re.compile(r"^\s*(?:(?:public|private|protected|internal|open|final|abstract|override|suspend|inline|operator|infix|tailrec|external|expect|actual)\s+)*fun\s+(?:<[^>]*>\s*)?(?:[\w.<>?]+\.)?(\w+)"),
     re.compile(r"^\s*(?:async\s+)?def\s+(\w+)"),
     re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)"),
     re.compile(r"^\s*(?:export\s+)?(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?\("),
     re.compile(r"^\s*(?:static\s+|async\s+|public\s+|private\s+|protected\s+|override\s+|readonly\s+|abstract\s+)*(?:[\w<>?,\[\]]+\s+)?(\w+)\s*(?:<[^;{}()]*>)?\s*\([^;]*\)\s*(?::\s*[^=]+?)?\s*(?:async\s*)?(?:\{|=>|$)"),
 )
-NOT_NAMES = {"if", "for", "while", "switch", "return", "catch", "func", "function", "else", "elif", "try", "finally", "_"}
+NOT_NAMES = {"if", "for", "while", "switch", "when", "guard", "return", "catch", "func", "fun", "function", "else", "elif", "try", "finally", "_"}
 
 VALUES = (
     re.compile(r"^(?:const|var)\s+(\w+)"),
-    re.compile(r"^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?="),
+    re.compile(r"^(?:(?:export|public|private|protected|fileprivate|internal|open|final|override|const|static|lateinit)\s+)*(?:const|let|var|val)\s+(\w+)\s*(?::[^=]+)?="),
     re.compile(r"^(\w+)\s*(?::[^=]+)?=(?!=)"),
 )
 BLOCK_OPEN = re.compile(r"^(import|const|var)\s*\(\s*(?://.*)?$")
@@ -257,10 +258,10 @@ METHOD = re.compile(r"^func\s+\(\s*\w*\s*\*?\s*(\w+)(?:\[[^\]]*\])?\s*\)\s*(\w+)
 
 TYPES = (
     re.compile(r"^type\s+(\w+)(?:\[|\s+\S)"),
-    re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?class\s+(\w+)"),
-    re.compile(r"^\s*(?:export\s+)?(?:declare\s+)?interface\s+(\w+)"),
-    re.compile(r"^\s*(?:export\s+)?(?:declare\s+)?type\s+(\w+)\s*(?:<[^>]*>)?\s*="),
-    re.compile(r"^\s*(?:export\s+)?(?:declare\s+)?(?:const\s+)?enum\s+(\w+)"),
+    re.compile(r"^\s*(?:(?:export|declare|const|public|private|protected|fileprivate|internal|indirect|expect|actual)\s+)*enum(?:\s+class)?\s+(\w+)"),
+    re.compile(r"^\s*(?:(?:export|default|declare|public|private|protected|fileprivate|internal|open|final|abstract|sealed|data|value|inner|annotation|indirect|expect|actual|companion)\s+)*(?:class|object|struct|actor|extension)\s+(\w+)"),
+    re.compile(r"^\s*(?:(?:export|declare|public|private|protected|fileprivate|internal|sealed|fun|expect|actual)\s+)*(?:interface|protocol)\s+(\w+)"),
+    re.compile(r"^\s*(?:(?:export|declare|public|private|protected|fileprivate|internal|expect|actual)\s+)*type(?:alias)?\s+(\w+)\s*(?:<[^>]*>)?\s*="),
 )
 
 
@@ -409,7 +410,7 @@ def story_commits(root: str, story: str, since: str | None = None) -> list[str]:
 
 def symbol_commits(app_root: str, commit: str, pointer: str, only: frozenset[str] | None = None) -> list[str] | None:
     symbol = symbol_of(pointer)
-    for pattern in (f"func .*\\b{symbol}(", f"type {symbol} "):
+    for pattern in (f"func .*\\b{symbol}(", f"fun .*\\b{symbol}(", f"type {symbol} ", *(f"{kw} {symbol}\\b" for kw in ("class", "interface", "object", "struct", "protocol", "actor", "extension", "enum", "typealias"))):
         try:
             out = git(app_root, "log", "--format=commit %H %h", "-s", "-L", f":{pattern}:{file_of(pointer)}", f"{commit}..HEAD")
         except subprocess.CalledProcessError:
