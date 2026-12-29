@@ -15,6 +15,7 @@ class Split(Workflow):
     milestone: str = ""
     defects: list[Defect] = []
     turn_minutes: PositiveInt = TURN_MINUTES
+    amend: bool = False
 
     ENGINE_WORKTREE: ClassVar[bool] = False
     injects: ClassVar[tuple[str, ...]] = ("repo_dir",)

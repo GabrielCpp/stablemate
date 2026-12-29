@@ -12,7 +12,7 @@ from workhorse_workflows.author.epic_split.value import Epics
 from workhorse_workflows.author.judge.check import count_journeys, epic_defects, story_defects
 from workhorse_workflows.author.judge.value import Defect, GapSplit, Report, StoriesSplit, defects_text
 from workhorse_workflows.author.milestone_line.artifacts import dirty_paths, turn_settings
-from workhorse_workflows.author.request.request import read_request, request_text, select_milestone
+from workhorse_workflows.author.request.request import load_milestone, read_request, request_text
 from workhorse_workflows.author.request.value import Milestone
 from workhorse_workflows.author.story_shape.story_shape import check_story
 from workhorse_workflows.coder.role.turn_limit import TURN_MINUTES
@@ -41,6 +41,7 @@ class Judge(Workflow):
     split: Epics | StoriesSplit | GapSplit
     milestone: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
+    amend: bool = False
 
     ENGINE_WORKTREE: ClassVar[bool] = False
     injects: ClassVar[tuple[str, ...]] = ("repo_dir",)
@@ -48,7 +49,7 @@ class Judge(Workflow):
 
     def setup(self) -> Milestone:
         """Find the milestone and read its request."""
-        milestone = self.call(select_milestone, self.milestone)
+        milestone = self.call(load_milestone, self.milestone, amend=self.amend)
         self.call(read_request, milestone.folder)
         return milestone
 

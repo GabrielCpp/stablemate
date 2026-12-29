@@ -9,7 +9,7 @@ from workhorse_workflows.author.epic_split.value import EpicOrder, Epics
 from workhorse_workflows.author.judge.value import defects_text
 from workhorse_workflows.author.milestone_line.artifacts import commit_folders, dirty_paths, folder_of, outside, turn_settings
 from workhorse_workflows.author.milestone_line.split import Split
-from workhorse_workflows.author.request.request import request_text, select_milestone
+from workhorse_workflows.author.request.request import load_milestone, request_text
 from workhorse_workflows.author.request.value import Milestone, Request
 from workhorse_workflows.kit.paths import find_repo_root
 from workhorse_workflows.kit.schema import schema_block
@@ -23,7 +23,7 @@ class EpicSplit(Split):
 
     def setup(self) -> Milestone:
         """Find the milestone the epics belong to."""
-        return self.call(select_milestone, self.milestone)
+        return self.call(load_milestone, self.milestone, amend=self.amend)
 
     def write(self) -> Continue:
         """Run one turn that writes the epics, or repairs them for the defects."""
@@ -31,7 +31,7 @@ class EpicSplit(Split):
         before = self.call(dirty_paths).paths
         reworking = bool(self.defects)
         settings = turn_settings(self.turn_minutes)
-        epics = self.call(milestone_epics, self.ctx.name) if reworking else Epics(epics=[])
+        epics = self.call(milestone_epics, self.ctx.name, amend=self.amend) if reworking else Epics(epics=[])
         order: EpicOrder
         args = {
             "milestone": f"{self.ctx.folder}/milestone.md",
@@ -62,7 +62,7 @@ class EpicSplit(Split):
 
     def commit(self, order: list[str]) -> Done:
         """Name the epics on the milestone in coding order, commit them and return them."""
-        epics = self.call(name_epics, self.ctx.name, order)
+        epics = self.call(name_epics, self.ctx.name, order, amend=self.amend)
         folder = self.call(folder_of).path
         message = f"author: epics of milestone {Path(self.ctx.folder).name}"
         self.call(commit_folders, message, [folder, f"{self.ctx.folder}/milestone.md"])

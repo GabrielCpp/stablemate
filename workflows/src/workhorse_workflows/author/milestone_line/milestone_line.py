@@ -10,6 +10,7 @@ from workhorse import gates
 from workhorse import worklist as wl
 from workhorse.pyflow import Await, Continue, Done, Workflow, WorkflowFailed, churn_detector
 from workhorse_workflows.author.epic_split.epic_split import EpicSplit
+from workhorse_workflows.author.epic_split.epics import done_epics, milestone_epics
 from workhorse_workflows.author.epic_split.value import Epic, Epics
 from workhorse_workflows.author.judge.judge import Judge
 from workhorse_workflows.author.judge.value import Defect, GapSplit, Report, StoriesSplit, defects_text
@@ -56,6 +57,7 @@ class Author(Workflow):
 
     milestone: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
+    amend: bool = False
 
     ENGINE_WORKTREE: ClassVar[bool] = False
     injects: ClassVar[tuple[str, ...]] = ("repo_dir",)
@@ -64,7 +66,7 @@ class Author(Workflow):
 
     def setup(self) -> Dirty:
         """Find the milestone the run writes, and record what the artifacts folder already holds uncommitted."""
-        self.call(select_milestone, self.milestone)
+        self.call(select_milestone, self.milestone, amend=self.amend)
         return self.call(dirty_paths)
 
     def labels(self) -> dict[str, str]:
@@ -81,16 +83,34 @@ class Author(Workflow):
 
     @churn_detector(max=3)
     def epic_split(self, defects: list[Defect] | None = None) -> Continue:
-        """Hand the milestone's request to Epic Split, with the defects on a rework."""
+        """Hand the milestone's request to Epic Split, or reuse existing epics when amending."""
         milestone = self.output(select_milestone)
+        if self.amend and not defects:
+            existing = self.call(milestone_epics, milestone.name, amend=True)
+            if existing.epics:
+                finished = set(self.call(done_epics, milestone.name, amend=True))
+                filed = {item.id for item in self.work_list.items(EPIC)}
+                self.work_list.add(
+                    wl.WorkItem(id=e.id, kind=EPIC, order=i, payload=e.model_dump())
+                    for i, e in enumerate(existing.epics)
+                    if e.id not in filed
+                )
+                for epic in existing.epics:
+                    if epic.id not in filed and epic.id in finished:
+                        self.work_list.mark(epic.id, DONE, EPIC, note="")
+                return Continue(existing, self.pick).because("amending: preserve existing epics")
         request = self.call(read_request, milestone.folder)
-        epics: Epics = self.handoff(EpicSplit, milestone=milestone.name, request=request, defects=defects or [])
+        epics: Epics = self.handoff(
+            EpicSplit, milestone=milestone.name, request=request, defects=defects or [], amend=self.amend
+        )
         self._clean_after("epic split")
         return Continue(epics, self.epic_judge, epics=epics).because("epics written: judge them")
 
     def epic_judge(self, epics: Epics) -> Continue:
         """Have the epics judged, and file them on the work list when the report is clean."""
-        report: Report = self.handoff(Judge, milestone=self.output(select_milestone).name, split=epics)
+        report: Report = self.handoff(
+            Judge, milestone=self.output(select_milestone).name, split=epics, amend=self.amend
+        )
         self._clean_after("judge")
         defects = blocking(report)
         if defects:
@@ -114,13 +134,20 @@ class Author(Workflow):
     @churn_detector(max=3, key=lambda epic, defects: epic.id)
     def story_split(self, epic: Epic, defects: list[Defect]) -> Continue:
         """Hand one epic to Story Split, with the defects on a rework."""
-        stories: Stories = self.handoff(StorySplit, milestone=self.output(select_milestone).name, epic=epic, defects=defects)
+        stories: Stories = self.handoff(
+            StorySplit, milestone=self.output(select_milestone).name, epic=epic, defects=defects, amend=self.amend
+        )
         self._clean_after("story split")
         return Continue(stories, self.story_judge, epic=epic, stories=stories).because("stories written: judge them")
 
     def story_judge(self, epic: Epic, stories: Stories) -> Continue:
         """Have the epic's stories judged, and settle the epic when the report is clean."""
-        report: Report = self.handoff(Judge, milestone=self.output(select_milestone).name, split=StoriesSplit(epic=epic, stories=stories.stories))
+        report: Report = self.handoff(
+            Judge,
+            milestone=self.output(select_milestone).name,
+            split=StoriesSplit(epic=epic, stories=stories.stories),
+            amend=self.amend,
+        )
         self._clean_after("judge")
         defects = blocking(report)
         if defects:
@@ -132,11 +159,13 @@ class Author(Workflow):
     def gap_judge(self) -> Continue:
         """Have the places no story delivers judged, and send back each epic that should hold one."""
         milestone = self.output(select_milestone).name
-        gaps = self.call(undelivered, milestone).places
+        gaps = self.call(undelivered, milestone, amend=self.amend).places
         if not gaps:
             return Continue(None, self.close).because("every place has its story")
         epics = [Epic.model_validate(item.payload) for item in self.work_list.items(EPIC)]
-        report: Report = self.handoff(Judge, milestone=milestone, split=GapSplit(epics=epics, gaps=gaps))
+        report: Report = self.handoff(
+            Judge, milestone=milestone, split=GapSplit(epics=epics, gaps=gaps), amend=self.amend
+        )
         self._clean_after("judge")
         held = by_epic(blocking(report), epics)
         for epic, defects in held.items():
@@ -147,7 +176,7 @@ class Author(Workflow):
 
     def close(self) -> Done:
         """Check the written milestone and mark it authored."""
-        authored = self.call(close_milestone, self.output(select_milestone).name)
+        authored = self.call(close_milestone, self.output(select_milestone).name, amend=self.amend)
         return Done(authored).because("milestone authored")
 
     def _last_defects(self, state: str, value: Epic | list[Defect] | None) -> list[Defect]:

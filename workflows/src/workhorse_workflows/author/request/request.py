@@ -6,9 +6,10 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from ostler import markdown, milestone_areas, registry
+from ostler import deliveries, markdown, milestone_areas, milestone_split, milestone_target, registry
+from ostler.api import Ostler
 from ostler.milestones import MilestoneSelectionError
-from ostler.model import read_doc
+from ostler.model import Graph, Milestone as ModelMilestone, read_doc
 from workhorse._vendor.stablemate_core.config import ConfigError
 from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.request.value import Decision, Milestone, Request, RequestLine
@@ -21,21 +22,92 @@ _TECHNICAL = (
     "and that the cause is gone. A story that changes what a person sees is a defect."
 )
 _DECISION = re.compile(r"^\**\s*(?P<id>D\d+)\b\s*(?:\((?P<lines>[^)]*)\))?\s*\**[.:]?\**\s*(?P<text>.*)$")
+_AMEND_STATUSES = frozenset({"approved", "authored"})
+_MISSING_SPLIT_UNIT = re.compile(
+    r"^missing (?:manual step|manual removal|feature section|system section|mockup unit): `([^`]+)`$"
+)
 
 
-@blueprint.node
-def select_milestone(logger: logging.Logger, milestone: str = "", repo_dir: str = "") -> Milestone:
-    """Find the approved milestone named, or the only approved one, and refuse it when ostler reports an error on it."""
-    okf = ostler_for(repo_dir)
+def pick_milestone(okf: Ostler, milestone: str = "", *, amend: bool = False) -> ModelMilestone:
+    """Resolve the milestone to author: approved normally, or approved/authored under amend."""
+    if not amend:
+        return okf.select_milestone("approved", milestone)
+    milestones = okf.graph.milestones
+    known = ", ".join(f"{m.name} ({m.status or 'no status'})" for m in milestones) or "none"
+    if milestone:
+        named = okf.graph.milestone_by_name(milestone)
+        if named is None:
+            raise MilestoneSelectionError(f"no milestone '{milestone}', the milestones are: {known}")
+        if named.status not in _AMEND_STATUSES:
+            raise MilestoneSelectionError(
+                f"milestone {named.name} is {named.status or 'without a status'}, and it must be `approved` or `authored`"
+            )
+        return named
+    found = [m for m in milestones if m.status in _AMEND_STATUSES]
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise MilestoneSelectionError(f"no milestone is approved or authored, the milestones are: {known}")
+    names = ", ".join(m.name for m in found)
+    raise MilestoneSelectionError(f"{len(found)} milestones are approved or authored, name one of: {names}")
+
+
+def undelivered_places(graph: Graph, found: ModelMilestone) -> list[str]:
+    """Every undelivered place from linked pages and, for target milestones, missing target units."""
+    raw_gaps = deliveries.gaps(graph, found)
+    places = [str(place) for place in raw_gaps]
+    covered: set[str] = set()
+    for place in raw_gaps:
+        if place.steps:
+            base = f"{place.page.removesuffix('.md')}#{place.anchor}"
+            for step in place.steps:
+                covered.add(f"{base} step {step}")
+        else:
+            covered.add(str(place))
+    if milestone_target.has_target(found.path.parent):
+        report = milestone_split.check_split(graph, found.name)
+        for error in report.errors:
+            if hit := _MISSING_SPLIT_UNIT.match(error):
+                unit = hit.group(1)
+                if unit not in covered:
+                    covered.add(unit)
+                    places.append(unit)
+    return places
+
+
+def _checked_milestone(okf: Ostler, milestone: str, *, amend: bool) -> ModelMilestone:
     try:
-        found = okf.select_milestone("approved", milestone)
+        found = pick_milestone(okf, milestone, amend=amend)
     except MilestoneSelectionError as exc:
         raise ConfigError(f"author found no milestone to write: {exc}") from exc
     errors = [f for f in okf.milestone_readiness(found.name) if f.severity == "error"]
     if errors:
         listed = "\n".join(f"- [{f.code}] {f.message}" for f in errors)
         raise ConfigError(f"ostler reports errors on milestone '{found.name}':\n{listed}")
+    return found
+
+
+@blueprint.node
+def select_milestone(logger: logging.Logger, milestone: str = "", repo_dir: str = "", amend: bool = False) -> Milestone:
+    """Find the milestone to author, checking readiness and (under amend) target layout and undelivered units."""
+    okf = ostler_for(repo_dir)
+    found = _checked_milestone(okf, milestone, amend=amend)
+    if amend:
+        if not milestone_target.has_target(found.path.parent):
+            raise ConfigError(f"cannot amend milestone '{found.name}': it has no `target/` folder")
+        if not undelivered_places(okf.graph, found):
+            raise ConfigError(f"cannot amend milestone '{found.name}': it has no undelivered units")
     logger.info("authoring milestone %s", found.name)
+    return Milestone(name=found.name, folder=found.path.parent.resolve().as_posix())
+
+
+@blueprint.node
+def load_milestone(logger: logging.Logger, milestone: str = "", repo_dir: str = "", amend: bool = False) -> Milestone:
+    """Resolve a milestone for a subflow without requiring remaining undelivered units."""
+    okf = ostler_for(repo_dir)
+    found = _checked_milestone(okf, milestone, amend=amend)
+    if amend and not milestone_target.has_target(found.path.parent):
+        raise ConfigError(f"cannot amend milestone '{found.name}': it has no `target/` folder")
     return Milestone(name=found.name, folder=found.path.parent.resolve().as_posix())
 
 
@@ -120,4 +192,4 @@ def request_text(request: Request, lines: list[str] | None = None) -> str:
     return "\n".join(parts)
 
 
-__all__ = ["read_request", "request_text", "select_milestone"]
+__all__ = ["load_milestone", "pick_milestone", "read_request", "request_text", "select_milestone", "undelivered_places"]

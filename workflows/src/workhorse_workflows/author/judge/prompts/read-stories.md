@@ -24,7 +24,9 @@ A defect names what the split breaks: a request line, a decision or a book state
 - `missing`: a covered line or decision that no acceptance line proves.
 - `extra`: a story, or a line of one, that serves no covered request line. The repair removes it.
 
-Each story's `delivers` list names the places of a manual or a design page it makes true. Read each place. An acceptance line that contradicts it is `wrong`, and a place no acceptance line of the story proves is `missing`. `breaks` names the place. The page stands, so the repair changes the story.
+Each story's `delivers` list names the places of a manual, a design page, or a milestone `target/` pillar (`target/manuals/...`, `target/features/...`, `target/mockups/...`, `target/systems/...`) it makes true. Read each place. An acceptance line that contradicts it is `wrong`, and a place no acceptance line of the story proves is `missing`. `breaks` names the place. The page stands, so the repair changes the story.
+
+For any UI or manual epic (user-facing epic), Story 1 MUST deliver a cold-start reachable walking skeleton: real sign-in, navigation/route to the live target page, live service wiring, and a green Book scenario proving that cold-start path. Reject as a `wrong` defect (with `breaks: "Story Split"`) any UI or manual epic whose Story 1 teleports past Sign-In or navigation instead of delivering a cold-start reachable walking skeleton.
 
 Every defect blocks. Read the stories together, so you see two that overlap and a line that fell between them. Report no note, no style, no behaviour a story leaves to today, and nothing beyond the request. A limit the milestone accepts as a tradeoff is no defect. A split with no defect returns an empty list.
 

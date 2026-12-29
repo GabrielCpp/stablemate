@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
+from ostler.select import is_done
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.author import blueprint
 from workhorse_workflows.author.story_split.value import Stories, Story
@@ -28,4 +30,30 @@ def read_stories(logger: logging.Logger, epic: str, order: list[str], repo_dir: 
     )
 
 
-__all__ = ["read_stories"]
+@blueprint.node
+def done_story_snapshots(logger: logging.Logger, epic: str, repo_dir: str = "") -> dict[str, str]:
+    """Snapshot the exact text of every DONE story under `epic` so amend cannot alter them."""
+    found = ostler_for(repo_dir).reload().graph.epic_by_ref(epic)
+    if found is None:
+        return {}
+    held = {
+        str(s.story_md): s.story_md.read_text(encoding="utf-8")
+        for s in found.stories
+        if is_done(s.status) and s.story_md is not None and s.story_md.is_file()
+    }
+    logger.info("epic %s holds %d DONE story(ies) to preserve", epic, len(held))
+    return held
+
+
+@blueprint.node
+def changed_done_stories(logger: logging.Logger, snapshots: dict[str, str]) -> list[str]:
+    """List each DONE story path whose file was deleted or modified since `snapshots`."""
+    touched = [
+        raw_path
+        for raw_path, expected in snapshots.items()
+        if not Path(raw_path).is_file() or Path(raw_path).read_text(encoding="utf-8") != expected
+    ]
+    return touched
+
+
+__all__ = ["changed_done_stories", "done_story_snapshots", "read_stories"]
