@@ -42,7 +42,7 @@ Shipped trunk (`products/<product>/{manuals,features,mockups}/`) holds **100% sh
 inside `M/target/` so unrelated work never sees unbuilt rules and unchanged use cases never rot.
 
 `ostler create milestone <slug> --title "<title>" --target` makes the folder, picks its number,
-mints its id, creates `target/{manuals,features,mockups}/`, and syncs `services/<repo>/product.yml`.
+mints its id, creates `target/{manuals,features,mockups,systems}/`, and syncs `services/<repo>/product.yml`.
 `ostler path milestone <slug>` prints the folder. The number carries the order of the milestones.
 
 ```text
@@ -52,9 +52,12 @@ milestones/NNNN-<slug>/
     manuals/<flow>.md                  ONLY new or modified ## U<n>. use cases
     features/<area>/<page>.md          ONLY new or modified rule sections (## <Section>)
     mockups/<screen>.html              ONE complete target mockup per changed screen
+    systems/<area>/<page>.md           ONLY new or modified backend/AI/algorithmic specs (## <Section>)
   grills/<topic>.md                    settled grill records (optional L3 evidence)
   artifacts/<subject>.md               measurements, inventories, grill logs (optional L3)
 ```
+
+Four first-class pillars sit inside `M/target/`:
 
 - **Target manuals (`target/manuals/<flow>.md`)** carry `services: [<book>, ...]` frontmatter and
   **only new or modified `## U<n>.` (or `## <PREFIX>-U<n>.`) use cases**. Unchanged use cases stay
@@ -70,13 +73,21 @@ milestones/NNNN-<slug>/
   `data-delivers="<unit>"` (referenced in stories as `target/mockups/<screen>#<unit>`), or mark a
   whole-screen redesign/removal with `data-delivers-layout` (referenced as
   `target/mockups/<screen>#layout`).
+- **Target system pages (`target/systems/<area>/<page>.md`)** hold **only new or modified
+  non-user-facing technical, backend, AI/ML, and algorithmic architecture specs** (`## <Section>`) —
+  algorithms, ranking or scoring pipelines, on-device or cloud AI runtimes, data flows, cost/latency
+  and offline-eval contracts, failure/kill-switch paths, and API/service alignment. Unlike manuals,
+  features, and mockups (which promote into `products/<product>/`), `target/systems/` sections
+  promote into `services/<repo>/systems/` as stories land. `## Production Readiness` and
+  `## Pointers` are checked for quality without creating system delivery units.
 - **Explicit deletion grammar (`[REMOVE]`):** absence in `target/` means "unchanged from `S_0`".
-  Declare any deleted use case or feature rule explicitly with `## U4. [REMOVE]` or
-  `## Legacy cap [REMOVE]` (or frontmatter `removes: [...]`) plus a one-line reason so deletions
-  become first-class deliverable units checked by `ostler milestone check-split`.
+  Declare any deleted use case, feature rule, or system section explicitly with `## U4. [REMOVE]`,
+  `## Legacy cap [REMOVE]`, or `## Legacy ranker [REMOVE]` (or frontmatter `removes: [...]`) plus a
+  one-line reason so deletions become first-class deliverable units checked by
+  `ostler milestone check-split`.
 
-**One file holds one thing.** A manual flow, a feature rule page, a changed screen mockup, a grill
-topic, or an artifact never shares a file with another.
+**One file holds one thing.** A manual flow, a feature rule page, a changed screen mockup, a
+system architecture spec, a grill topic, or an artifact never shares a file with another.
 
 Legacy milestones using `areas/<area>/` (with `area.md`, `journeys/`, `mockups/`) or a single flat
 `milestone.md` remain readable by every tool. Use `--target` for new feature milestones.
@@ -129,7 +140,7 @@ under `## Pointers` (and may omit `## Architecture Decisions` or `## Accepted Tr
 - **Accepted Tradeoffs** lists each limit classified `Accepted` during Stage 2 (what the person
   meets, who pays, and the sign that would reopen it).
 - **Pointers** lists the exact paths of `target/manuals/`, `target/features/`, `target/mockups/`,
-  and any linked system pages so `check_page.py` passes cleanly.
+  `target/systems/`, and any linked system pages so `check_page.py` passes cleanly.
 
 The outcomes hold what the owner asked for, and they bound the milestone. Any unit, journey or
 decision that serves none is a non-goal until the owner asks for it. The owner widens the release.
@@ -240,8 +251,8 @@ tension.
 | **1. Frame & Value** | Intent (L0) | Draft `milestone.md`: `Outcome` (`R1..Rn`), `Release Boundary`, `Non-Goals`, simplifying assumptions — grounded in `ostler search` of shipped `S_0`. | Value & Lever Critic (`[[vet-proposal]]`, `[[find-levers]]`, `[[brainstorm]]`) -> `keep / reshape / drop / escalate`. | **Gate 1 (Mandatory, ≤15 lines):** lock `R1..Rn`, Non-Goals, and escalated tradeoffs before design starts. |
 | **2. Manual-First Journeys, Rules & Limits** | Behaviour, Law & Production Safety (L1+L2) | 1. QA-playable `target/manuals/<flow>.md` (`## U<n>.`, anchored to Cold Start / Real Sign-In, observable steps, `Result:`, `services:`) **first**.<br>2. `target/features/<area>/*.md` rules strictly cited by routes (prune uncited rules).<br>3. State×action matrix (`[[hold-every-case]]`). | 1. **Cold-Start Walkthrough Critic** (`[[self-grill]]`: `U0` Auth -> Nav -> Empty -> API/DB -> Reload -> Handoff).<br>2. **Blind Rival Simplifier** (architectural milestones only).<br>3. **Feature-Only Griller** (`product-grill`, zero code access).<br>4. **3× Small-Model Manual Travelers**.<br>5. **6-Lens + Production Readiness Critic** (`Carried / Designed / Inherited / Accepted`). | Autonomous — interrupts owner only on `Owner` verdict (`S_0` reversal, unranked conflict, or 3-round `[[step-back]]`). |
 | **3. Visual Surface & Screen-Trace** *(auto-skipped for non-UI)* | Screens (L2) | One `target/mockups/<screen>.html` per changed screen with `data-delivers="<unit>"` or `data-delivers-layout`. | 6. **Evidence-Backed PM Mockup Critic** (rendered screenshots + 3–5 real competitor docs -> `keep / rename / move / merge / cut`).<br>7. **Fresh Screen-Trace Reader** (`untraced: 0`). | Autonomous (escalates only on `Owner` cuts or missing controls). |
-| **4. System Architecture** *(only when code shape changes)* | Code shape (`systems/`) | Update `services/<repo>/systems/` with `[[decompose]]` + receivers check ("what must not move"). | 8. **Decompose & Receivers Check** + cold reader per changed concept page. | Autonomous (surfaces new design words at Gate 2). |
-| **5. Join & Final Approval** | Whole-release coherence | Run `ostler doctor`, `check_page.py`, and `diff(S_0, M/target)`. | 9. **Cold Reader** (small model reads `milestone.md` alone).<br>10. **Join Griller** (shared records, words, cross-flow handoffs). | **Gate 2 (Mandatory, ≤20 lines + screenshots):** Ephemeral L0 Approval Card. Owner sets `status: approved`. |
+| **4. System Architecture & Technical Specs** *(when backend, AI/ML, algorithms, or code shape change)* | Technical & code shape (`target/systems/` -> `services/<repo>/systems/`) | Author delta `target/systems/<area>/<page>.md` specs (algorithms, AI runtimes, data/ranking pipelines, cost/latency/eval budgets, kill-switches — promoted into `services/<repo>/systems/` as stories land) and update `services/<repo>/systems/` with `[[decompose]]` + receivers check ("what must not move"). | 8. **Technical & Algorithmic Architecture Critic** (`[[self-grill]]` on `target/systems/**/*.md`).<br>9. **Decompose & Receivers Check** + cold reader per changed page. | Autonomous (surfaces new design words and technical tradeoffs at Gate 2). |
+| **5. Join & Final Approval** | Whole-release coherence | Run `ostler doctor`, `check_page.py`, and `diff(S_0, M/target)`. | 10. **Cold Reader** (small model reads `milestone.md` alone).<br>11. **Join Griller** (shared records, words, cross-flow handoffs, system-to-feature seams). | **Gate 2 (Mandatory, ≤20 lines + screenshots):** Ephemeral L0 Approval Card. Owner sets `status: approved`. |
 
 **Altitude escalation:** Stage 3 or Stage 4 never patches around a missing rule — it sends a
 three-line upward amendment to Stage 1 or Stage 2. Any challenger failing three rounds triggers
@@ -275,28 +286,31 @@ Diff(S_0 -> M/target):
   - Manuals: <+N new, ~M modified, -K [REMOVE] use cases>
   - Features: <+N rule sections, -K [REMOVE]>
   - Mockups: <screen list & data-delivers units, or "none (non-UI)">
+  - Systems: <+N technical/algorithmic sections, -K [REMOVE], or "none">
 Cold-Start Reachability: PASS (<U0 -> nav -> target -> reload verified across all U<n>>)
 Accepted Limits: <1 line per Accepted tradeoff from Stage 2, or "none">
 S_0 Reversals: <none | each reversed behaviour + decision>
-System Changes: <none | new design words / Rung 3-5 shifts>
-Challengers: Cold-Start PASS | Rivals <N kept/skipped> | Grill 0 open | Travelers 3/3 | Lenses+Prod PASS | Mockups+Trace <PASS/skipped> | Cold-Reader PASS | Join PASS
+System Changes: <none | new design words / target/systems/ budgets / Rung 3-5 shifts>
+Challengers: Cold-Start PASS | Rivals <N kept/skipped> | Grill 0 open | Travelers 3/3 | Lenses+Prod PASS | Mockups+Trace <PASS/skipped> | Tech/Algo <PASS/skipped> | Cold-Reader PASS | Join PASS
 Decision: Set status: approved? (Pull L1: target/ | L2: <page> | L3: artifacts/self-grill.md)
 ```
 
 ## Ready gate
 
 - `ostler doctor` reports no error on the milestone (`milestone.md`, `target/manuals/`,
-  `target/features/`, valid `services:` books, zero dangling links, no `Open Decisions`).
+  `target/features/`, `target/systems/`, valid `services:` books, zero dangling links, no `Open Decisions`).
 - The page check of [[contract-writing]] (`check_page.py`) exits 0 on `milestone.md` and every
-  target Markdown page, and `milestone.md` passes its cold reader.
+  target Markdown page (`target/manuals/`, `target/features/`, `target/systems/`), and
+  `milestone.md` passes its cold reader.
 - The **Cold-Start Walkthrough Critic** (`[[self-grill]]`) passes with zero unbroken reachability
-  seams.
+  seams, and the **Technical & Algorithmic Architecture Critic** passes on every `target/systems/`
+  page with zero critical flaws.
 - The owner sets `status: approved` after reviewing the Gate 2 L0 Approval Card (silence is not
   approval).
 - Once Author (or a live session) splits the milestone into epics and stories,
   `ostler milestone check-split <milestone>` exits 0 (100% coverage of every `target/` manual step,
-  `[REMOVE]` unit, feature section, and mockup unit, zero step collisions, and valid contiguous
-  step-prefix dependencies).
+  `[REMOVE]` unit, feature section, mockup unit, and system section, zero step collisions, and
+  valid contiguous step-prefix dependencies).
 
 Doctor warns while the milestone is `proposed` and errors from `approved` on. Author runs the
 same check and refuses to start on an error.

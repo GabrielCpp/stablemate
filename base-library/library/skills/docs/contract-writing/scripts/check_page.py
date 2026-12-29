@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +26,10 @@ class Section:
     @property
     def is_machine(self) -> bool:
         return self.title.strip().lower() in r.MACHINE
+
+    @property
+    def is_production_readiness(self) -> bool:
+        return self.title.strip().lower().startswith(r.PRODUCTION_READINESS)
 
 
 @dataclass(frozen=True)
@@ -64,10 +67,6 @@ def parse(text: str) -> tuple[list[Section], list[Finding]]:
             continue
         stack[-1].lines.append((number, line))
     return flat, findings
-
-
-def _words(text: str) -> int:
-    return len(re.findall(r"[A-Za-zÀ-ÿ0-9][\w'’-]*", r.LINK.sub(r"\1", text)))
 
 
 def _points(section: Section) -> list[tuple[int, str]]:
@@ -151,16 +150,16 @@ def _check_pointers(section: Section, *, is_last: bool) -> list[Finding]:
         item = r.ITEM.match(line)
         if not item:
             found.append(Finding(number, "pointers", r.LOOSE_POINTER))
-        elif _words(item.group(1)) > r.MAX_POINTER_WORDS:
+        elif r.words(item.group(1)) > r.MAX_POINTER_WORDS:
             found.append(Finding(number, "pointers", r.LONG_POINTER.format(limit=r.MAX_POINTER_WORDS)))
     return found
 
 
 def _long_points(points: list[tuple[int, str]]) -> list[Finding]:
     return [
-        Finding(number, "point", r.LONG_POINT.format(count=_words(text), limit=r.MAX_POINT_WORDS))
+        Finding(number, "point", r.LONG_POINT.format(count=r.words(text), limit=r.MAX_POINT_WORDS))
         for number, text in points
-        if not r.ROW.match(text) and _words(text) > r.MAX_POINT_WORDS
+        if not r.ROW.match(text) and r.words(text) > r.MAX_POINT_WORDS
     ]
 
 
@@ -173,11 +172,6 @@ def _is_manual(top: Section, page: Path) -> bool:
     return "manuals" in page.resolve().parent.parts or any(
         r.UC_HEADING.match(c.title.strip()) for c in top.children
     )
-
-
-def _is_target_feature(page: Path) -> bool:
-    parts = page.resolve().parts
-    return any(parts[i] == "target" and parts[i + 1] == "features" for i in range(len(parts) - 1))
 
 
 def _check_manual(top: Section, page: Path) -> list[Finding]:
@@ -206,18 +200,23 @@ def _check_manual(top: Section, page: Path) -> list[Finding]:
     return found
 
 
-def _check_target_feature(top: Section, page: Path) -> list[Finding]:
+def _check_target_doc(top: Section, page: Path, *, kind: str) -> list[Finding]:
     found = _dead_links(top, page)
     parts = [s for s in top.children if not s.is_machine]
-    content = [s for s in parts if not s.is_pointers]
-    if not content:
+    delivery = [s for s in parts if not s.is_pointers and not s.is_production_readiness]
+    if not delivery:
         found.append(Finding(top.line, "target", r.TARGET_NO_SECTIONS))
+    if len(delivery) > r.MAX_PARTS:
+        found.append(Finding(top.line, "parts", r.TOO_MANY_PARTS.format(subject="the page", count=len(delivery), limit=r.MAX_PARTS)))
     walked_content: list[Section] = []
     for section in parts:
         title = section.title.strip()
         if section.is_pointers:
             found.extend(_dead_links(section, page))
             found.extend(_check_pointers(section, is_last=section is parts[-1]))
+            continue
+        if title.lower() == r.OPEN_DECISIONS:
+            found.append(Finding(section.line, "open-decisions", r.OPEN_DECISIONS_MSG))
             continue
         if r.REMOVE_TAG.search(title):
             found.extend(_dead_links(section, page))
@@ -237,15 +236,16 @@ def _check_target_feature(top: Section, page: Path) -> list[Finding]:
             if sub_title.lower() == r.OPEN_DECISIONS:
                 found.append(Finding(sub.line, "open-decisions", r.OPEN_DECISIONS_MSG))
                 continue
+            sub_children = [c for c in sub.children if not c.is_machine and not c.is_pointers]
+            if len(sub_children) > r.MAX_PARTS:
+                found.append(Finding(sub.line, "parts", r.TOO_MANY_PARTS.format(subject=repr(sub_title), count=len(sub_children), limit=r.MAX_PARTS)))
             points = _points(sub)
             if len(points) > r.MAX_POINTS:
-                found.append(
-                    Finding(points[r.MAX_POINTS][0], "points", r.TOO_MANY_POINTS.format(title=sub_title, count=len(points), limit=r.MAX_POINTS))
-                )
+                found.append(Finding(points[r.MAX_POINTS][0], "points", r.TOO_MANY_POINTS.format(title=sub_title, count=len(points), limit=r.MAX_POINTS)))
             found.extend(_long_points(points))
-    words = sum(_words(s.title) + _words(_prose(s)) for s in [top, *walked_content])
+    words = sum(r.words(s.title) + r.words(_prose(s)) for s in [top, *walked_content])
     if words > r.MAX_WORDS:
-        found.append(Finding(top.line, "size", r.TOO_LONG.format(count=words, limit=r.MAX_WORDS, move="Split the target feature page.")))
+        found.append(Finding(top.line, "size", r.TOO_LONG.format(count=words, limit=r.MAX_WORDS, move=r.SPLIT_TARGET[kind])))
     return found
 
 
@@ -270,7 +270,7 @@ def _check_story(top: Section, page: Path) -> list[Finding]:
         found.extend(_dead_links(part, page))
         found.extend(_mechanics(part))
     found.extend(_check_pointers(notes, is_last=True))
-    words = _words(top.title) + sum(_words(_prose(part)) for part in (context, criteria))
+    words = r.words(top.title) + sum(r.words(_prose(part)) for part in (context, criteria))
     if words > r.MAX_STORY_WORDS:
         move = "Move behaviour to the design page or the book, or split the story."
         found.append(Finding(top.line, "size", r.TOO_LONG.format(count=words, limit=r.MAX_STORY_WORDS, move=move)))
@@ -291,11 +291,11 @@ def _check_part(
     if lower == r.OPEN_DECISIONS:
         found.append(Finding(section.line, "open-decisions", r.OPEN_DECISIONS_MSG))
     fixed = lower in r.FORMAT_TITLES
-    if _words(section.title) < r.MIN_TITLE_WORDS and not fixed:
+    if r.words(section.title) < r.MIN_TITLE_WORDS and not fixed:
         found.append(Finding(section.line, "title", r.PART_TITLE.format(title=section.title)))
     points = _points(section)
     allow_list_only = (technical or target_milestone) and fixed and bool(points)
-    if _words(_intro(section)) < r.MIN_INTRO_WORDS and not allow_list_only:
+    if r.words(_intro(section)) < r.MIN_INTRO_WORDS and not allow_list_only:
         found.append(Finding(section.line, "intro", r.INTRO.format(title=section.title, limit=r.MIN_INTRO_WORDS)))
     if len(points) > r.MAX_POINTS:
         found.append(
@@ -333,14 +333,14 @@ def check(page: Path) -> list[Finding]:
         return sorted([*found, *_check_story(top, page)], key=lambda f: f.line)
     if _is_manual(top, page):
         return sorted(_check_manual(top, page), key=lambda f: f.line)
-    if _is_target_feature(page):
-        return sorted(_check_target_feature(top, page), key=lambda f: f.line)
+    if kind := r.target_doc_kind(page):
+        return sorted(_check_target_doc(top, page, kind=kind), key=lambda f: f.line)
     is_technical = meta.get("kind", "").lower() == "technical"
     is_milestone = meta.get("type", "").lower() == "milestone"
     is_target_milestone = is_milestone and (page.parent / "target").is_dir()
     if is_technical:
         found = [f for f in found if f.rule != "mechanic"]
-    if _words(top.title) < r.MIN_TITLE_WORDS:
+    if r.words(top.title) < r.MIN_TITLE_WORDS:
         found.append(Finding(top.line, "title", r.PAGE_TITLE.format(title=top.title)))
     if len(r.SENTENCE_END.findall(_intro(top))) < 2 and not is_milestone:
         found.append(Finding(top.line, "opening", r.OPENING))
@@ -367,7 +367,7 @@ def check(page: Path) -> list[Finding]:
     for section in parts:
         if section.is_pointers:
             found.extend(_check_pointers(section, is_last=section is parts[-1]))
-    words = sum(_words(s.title) + _words(_prose(s)) for s in [top, *contract])
+    words = sum(r.words(s.title) + r.words(_prose(s)) for s in [top, *contract])
     if words > r.MAX_WORDS:
         found.append(
             Finding(top.line, "size", r.TOO_LONG.format(count=words, limit=r.MAX_WORDS, move="Move a part to a child page and link it."))

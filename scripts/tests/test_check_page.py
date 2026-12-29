@@ -315,3 +315,79 @@ def test_regular_approval_page_retains_strict_contract_rules(tmp_path: Path) -> 
     )
     rules = {f.rule for f in check_page.check(page)}
     assert {"title", "opening", "intro", "link", "mechanic", "closing"} <= rules
+
+
+def test_target_system_page_valid_bounds_production_readiness_and_pointers(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "target" / "features" / "matching" / "rules.md",
+        "date: 2026-12-29\nstatus: planned\n---\n# Matching rules\n\n## Weekly cap\n\nAt most five matches per week.\n",
+    )
+    system = _write(
+        tmp_path / "target" / "systems" / "matching" / "ranker.md",
+        "date: 2026-12-29\nstatus: planned\n---\n"
+        "# Asymmetric ranking engine\n\n"
+        "## Eligibility gate\n\n"
+        "Filters active candidates under [weekly cap](../../features/matching/rules.md#weekly-cap).\n\n"
+        "## Symmetric space\n\n"
+        "Computes shared interest cosine overlap within 20ms per batch.\n\n"
+        "## Asymmetric space\n\n"
+        "### Directional vectors\n\n"
+        "Scores `sim(p_a, x_b)` and `sim(p_b, x_a)` separately.\n\n"
+        "```text\nreciprocal = sqrt(dir_ab * dir_ba)\n```\n\n"
+        "## Cold-start calibration\n\n"
+        "Initializes taste vectors from explicit onboarding cues.\n\n"
+        "## Offline evaluation\n\n"
+        "Requires NDCG@5 gain over baseline on golden replay pairs.\n\n"
+        "## API & Storage Alignment\n\n"
+        "Stores embeddings in `api-service` candidate table without schema breaks.\n\n"
+        "## Legacy ranker [REMOVE]\n\n"
+        "Single symmetric cosine ranker is retired.\n\n"
+        "## Production Readiness\n\n"
+        "- Auth and PII: Carried by gateway; protected attributes stay excluded.\n"
+        "- Failure and kill-switch: Designed feature flag reverts to deterministic fallback.\n\n"
+        "## Pointers\n\n"
+        "- `api-service/internal/ranking/engine.go` — candidate scoring entrypoint.\n",
+    )
+    assert check_page.check(system) == []
+
+    story = _write(
+        tmp_path / "story-ranker.md",
+        "# Ship asymmetric ranking engine\n\n"
+        "## Context\n\n"
+        "Symmetric cosine matching pairs lookalikes instead of mutual preferences today. "
+        "This story delivers [API alignment](target/systems/matching/ranker.md#api-storage-alignment) "
+        "and retires [legacy ranker](target/systems/matching/ranker.md#legacy-ranker).\n\n"
+        "## Acceptance criteria\n\n"
+        "- Ranking returns reciprocal matches meeting offline evaluation thresholds.\n\n"
+        "## Technical notes\n\n"
+        "- `target/systems/matching/ranker.md#api-storage-alignment` — storage contract.\n",
+    )
+    assert check_page.check(story) == []
+
+
+def test_target_system_page_refuses_bounds_subsections_open_decisions_and_pointers(tmp_path: Path) -> None:
+    only_meta = _write(
+        tmp_path / "target" / "systems" / "ai" / "empty.md",
+        "# Local runtime\n\n## Production Readiness\n\n- Kill-switch is designed.\n",
+    )
+    assert [f.rule for f in check_page.check(only_meta)] == ["target"]
+
+    broken = _write(
+        tmp_path / "target" / "systems" / "ai" / "broken.md",
+        "# Local runtime\n\n"
+        + "".join(f"## Part {i}\n\nSummary for part {i}.\n\n" for i in range(1, 9))
+        + "## Nested limits\n\n"
+        + "".join(f"### Sub {i}\n\nSub text {i}.\n\n" for i in range(1, 9))
+        + "### Overloaded sub\n\n"
+        + "Links [missing](nope.md) here.\n\n"
+        + "".join(f"- Item {i} checks latency.\n" for i in range(1, 9))
+        + "- " + " ".join(["word"] * 35) + ".\n\n"
+        + "### Open Decisions\n\nUnsettled quantization.\n\n"
+        + "## Open Decisions\n\n"
+        + "## Legacy runtime [REMOVE]\n\n"
+        + "## Pointers\n\n- `mobile-app/llm.kt` — runtime.\n\n"
+        + "## Production Readiness\n\n"
+        + ("Extra words to exceed nine hundred words total on this system page. " * 100) + "\n",
+    )
+    rules = {f.rule for f in check_page.check(broken)}
+    assert {"parts", "points", "point", "dead-link", "open-decisions", "target", "pointers", "size"} <= rules

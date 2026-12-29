@@ -1,6 +1,9 @@
 """The limits, the patterns and the refusals of the page check."""
 
+from __future__ import annotations
+
 import re
+from pathlib import Path
 
 MAX_WORDS = 900
 MAX_PARTS = 7
@@ -10,8 +13,14 @@ MAX_POINTER_WORDS = 25
 MIN_INTRO_WORDS = 10
 MIN_TITLE_WORDS = 2
 POINTERS = "pointers"
+PRODUCTION_READINESS = "production readiness"
 NEW_DECISIONS = "new decisions"
 OPEN_DECISIONS = "open decisions"
+TARGET_DOC_KINDS = frozenset({"features", "systems"})
+SPLIT_TARGET = {
+    "features": "Split the target feature page.",
+    "systems": "Split the target system page.",
+}
 FENCED = "a fenced block is code. Move it to the skill or the code it shows."
 MISPLACED = "Pointers is the last section of the page and holds no section of its own."
 ONE_TITLE = "the page starts with one title line, a single top heading."
@@ -94,6 +103,7 @@ SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
 UC_HEADING = re.compile(r"^((?:[A-Za-z]+-)?U\d+)(?:\.|\s|$)")
 REMOVE_TAG = re.compile(r"\s*\[REMOVE\]\s*$", re.IGNORECASE)
 FRONTMATTER_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$")
+_NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
 MECHANICS = (
     ("a code span", re.compile(r"`[^`]+`")),
@@ -165,6 +175,20 @@ def split_frontmatter(text: str) -> tuple[dict[str, str], list[tuple[int, str]]]
     return meta, body
 
 
+def words(text: str) -> int:
+    """Count words in *text* after replacing markdown links with their labels."""
+    return len(re.findall(r"[A-Za-zÀ-ÿ0-9][\w'’-]*", LINK.sub(r"\1", text)))
+
+
+def target_doc_kind(page: Path) -> str | None:
+    """Return `'features'` or `'systems'` when *page* sits under `target/<kind>/`."""
+    parts = page.resolve().parts
+    for idx in range(len(parts) - 1):
+        if parts[idx] == "target" and parts[idx + 1] in TARGET_DOC_KINDS:
+            return parts[idx + 1]
+    return None
+
+
 def anchor_slug(title: str) -> str:
     """GitHub-style lowercase slug for a markdown heading title."""
     kept = re.sub(r"[^\w\- ]", "", LINK.sub(r"\1", title).replace("`", "").lower())
@@ -172,14 +196,18 @@ def anchor_slug(title: str) -> str:
 
 
 def heading_anchors(title: str) -> set[str]:
-    """Every valid `#anchor` for *title*: slug, `U<n>` / `<PREFIX>-U<n>` code, and `[REMOVE]`-stripped slug."""
-    anchors = {anchor_slug(title)}
+    """Every valid `#anchor` for *title*: GitHub slug, ostler slug, `U<n>` code, and `[REMOVE]`-stripped variants."""
     stripped = title.strip()
-    uc = UC_HEADING.match(stripped)
-    if uc:
-        anchors.add(uc.group(1).lower())
+    variants = [stripped]
     if REMOVE_TAG.search(stripped):
         clean = REMOVE_TAG.sub("", stripped).strip()
         if clean:
-            anchors.add(anchor_slug(clean))
+            variants.append(clean)
+    anchors: set[str] = set()
+    for variant in variants:
+        anchors.add(anchor_slug(variant))
+        plain = LINK.sub(r"\1", variant).replace("`", "").lower()
+        anchors.add(_NON_ALNUM.sub("-", plain).strip("-"))
+    if uc := UC_HEADING.match(stripped):
+        anchors.add(uc.group(1).lower())
     return {anchor for anchor in anchors if anchor}

@@ -54,8 +54,8 @@ ostler delete epic <name> | story <story-id>
 
 ostler milestone epics            <name> [<epic> ...]                  # set coding order and rewrite ## Epics
 ostler milestone set-source-items <name> <id> ...                      # bind debt register ids to a technical milestone
-ostler milestone check-split      <name> [--json]                      # prove 100% lossless story coverage of M/target/
-ostler milestone impact           <name> --changed <unit> ... [--json] # classify DONE/PENDING stories for mid-milestone amendments
+ostler milestone check-split      <name> [--final] [--json]            # prove 100% lossless story coverage of M/target/ (manuals, features, mockups, systems)
+ostler milestone impact           <name> (--changed <unit>... | --run-branch <branch>) [--json] # classify DONE/PENDING stories for mid-milestone amendments
 ostler milestone bind-product     [--json]                             # write services/<repo>/product.yml from agents.yml book.product
 
 ostler seed add    <epic> <id> [--status S] [--summary …] [--surface …] \
@@ -70,12 +70,16 @@ ostler backlog prune <id> [--as done|dropped|promoted] [--reason T] [--json]   #
 ostler backlog list [--repo R] [--status S] [--json]
 ```
 
-`create milestone --target` scaffolds `target/{manuals,features,mockups}/` beside `milestone.md`
-and writes `services/<repo>/product.yml` (`product: <product>`) from the current repo's `agents.yml`.
-Stories declare `delivers:` entries in frontmatter targeting `target/manuals/<flow>#U<n> steps a-b`
-(or `#U<n>` for full case / `[REMOVE]`), `target/features/<area>/<page>#<section>`, and
-`target/mockups/<screen>#<unit>` (or `#layout`), verified by `ostler doctor` and
-`ostler milestone check-split <name>`.
+`create milestone --target` scaffolds `target/{manuals,features,mockups,systems}/` beside
+`milestone.md` and writes `services/<repo>/product.yml` (`product: <product>`) from the current
+repo's `agents.yml`. Stories declare `delivers:` entries in frontmatter targeting
+`target/manuals/<flow>#U<n> steps a-b` (or `#U<n>` for full case / `[REMOVE]`),
+`target/features/<area>/<page>#<section>`, `target/mockups/<screen>#<unit>` (or `#layout`), and
+`target/systems/<area>/<page>#<section>` (non-user-facing backend, AI/ML, and algorithmic
+architecture specs promoted into `services/<repo>/systems/` as stories land; `## Production
+Readiness` and `## Pointers` are skipped). `ostler doctor`, `ostler milestone check-split <name>`
+(with `--final` checking promoted parity in `products/<product>/` and `services/<repo>/systems/`),
+and `ostler milestone impact <name>` validate and track all four pillars.
 
 `--depends` names sibling slugs inside the same epic, and lands in the story's own
 `story.md` under `## Dependencies` — one `- Blocked by: <slug>` per blocker, or the bare

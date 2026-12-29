@@ -160,9 +160,10 @@ above Pointers, `Open Decisions`, and any
 mechanic above Pointers: a code span, a file name, an identifier, a protocol name, a
 status number, a machine timing. The `New decisions` part needs no link. Links to
 manual use-case headings resolve by `U<n>` or `<PREFIX>-U<n>` anchor (and `[REMOVE]`
-headings resolve with `[REMOVE]` stripped). Target-only pages under `target/manuals/`
-and `target/features/` are checked for heading uniqueness, non-empty steps or removal
-reasons, and live links; `## Epics` and `kind: technical` milestones are exempt from
+headings resolve with `[REMOVE]` stripped). Target-only pages under `target/manuals/`,
+`target/features/`, and `target/systems/` are checked for heading uniqueness, 7x7/30w/900w bounds,
+`###` subsections, non-empty steps or removal reasons, `## Production Readiness` / `## Pointers`
+handling, and live links; `## Epics` and `kind: technical` milestones are exempt from
 prose-only bans. It reads a
 page with a `Context` or an `Acceptance criteria` part as a story, and refuses any
 other part, a list in Context, a Context with no link, more than seven criteria, and

@@ -39,6 +39,40 @@ SEAM <n> | <use case> | <seam 1-6> | <what breaks or is assumed> | <what page mu
 End with `missing_seams: <count>`, or `missing_seams: 0` when every journey is reachable end-to-end.
 ```
 
+## Technical & algorithmic architecture critic
+
+Carries every `target/systems/**/*.md` page in the change, the target manuals and feature rules
+that invoke or surface those systems, and the real API/OpenAPI contracts, storage schemas, or
+service books the architecture builds on.
+
+```text
+You are a principal backend, AI/ML, and algorithms reviewer who did not write these system specs.
+Audit every `target/systems/**/*.md` page against the linked product specs and real service
+contracts across five axes:
+1. Mathematical & Algorithmic Assumptions: challenge symmetry vs asymmetry (e.g., whether naive
+   symmetric similarity breaks directional preferences), cold-start calibration, score weighting
+   and normalization, feedback-loop bias, protected-attribute leakage, and degenerate edge cases
+   (empty inputs, ties, extreme skew).
+2. Runtime & Cost Constraints: verify on-device bounds (model size, RAM ceiling, quantization,
+   first-run download size, thermal/p95 latency, graceful fallback on low-RAM or unsupported
+   devices) versus cloud bounds (per-turn token or compute cost, rate limits, concurrency quotas,
+   caching).
+3. Offline Evaluation Metrics: check for concrete golden datasets or replay suites, quantitative
+   metrics (precision/recall, ranking NDCG, calibration error, latency/cost ceilings), baselines,
+   and explicit ship/no-ship thresholds before rollout.
+4. Failure, Fallback & Kill-Switch Paths: trace model load failure, upstream timeout, stale
+   embeddings/indices, and partial pipeline failure; verify deterministic degraded fallback and an
+   operator kill-switch or feature flag that disables or reverts the path without a deploy.
+5. API, Storage & Service Contract Alignment: verify every endpoint, payload field, persistence
+   table, index, and async worker matches the real codebase or service book — flag invented
+   infrastructure or unstated API deltas.
+
+For each flaw or unverified assumption, return:
+FLAW <n> | <system page#section> | <axis 1-5> | <what fails, drifts, or is unmeasured> | <concrete fix or decision required>
+End with `critical_flaws: <count>`, or `critical_flaws: 0` when every system spec is mathematically
+sound, bounded, measurable, reversible, and contract-aligned.
+```
+
 ## Feature griller
 
 Carries the goal, the scope and its request lines, the component's line from the tree, its pages

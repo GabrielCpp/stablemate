@@ -21,6 +21,7 @@ answer to the pages and writes the manuals. Each agent is fresh and reads one br
 | Seat | Model | Job |
 | --- | --- | --- |
 | **Cold-start critic** | {{ power_model("high") }} | walks every journey from cold start (`U0` sign-in) across 6 wiring seams |
+| **Technical & algorithmic critic** | {{ power_model("high") }} | challenges `target/systems/**/*.md` math, runtime/cost budgets, offline evals, kill-switches, and API alignment |
 | **Griller** | {{ power_model("medium") }} | asks every open question of one component or one feature |
 | **Answerer** | {{ power_model("high") }} | answers each question and decides what no page settles |
 | **Readers**, three per manual | {{ power_model("low") }} | say back the manual and how the design carries it |
@@ -197,9 +198,32 @@ component the change touches. Classify each touched limit strictly as **Carried*
 - **Observability, kill-switches & latency/cost budgets:** structured error signals, metrics,
   gradual rollout flags, and bounds on hot-path queries or external spend.
 
+### Technical & Algorithmic Architecture Critic (`target/systems/**/*.md`)
+
+When a milestone includes non-user-facing backend, AI/ML, or algorithmic specs in
+`target/systems/**/*.md`, dispatch a fresh-context **Technical & Algorithmic Architecture Critic**
+(brief in [references/briefs.md](references/briefs.md), lens questions in
+[references/lenses.md](references/lenses.md)). It challenges five areas against the real codebase
+and service contracts:
+
+1. **Mathematical & algorithmic assumptions:** symmetry vs asymmetry (e.g., mutual interest
+   overlap vs directional preference), cold-start calibration, weighting/normalization, feedback
+   bias, and degenerate edge cases (empty sets, ties, extreme skew).
+2. **Runtime & cost constraints:** on-device limits (model footprint, RAM ceiling, quantization,
+   first-run download, p95 latency, fallback on unsupported hardware) versus cloud limits (per-turn
+   token or compute spend, rate limits, concurrency quotas, caching).
+3. **Offline evaluation metrics:** golden datasets, quantitative quality/calibration/latency
+   metrics, baseline comparisons, and ship/no-ship thresholds before rollout.
+4. **Failure, fallback & kill-switch paths:** behavior on model-load failure, timeouts, stale
+   embeddings or indices, partial pipeline errors, deterministic degraded fallback, and an operator
+   kill-switch or feature flag that reverts without a deploy.
+5. **Contract alignment with real APIs & services:** exact fit with live OpenAPI/RPC schemas,
+   storage tables, background workers, and privacy or protected-attribute boundaries.
+
 Done when: every feature is used by a flow, every step links a design item, the Cold-Start
-Walkthrough Critic reports zero missing seams, and every touched production-readiness limit is
-classified `Carried / Designed / Inherited / Accepted`.
+Walkthrough Critic reports zero missing seams, every touched production-readiness limit is
+classified `Carried / Designed / Inherited / Accepted`, and the Technical & Algorithmic
+Architecture Critic reports zero critical flaws on every `target/systems/` page.
 
 ## 5. Ask three readers about each manual
 
@@ -301,6 +325,9 @@ the page's opening and its path in the closing message.
   relies on a backstage fixture shortcut instead of real entry.
 - A touched production-readiness limit (auth, empty/loading/error, persistence, or degraded/offline
   path) is ignored instead of classified `Carried`, `Designed`, `Inherited`, or `Accepted`.
+- A `target/systems/` spec assumes symmetric scoring where attraction or ranking is asymmetric,
+  leaves on-device or cloud cost unbounded, omits offline evaluation thresholds, or lacks a
+  deterministic fallback and operator kill-switch.
 - A control stayed because another product has it, and no feature needs it.
 - The owner learns what changed from the diff, or the brief says what changed and never why.
 - The brief names an agent, a round or a file.

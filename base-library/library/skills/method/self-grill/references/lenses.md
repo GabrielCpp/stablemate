@@ -93,3 +93,22 @@ Run on every component the change touches and classify each item as **Carried**,
   depend on changed records or endpoints, and what must not regress?
 - **Observability, kill-switches & budgets (SLOs):** Which error signals or metrics expose failure,
   can rollout be gated or reverted, and are hot paths bounded against N+1 queries or runaway spend?
+
+## Technical & algorithmic systems (`target/systems/**/*.md`)
+
+Run on every non-user-facing backend, AI/ML, ranking, or data-pipeline spec under `target/systems/`.
+
+- **Mathematical & algorithmic soundness:** Does the formulation match the real domain structure
+  (for example, symmetric shared-interest overlap versus asymmetric directional preference)? How are
+  cold-start entities initialized and calibrated, and what happens on empty sets, ties, or skew?
+- **Runtime, hardware & cost envelope:** For on-device models, what are the model footprint, peak
+  RAM, download path, p95 latency, and low-end device fallback? For cloud paths, what are the
+  per-turn token/compute budget, rate limits, caching strategy, and spend ceiling?
+- **Offline evaluation & ship gates:** Which replay dataset or golden set evaluates quality before
+  launch, what metric and baseline define improvement, and what threshold blocks rollout?
+- **Failure, fallback & kill-switch:** What happens when a model fails to load, an embedding is
+  stale, or a scoring dependency times out? Can an operator flip a kill-switch to a deterministic
+  fallback without deploying code?
+- **Real API & service contract alignment:** Do endpoints, fields, storage tables, indices, and
+  privacy or protected-attribute rules match the live service books and API contracts — and are any
+  required API or UI deltas explicitly filed?
