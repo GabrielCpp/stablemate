@@ -170,11 +170,13 @@ def _dead_links(section: Section, page: Path) -> list[Finding]:
 
 
 def _is_manual(top: Section, page: Path) -> bool:
-    return page.parent.name == "manuals" or any(r.UC_HEADING.match(c.title.strip()) for c in top.children)
+    return "manuals" in page.resolve().parent.parts or any(
+        r.UC_HEADING.match(c.title.strip()) for c in top.children
+    )
 
 
 def _is_target_feature(page: Path) -> bool:
-    parts = page.parts
+    parts = page.resolve().parts
     return any(parts[i] == "target" and parts[i + 1] == "features" for i in range(len(parts) - 1))
 
 
@@ -210,26 +212,38 @@ def _check_target_feature(top: Section, page: Path) -> list[Finding]:
     content = [s for s in parts if not s.is_pointers]
     if not content:
         found.append(Finding(top.line, "target", r.TARGET_NO_SECTIONS))
+    walked_content: list[Section] = []
     for section in parts:
-        found.extend(_dead_links(section, page))
         title = section.title.strip()
         if section.is_pointers:
+            found.extend(_dead_links(section, page))
             found.extend(_check_pointers(section, is_last=section is parts[-1]))
-        elif title.lower() == r.OPEN_DECISIONS:
-            found.append(Finding(section.line, "open-decisions", r.OPEN_DECISIONS_MSG))
-        elif r.REMOVE_TAG.search(title):
+            continue
+        if r.REMOVE_TAG.search(title):
+            found.extend(_dead_links(section, page))
             if not _prose(section).strip():
                 found.append(Finding(section.line, "target", r.REMOVE_NO_REASON.format(title=title)))
-        elif not _prose(section).strip() and not section.children:
+            walked_content.append(section)
+            continue
+        if not _prose(section).strip() and not section.children:
             found.append(Finding(section.line, "target", r.EMPTY_TARGET_SECTION.format(title=title)))
-        else:
-            points = _points(section)
+            continue
+        for sub in _walk(section):
+            if sub.is_machine or sub.is_pointers:
+                continue
+            walked_content.append(sub)
+            found.extend(_dead_links(sub, page))
+            sub_title = sub.title.strip()
+            if sub_title.lower() == r.OPEN_DECISIONS:
+                found.append(Finding(sub.line, "open-decisions", r.OPEN_DECISIONS_MSG))
+                continue
+            points = _points(sub)
             if len(points) > r.MAX_POINTS:
                 found.append(
-                    Finding(points[r.MAX_POINTS][0], "points", r.TOO_MANY_POINTS.format(title=title, count=len(points), limit=r.MAX_POINTS))
+                    Finding(points[r.MAX_POINTS][0], "points", r.TOO_MANY_POINTS.format(title=sub_title, count=len(points), limit=r.MAX_POINTS))
                 )
             found.extend(_long_points(points))
-    words = sum(_words(s.title) + _words(_prose(s)) for s in [top, *content])
+    words = sum(_words(s.title) + _words(_prose(s)) for s in [top, *walked_content])
     if words > r.MAX_WORDS:
         found.append(Finding(top.line, "size", r.TOO_LONG.format(count=words, limit=r.MAX_WORDS, move="Split the target feature page.")))
     return found
@@ -307,6 +321,7 @@ def _check_part(
 
 def check(page: Path) -> list[Finding]:
     """Every reason *page* cannot be approved as written."""
+    page = page.resolve()
     text = page.read_text(encoding="utf-8")
     meta, _ = r.split_frontmatter(text)
     sections, found = parse(text)

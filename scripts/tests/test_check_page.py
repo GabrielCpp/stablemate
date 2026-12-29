@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 SCRIPTS_DIR = (
     Path(__file__).resolve().parents[2]
     / "base-library"
@@ -172,6 +174,62 @@ def test_target_feature_page_checks_header_and_sections(tmp_path: Path) -> None:
     )
     rules = {f.rule for f in check_page.check(bloated)}
     assert {"points", "point"} <= rules
+
+    nested_bad = _write(
+        tmp_path / "target" / "features" / "auth" / "nested.md",
+        "date: 2026-12-29\nstatus: planned\n---\n"
+        "# Sign-in rules\n\n"
+        "## Account lockouts\n\n"
+        "### Nested violations\n\n"
+        "Links [missing](nope.md) with oversized body.\n\n"
+        + "".join(f"- Case {i} enforces lockout backoff.\n" for i in range(1, 9))
+        + "- " + " ".join(["word"] * 35) + ".\n\n"
+        + ("Extra prose words to exceed the nine hundred word ceiling. " * 100) + "\n\n"
+        "### Open Decisions\n\n"
+        "Unsettled lockout duration.\n",
+    )
+    nested_rules = {f.rule for f in check_page.check(nested_bad)}
+    assert {"dead-link", "points", "point", "size", "open-decisions"} <= nested_rules
+
+
+def test_relative_paths_and_nested_manuals_classify_cleanly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feature = _write(
+        tmp_path / "target" / "features" / "auth" / "sign-in.md",
+        "date: 2026-12-29\nstatus: planned\n---\n"
+        "# Sign-in rules\n\n"
+        "## Cold-start sign-in\n\n"
+        "Users sign in with email and password.\n",
+    )
+    nested_manual = _write(
+        tmp_path / "target" / "manuals" / "auth" / "login.md",
+        "---\nservices: [mobile-app]\n---\n"
+        "# Login\n\n"
+        "## Overview\n\n"
+        "Entry flow.\n\n"
+        "## U0. Sign in\n\n"
+        "1. Opens app and signs in.\n\n"
+        "**Result:** Home loads.\n",
+    )
+    milestone = _write(
+        tmp_path / "milestone.md",
+        "---\ntype: milestone\ntitle: Cold-start sign-in\nstatus: proposed\n---\n"
+        "# Cold-start sign-in\n\n"
+        "## Outcome\n\n"
+        "- R1. Every user signs in from a cold app.\n\n"
+        "## Non-Goals\n\n"
+        "- Enterprise SSO stays out.\n",
+    )
+
+    monkeypatch.chdir(feature.parent)
+    assert check_page.check(Path("sign-in.md")) == []
+
+    monkeypatch.chdir(nested_manual.parent)
+    assert check_page.check(Path("login.md")) == []
+
+    monkeypatch.chdir(milestone.parent)
+    assert check_page.check(Path("milestone.md")) == []
 
 
 def test_target_milestone_and_epics_pass_while_mechanics_still_fail(tmp_path: Path) -> None:
