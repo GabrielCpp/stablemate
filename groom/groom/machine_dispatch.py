@@ -8,8 +8,8 @@ from typing import Any
 from workhorse.catalog import CatalogEntry
 
 from groom import dispatch_ledger, live, machine_link, machine_mirror, machines
-from groom.dispatch_refusals import MachineOffline, NotOnMachine, UnknownMachine
-from groom.machine_frames import Start, Stop
+from groom.dispatch_refusals import ControlFailed, MachineOffline, NotOnMachine, UnknownMachine
+from groom.machine_frames import Control, Start, Stop
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,14 @@ def start(row: dict[str, Any]) -> bool:
 def stop(row: dict[str, Any]) -> bool:
     """Ask the item's machine to send it Ctrl-C. False when the machine no longer runs it."""
     return machine_link.ask(str(row["machine"]), Stop(id=0, run_id=str(row["item_id"]))).ok
+
+
+def control(machine: str, run_id: str, request: dict[str, Any]) -> dict[str, Any]:
+    """Forward one control request to a run on ``machine`` and return its reply payload."""
+    reply = machine_link.ask(machine, Control(id=0, run_id=run_id, request=dict(request)))
+    if not reply.ok:
+        raise ControlFailed(reply.error or f"{machine} could not control {run_id}")
+    return dict(reply.payload)
 
 
 def finish(item_id: str, code: int | None, ended_at: float) -> None:

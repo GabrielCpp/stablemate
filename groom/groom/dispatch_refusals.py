@@ -108,3 +108,7 @@ class MachineOffline(Exception):
 
     def __init__(self, machine: str) -> None:
         super().__init__(f"machine {machine} is not connected")
+
+
+class ControlFailed(Exception):
+    """A machine could not deliver a control request to its run."""

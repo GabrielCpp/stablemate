@@ -14,6 +14,7 @@ from pathlib import Path
 from platformdirs import user_data_dir
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
+from workhorse import control
 from workhorse.catalog import CatalogEntry
 
 from groom import catalog
@@ -22,6 +23,7 @@ from groom.machine_frames import (
     FROM_GROOM,
     Ack,
     Command,
+    Control,
     Exited,
     FileChunk,
     Hello,
@@ -177,7 +179,7 @@ class _Session:
                     waiting = self._waiting.pop(message.seq, None)
                     if waiting is not None and not waiting.done():
                         waiting.set_result(message.verdict)
-                elif isinstance(message, Start | Stop | ReadCatalog):
+                elif isinstance(message, Start | Stop | ReadCatalog | Control):
                     group.create_task(self._obey(group, message))
             raise _LinkLost("groom closed the connection")
 
@@ -202,8 +204,24 @@ class _Session:
         if run is None:
             await self._reply(Reply(id=command.id, ok=False, error=f"no such run: {command.run_id}"))
             return
+        if isinstance(command, Control):
+            await self._reply(await self._control(command, run))
+            return
         await self._reply(Reply(id=command.id, ok=True))
         await asyncio.to_thread(run.interrupt)
+
+    async def _control(self, command: Control, run: HeldRun) -> Reply:
+        action = command.request.get("action")
+        if not isinstance(action, str) or not action.strip():
+            return Reply(id=command.id, ok=False, error="control request requires an action")
+        req = control.Request.from_raw(command.request)
+        if req is None:
+            return Reply(id=command.id, ok=False, error="invalid control request")
+        try:
+            payload = await asyncio.to_thread(control.send, run.run_dir, req)
+        except (OSError, control.ControlProtocolError, control.Unanswered) as exc:
+            return Reply(id=command.id, ok=False, error=str(exc))
+        return Reply(id=command.id, ok=True, payload=dict(payload))
 
     async def _reply(self, reply: Reply) -> None:
         await self._socket.send(reply.model_dump_json())

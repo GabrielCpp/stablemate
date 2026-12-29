@@ -5,11 +5,13 @@ from pathlib import Path
 
 from groom import (
     live,
+    machine_dispatch,
     machine_mirror,
     projection,
     sidecar_hub,
     state,
 )
+from groom.dispatch_refusals import ControlFailed, MachineOffline
 from groom.gates import answer_gate, native_questions
 from groom.models import (
     AnswerResult,
@@ -83,42 +85,106 @@ async def _run_questions(wf: WorkflowContainer) -> dict | None:
     return reply or None
 
 
+def _match_remote_gate(
+    questions: list[dict[str, object]], file_path: str, runs_volume: str
+) -> dict[str, object] | None:
+    if not file_path:
+        return questions[0] if len(questions) == 1 else None
+    candidates = [file_path]
+    if runs_volume:
+        try:
+            candidates.append(Path(file_path).relative_to(runs_volume).as_posix())
+        except ValueError:
+            pass
+    return next(
+        (
+            q
+            for q in questions
+            if any(_same_gate(str(q.get("path", "")), candidate) for candidate in candidates)
+        ),
+        None,
+    )
+
+
+async def _answer_via_machine(
+    wf: WorkflowContainer, machine: str, file_path: str, answer: str
+) -> AnswerResult:
+    """Forward a gate answer to a run hosted on another machine over its machine link."""
+    run_id = wf.run_id or wf.container_id
+    try:
+        listing = await asyncio.to_thread(
+            machine_dispatch.control, machine, run_id, {"action": control.QUESTIONS}
+        )
+    except (MachineOffline, ControlFailed) as exc:
+        return AnswerResult(ok=False, message=str(exc))
+    if not listing or not listing.get("ok"):
+        error = str(listing.get("error") or f"could not query gates on {machine}")
+        return AnswerResult(ok=False, message=error)
+    questions = [q for q in listing.get("questions") or [] if isinstance(q, dict)]
+    if not questions:
+        return AnswerResult(ok=False, message="this run is not blocked on an operator gate right now")
+    match = _match_remote_gate(questions, file_path, wf.runs_volume)
+    if match is None:
+        return AnswerResult(ok=False, message=f"gate not pending on {machine}: {file_path or '(ambiguous)'}")
+    if match.get("kind") == "machine":
+        return AnswerResult(ok=False, message="machine waits require their producer's result")
+    try:
+        reply = await asyncio.to_thread(
+            machine_dispatch.control,
+            machine,
+            run_id,
+            {"action": control.ANSWER, "path": str(match.get("path", "")), "body": answer},
+        )
+    except (MachineOffline, ControlFailed) as exc:
+        return AnswerResult(ok=False, message=str(exc))
+    if reply.get("ok"):
+        matched_path = str(match.get("path", ""))
+        for key in list(wf.gates):
+            if _same_gate(matched_path, key):
+                state.clear_gate(wf.container_id, key)
+        return AnswerResult(ok=True, message=f"answered via {machine}")
+    error = str(reply.get("error") or f"remote answer failed on {machine}")
+    return AnswerResult(ok=False, message=error)
+
+
 async def _answer(wf: WorkflowContainer | None, container_id: str, file_path: str, answer: str) -> AnswerResult:
     """Write an operator's answer into one gate and settle the fleet around it — the state flip, the log, the broadcast."""
     machine = machine_mirror.machine_of(wf.runs_volume) if wf else ""
-    if wf and machine:
-        answer_there = f'workhorse-{wf.workflow_type or wf.name} control --run {wf.container_id} answer --text "<answer>"'
-        return AnswerResult(ok=False, message=f"this run is on {machine}; answer it there: {answer_there}")
     gate = wf.gates.get(file_path) if wf else None
     tel = projection.telemetry_for(wf) if wf else None
     if (gate and gate.kind == "machine") or (
         tel and tel.wait_kind == "machine" and _same_gate(tel.wait_gate_path, file_path)
     ):
         return AnswerResult(ok=False, message="machine waits require their producer's result")
-    workspace_volume = (gate.base if gate and gate.base else wf.workspace_volume) if wf else ""
-    allow_headerless = bool(gate and gate.legacy_headerless)
-    if allow_headerless:
-        run = projection.telemetry_for(wf) if wf else None
-        allow_headerless = bool(run and run.wait_kind == "operator"
-                                and _same_gate(run.wait_gate_path, file_path))
-    socket_result = await _answer_via_socket(wf, file_path, answer)
-    if socket_result is not None:
-        result = socket_result
-        if result.ok:
-            state.clear_gate(container_id, file_path)
+    via = "file"
+    if wf and machine:
+        result = await _answer_via_machine(wf, machine, file_path, answer)
+        via = "machine"
     else:
-        answer_path = file_path
-        if wf and wf.native and Path(file_path).is_absolute():
-            workspace_volume = str(Path(file_path).parent)
-            answer_path = Path(file_path).name
-        result = await answer_gate(
-            container_id,
-            answer_path,
-            answer,
-            workspace_volume=workspace_volume,
-            native=bool(wf and wf.native),
-            allow_headerless=allow_headerless,
-        )
+        workspace_volume = (gate.base if gate and gate.base else wf.workspace_volume) if wf else ""
+        allow_headerless = bool(gate and gate.legacy_headerless)
+        if allow_headerless:
+            run = projection.telemetry_for(wf) if wf else None
+            allow_headerless = bool(
+                run and run.wait_kind == "operator" and _same_gate(run.wait_gate_path, file_path)
+            )
+        socket_result = await _answer_via_socket(wf, file_path, answer)
+        if socket_result is not None:
+            result = socket_result
+            via = "socket"
+        else:
+            answer_path = file_path
+            if wf and wf.native and Path(file_path).is_absolute():
+                workspace_volume = str(Path(file_path).parent)
+                answer_path = Path(file_path).name
+            result = await answer_gate(
+                container_id,
+                answer_path,
+                answer,
+                workspace_volume=workspace_volume,
+                native=bool(wf and wf.native),
+                allow_headerless=allow_headerless,
+            )
     if result.ok:
         state.clear_gate(container_id, file_path)
     state.record_log(
@@ -128,7 +194,7 @@ async def _answer(wf: WorkflowContainer | None, container_id: str, file_path: st
             "file_path": file_path,
             "ok": result.ok,
             "message": result.message,
-            "via": "socket" if socket_result is not None else "file",
+            "via": via,
         }
     )
     if result.ok and wf is not None and not wf.gates and wf.state == WorkflowState.BLOCKED:

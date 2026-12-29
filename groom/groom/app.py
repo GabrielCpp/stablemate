@@ -85,7 +85,13 @@ from groom.routes.gates import (
     _answer,
     _handle_command,
 )
-from groom.routes.machines import machines_add, machines_list, machines_remove
+from groom.routes.machines import (
+    machines_add,
+    machines_control,
+    machines_list,
+    machines_remove,
+    run_control,
+)
 from groom.routes.push import (
     inbox_get,
     inbox_post,
@@ -333,6 +339,8 @@ def create_app(link_port: int = 0) -> Litestar:
             machines_list,
             machines_add,
             machines_remove,
+            machines_control,
+            run_control,
             otlp_metrics,
             otlp_logs,
             api_live,

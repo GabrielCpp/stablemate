@@ -68,6 +68,7 @@ class Reply(BaseModel):
     error: str = ""
     pid: int | None = None
     workflows: list[CatalogEntry] = []
+    payload: dict[str, Any] = {}
 
 
 class Welcome(BaseModel):
@@ -118,12 +119,21 @@ class ReadCatalog(BaseModel):
     id: int
 
 
+class Control(BaseModel):
+    """Forward one workhorse control request to a run's control socket."""
+
+    type: Literal["control"] = "control"
+    id: int
+    run_id: str
+    request: dict[str, Any]
+
+
 Sent = FileChunk | Telemetry | Exited
-Command = Start | Stop | ReadCatalog
+Command = Start | Stop | ReadCatalog | Control
 
 FROM_WORKER: TypeAdapter[Hello | Sent | Reply] = TypeAdapter(
     Annotated[Hello | FileChunk | Telemetry | Exited | Reply, Field(discriminator="type")]
 )
 FROM_GROOM: TypeAdapter[Welcome | Refused | Ack | Command] = TypeAdapter(
-    Annotated[Welcome | Refused | Ack | Start | Stop | ReadCatalog, Field(discriminator="type")]
+    Annotated[Welcome | Refused | Ack | Start | Stop | ReadCatalog | Control, Field(discriminator="type")]
 )
