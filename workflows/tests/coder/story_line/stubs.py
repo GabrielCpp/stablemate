@@ -97,6 +97,8 @@ class _StubFlow(Workflow):
     ask: Any = None
     work: Any = None
     delivery: bool = False
+    always_play: bool = False
+    milestone: str = ""
 
 
 class _Sub:

@@ -13,6 +13,7 @@ from workhorse_workflows.coder.settle.flow import Settle
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.dev.gates import failures
 from workhorse_workflows.coder.dev.report import report_text
+from workhorse_workflows.coder.qa.health import check_book_health
 from workhorse_workflows.coder.qa.qa import Qa
 from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.resolve.resolve import Resolve
@@ -21,6 +22,12 @@ from workhorse_workflows.coder.churn_limit import churn_detector
 from workhorse_workflows.coder.work_item import Item, Outcome, Work
 from workhorse_workflows.coder.story_line.cases import cases_of, close_cases, file_cases, moved_case
 from workhorse_workflows.coder.story_line.proof import run_proof
+from workhorse_workflows.coder.story_line.reconcile import (
+    AMEND_GATE_FILE,
+    amend_gate_text,
+    reconcile_amendment,
+    should_pause,
+)
 from workhorse_workflows.coder.story_line.remark import file_remarks
 from workhorse_workflows.coder.run_branch.branch import (
     held_question,
@@ -55,6 +62,7 @@ class Coder(Workflow):
     target_env: Literal["local", "dev"] = "local"
     base_branch: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
+    pause: str | bool = False
 
     injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 
@@ -104,7 +112,15 @@ class Coder(Workflow):
         self.logger.info("filed %d of %d launch stories", len(filed), len(launch.entries))
         self._check_dependencies(launch.entries, checked.parent)
         self.logger.info("the run works on one branch")
-        return Continue(launch, self.pick).because("the stories are filed")
+        return Continue(launch, self.health).because("the stories are filed")
+
+    def health(self) -> Continue | Await:
+        """Run each covered service book's Core Spine on the base checkout before Story 1."""
+        checked = self.call(check_book_health, str(self.run_dir))
+        if not checked.healthy:
+            detail = "\n\n".join(checked.problems) or "Core Spine book health check failed."
+            return Await(self.run_dir / "book-health.md", detail, self.health).because("book health is red: ask")
+        return Continue(checked, self.pick).because("core spine green")
 
     @staticmethod
     def _held_line(report: SettleReport, branches: list[str]) -> str:
@@ -115,11 +131,18 @@ class Coder(Workflow):
                 return f"{branch} {line}"
         return ""
 
-    def _check_dependencies(self, entries: list[LaunchEntry], base: str) -> None:
+    def _check_dependencies(
+        self, entries: list[LaunchEntry], base: str, prior_done: list[str] | None = None
+    ) -> None:
         """Refuse a story whose dependency is in neither trunk, the base branch nor earlier in the run, before any branch is cut."""
         shared = self.mode != "story"
+        base_earlier = list(prior_done or ()) if shared else []
         for index, entry in enumerate(entries):
-            earlier = [ref for prior in entries[:index] for ref in (prior.slug, prior.id) if ref] if shared else []
+            earlier = (
+                [*base_earlier, *(ref for prior in entries[:index] for ref in (prior.slug, prior.id) if ref)]
+                if shared
+                else []
+            )
             self.call(
                 check_dependencies,
                 entry.id or entry.slug,
@@ -128,13 +151,35 @@ class Coder(Workflow):
                 earlier=earlier,
             )
 
-    def pick(self) -> Continue:
-        """Take the next story off the worklist, or join the run with its base when none is left."""
+    def pick(self) -> Continue | Await:
+        """Take the next story off the worklist, park on the Amend Gate when paused, or join the run with its base when none is left."""
+        if should_pause(self.run_dir, self.pause):
+            checked = self.output(check_launch)
+            return Await(
+                self.run_dir / AMEND_GATE_FILE,
+                amend_gate_text(checked.milestone, checked.branch),
+                self.reconcile,
+            ).because("paused at story boundary")
         taken = self._worklist.claim(1, kind=listing.STORY, strict=True)
         if taken:
             return Continue(None, self.open, work=Work(item=taken[0])).because("a story is left")
         self.logger.info("the worklist is done")
         return Continue(None, self.join).because("no story is left")
+
+    def reconcile(self) -> Continue:
+        """Sync an amended milestone onto the run's book branch, refresh the worklist keeping finished stories, and resume picking."""
+        checked = self.output(check_launch)
+        reconciled = self.call(
+            reconcile_amendment,
+            str(self.run_dir),
+            checked.milestone,
+            self.epic,
+            self.story,
+            checked.branch,
+            self.pause,
+        )
+        self._check_dependencies(reconciled.entries, checked.parent, reconciled.done_refs)
+        return Continue(reconciled, self.pick).because("resumed after amendment")
 
     def _open_story(self, story: str) -> StoryCheckout:
         """Cut the story's branch and worktree from the operator's own checkout, whichever worktree the last story used."""
@@ -254,7 +299,13 @@ class Coder(Workflow):
         opened = self._opened()
         if opened is None:
             return Continue(None, self.ship).because("no story was opened")
-        joined = self.handoff(Join, branch=opened.story_branch)
+        checked = self.output(check_launch)
+        joined = self.handoff(
+            Join,
+            branch=opened.story_branch,
+            always_play=(self.mode != "story"),
+            milestone=(checked.milestone if self.mode == "milestone" else ""),
+        )
         if not joined.reds:
             return Continue(joined, self.ship).because("green on the new base")
         last = self._worklist.items(listing.STORY)[-1]

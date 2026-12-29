@@ -558,7 +558,7 @@ def book_run(
             argv = _run_argv(module, named, copy, target, journeys=mine, fresh=reload, skip=skip, append_qa=append_qa or not first_lap)
             first_lap = False
             reload = False
-            play = play_tool(argv, where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
+            play = play_tool(argv, where, held={**stack_env(root, lease=copy, repo_dir=repo_dir), "OSTLER_BOOK_FAIL_ON_SKIP": "1"})
             what = f"{len(named)} call(s)" if named else f"{len(mine)} journey(s)"
             logger.info("book run of %s over %s exited %d", module, what, play.exit_code)
             if play.exit_code != 0:
@@ -571,7 +571,7 @@ def book_run(
             continue
         target = Path(out_dir) / CELLS_OUT / held
         shutil.rmtree(target, ignore_errors=True)
-        play = play_tool(cells_argv(held, listing, copy, str(target), fresh), where, held=stack_env(root, lease=copy, repo_dir=repo_dir))
+        play = play_tool(cells_argv(held, listing, copy, str(target), fresh), where, held={**stack_env(root, lease=copy, repo_dir=repo_dir), "OSTLER_BOOK_FAIL_ON_SKIP": "1"})
         logger.info("book run of %s over its cells exited %d", held, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{held}:\n{play.output}", timeouts=play.timeouts)
@@ -666,20 +666,7 @@ def commit_service_book(
 
 
 __all__ = [
-    "BOOK_OUT",
-    "CELLS_OUT",
-    "PLAN_FILE",
-    "book_check",
-    "book_dir",
-    "book_plan",
-    "book_modules",
-    "book_run",
-    "commit_service_book",
-    "covered_services",
-    "stamp_books_verified",
-    "play_tool",
-    "said",
-    "story_base_of",
-    "story_reading",
-    "write_qa_plan",
+    "BOOK_OUT", "CELLS_OUT", "PLAN_FILE", "book_check", "book_dir", "book_plan", "book_modules",
+    "book_run", "commit_service_book", "covered_services", "stamp_books_verified", "play_tool",
+    "said", "story_base_of", "story_reading", "write_qa_plan",
 ]

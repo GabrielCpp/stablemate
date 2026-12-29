@@ -6,8 +6,11 @@ import re
 import shutil
 from pathlib import Path
 
+from ostler.layered.shelf import is_layered
+from workhorse_workflows.coder.qa.apps import book_dir, service_package
 from workhorse_workflows.coder.qa.asking import read_books
 from workhorse_workflows.coder.qa.dependents import DEPENDENTS_OUT, play_dependents
+from workhorse_workflows.coder.qa.health import core_spine_entries
 from workhorse_workflows.coder.qa.nodes import AFFECTED_USAGE_EXIT, CELLS_OUT, book_run
 from workhorse_workflows.coder.qa.reports import DISAGREES_EXIT, why_refused
 from workhorse_workflows.coder.review.verdict import by_criterion
@@ -19,6 +22,7 @@ from workhorse_workflows.coder.qa.value import (
     ReviewVerdict,
     StackTarget,
 )
+from workhorse_workflows.kit import find_book_root
 
 REVIEW_FILE = "qa-review.md"
 BASE_FILE = "qa-base.json"
@@ -54,6 +58,7 @@ def play_base(
     reds: list[BaseRed] = []
     unjudged: list[str] = []
     stopped: list[str] = []
+    root = find_book_root(repo_dir)
     read = read_books(logger, services, spec_dir, repo_dir=repo_dir, workspace=workspace, checked=False)
     for name in services:
         plan = read.plans[name]
@@ -61,6 +66,13 @@ def play_base(
             stopped.append(f"{name}: the selection refused the unedited book: {why_refused(plan.output)}")
             continue
         titles, calls = (plan.direct_journeys, plan.direct_only) if plan.direct else (plan.by_journey, plan.only)
+        package = service_package(repo_dir, workspace, name)
+        spine = core_spine_entries(name, root, package=package)
+        if spine:
+            if is_layered(root / book_dir(package, name)):
+                calls = list(dict.fromkeys([*spine, *calls]))
+            else:
+                titles = list(dict.fromkeys([*spine, *titles]))
         cells = read.decisions[name].cells
         if not titles and not calls and not cells:
             continue

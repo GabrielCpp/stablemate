@@ -34,6 +34,7 @@ class CopyStandIn:
             story_slug: str = "",
             story_id: str = "",
             library_dirs: tuple[str, ...] = (),
+            spec_dir: str = "",
         ) -> CopyCheck:
             self.calls.append({"roots": list(roots), "story_slug": story_slug, "story_id": story_id})
             answer, self.result = self.result, self.then

@@ -59,7 +59,7 @@ outcome is a product call: build one only when a criterion or a decision asks fo
 
 ## System Design Shape Contract
 
-The linked system design pages bind the code structure and patterns below. Follow every stated `## Shape` claim, role fill, and cited skill section. Before committing, run `ostler system-design check <system-page>` and fix every finding.
+The linked system design pages bind the code structure and patterns below. Follow every stated `## Shape` claim, role fill, and cited skill section. Before committing, run `ostler system-design check <system-page>` only on `systems/` pages (never on product pages under `products/` or `target/{manuals,features,mockups}/`) and fix every finding.
 
 {{ workhorse_var('design_contract') }}
 {% endif %}
@@ -67,6 +67,10 @@ The linked system design pages bind the code structure and patterns below. Follo
 Build what the pages say at the places this story delivers. Everywhere else, keep what the book says, also where a
 page says otherwise: that place waits for its own story. When a criterion and a page disagree at a place this story
 delivers, build the page and name both sides in `conflicts`. Never edit a system page to settle it.
+
+When this story's `delivers:` lists `target/` units, promote every delivered unit on the run's book branch:
+- Promote delivered `target/{manuals,features,mockups}/` units into `products/<product>/{manuals,features,mockups}/` (or `product/` when `book.home: repo`).
+- Promote delivered `target/systems/` units into `services/<repo>/systems/`. Run `ostler system-design check` only on `systems/` pages, never on product pages.
 
 ## 2. Plan
 
@@ -111,6 +115,8 @@ Update the executable book of {% for name in book_services %}`{{ name }}`{% if n
 
 - Rewrite each entry, core, rule and place the story changes, and add a file for each new one. `service.py`
   lists a new entry. The file's lines in `SOURCES` name every file and function you changed.
+- Update `proving/scenarios.py` (and the book's user journeys) using real UI sign-in through the app's sign-in
+  flow; never use backstage token injection or direct DB login shortcuts on primary user manual scenarios.
 - The book gives each end its core can come to, with the exact text and limit a person meets. The empty value,
   the bound and the refusal also get a test in the service's suite.
 - A line states what the story owes, never what the code happens to do. Never loosen a line to turn a play

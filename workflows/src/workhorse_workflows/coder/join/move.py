@@ -6,14 +6,19 @@ import logging
 import shutil
 from pathlib import Path
 
+from ostler import model as ostler_model
+from ostler.milestone_split import check_split
+from ostler.milestone_target import has_target
 from workhorse_workflows.coder import blueprint
 from workhorse_workflows.coder.join.value import Moved, Played
-from workhorse_workflows.coder.qa.value import StackTarget
+from workhorse_workflows.coder.qa.value import BaseRed, StackTarget
 from workhorse_workflows.coder.qa.base import play_base
 from workhorse_workflows.coder.run_branch import base_branch
-from workhorse_workflows.coder.run_branch.branch import is_artifacts_repo, repo_folders, trunk_tip
+from workhorse_workflows.coder.run_branch.branch import book_worktree, is_artifacts_repo, repo_folders, trunk_tip
 from workhorse_workflows.coder.run_branch.record import PLAY, SETTLE, flag, read_record, set_flag
 from workhorse_workflows.coder.settle.value import Conflict
+from workhorse_workflows.kit import find_book_root, find_repo_root
+from workhorse_workflows.kit.paths import ostler_for
 from workhorse_workflows.kit.worktrees import BranchHeld, checkout_of, ensure_worktree, has_branch
 
 TIPS_FILE = "tips.json"
@@ -103,6 +108,43 @@ def play_branch(
 
 
 @blueprint.node
+def check_final_split(
+    logger: logging.Logger,
+    milestone: str,
+    branch: str = "",
+    repo_dir: str = "",
+) -> Played:
+    """Verify final target-split parity for a `target/` milestone before shipping."""
+    if not milestone:
+        return Played()
+    repo = find_repo_root(repo_dir)
+    book_root = (book_worktree(branch) if branch else None) or find_book_root(repo_dir)
+    found_md = next(iter(sorted(book_root.glob(f"products/*/milestones/{milestone}/milestone.md"))), None)
+    if found_md is not None:
+        overrides: dict[str, Path] = {"milestones": found_md.parent.parent}
+        if (book_root / "epics").is_dir():
+            overrides["epics"] = book_root / "epics"
+        graph = ostler_model.load(book_root, start=repo, root_overrides=overrides)
+    else:
+        graph = ostler_for(repo_dir).graph
+    found = graph.milestone_by_name(milestone)
+    if found is None or not has_target(found.path.parent):
+        return Played()
+    report = check_split(graph, found.name, final=True)
+    for note in report.drift:
+        logger.info("milestone %s prose drift: %s", found.name, note)
+    if report.ok:
+        logger.info("milestone %s final split parity passed", found.name)
+        return Played()
+    logger.warning("milestone %s final split parity failed with %d error(s)", found.name, len(report.errors))
+    reds = [
+        BaseRed(service="milestone", journey=f"check-split --final ({found.name}) #{idx}", report=err)
+        for idx, err in enumerate(report.errors, start=1)
+    ]
+    return Played(reds=reds)
+
+
+@blueprint.node
 def mark_proved(logger: logging.Logger, branch: str, repo_dir: str = "", workspace: str = "") -> None:
     """Record that the branch owes no play in any repository that holds it."""
     for folder in _holding(branch, repo_dir, workspace):
@@ -110,4 +152,4 @@ def mark_proved(logger: logging.Logger, branch: str, repo_dir: str = "", workspa
     logger.info("%s is proved on its base", branch)
 
 
-__all__ = ["mark_proved", "move_branch", "play_branch"]
+__all__ = ["check_final_split", "mark_proved", "move_branch", "play_branch"]

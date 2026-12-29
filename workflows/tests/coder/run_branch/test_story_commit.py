@@ -102,27 +102,46 @@ services: [api]
 """
 
 
-def test_stamp_story_passed_in_mode_b_marks_the_story_in_the_docs_root(
+def test_stamp_story_passed_in_mode_b_marks_the_story_in_the_book_worktree_leaving_trunk_untouched(
     workspace: Workspace,
     tmp_path: Path,
     logger: logging.Logger,
     write: Callable[[Path, str], Path],
     git: Callable[..., subprocess.CompletedProcess],
 ) -> None:
-    story = write(epics_root() / EPIC / "stories" / SLUG / "story.md", STORY_FILE)
+    trunk_story = write(epics_root() / EPIC / "stories" / SLUG / "story.md", STORY_FILE)
     write(epics_root() / EPIC / "epic.md", f"---\ntitle: Epic One\nstatus: active\n---\n\n# Epic One\n\n## Stories\n\n### {SLUG}\n\n- title: Story One\n")
+    git(workspace.artifacts, "add", "-A")
+    git(workspace.artifacts, "commit", "-qm", "seed epic and story")
     trees = cut_run_worktrees(workspace, tmp_path / "trees", "run/coder-t", git)
+    branch_story = trees.artifacts / "epics" / EPIC / "stories" / SLUG / "story.md"
 
     result = story_commit.stamp_story_passed(
-        logger, epic=EPIC, story_slug=SLUG, story_id=SLUG, repo_dir=str(trees.artifacts)
+        logger,
+        epic=EPIC,
+        story_slug=SLUG,
+        story_id=SLUG,
+        story_path=str(trunk_story),
+        repo_dir=str(trees.api),
     )
 
     assert result.stamped
-    assert "QA passed" in story.read_text()
+    assert "QA passed" in branch_story.read_text(encoding="utf-8")
+    assert "QA passed" not in trunk_story.read_text(encoding="utf-8")
+    assert git(workspace.artifacts, "status", "--porcelain").stdout.strip() == ""
+    assert git(trees.artifacts, "status", "--porcelain").stdout.strip() == ""
 
     taken_back = story_commit.unstamp_story(
-        logger, epic=EPIC, story_slug=SLUG, story_id=SLUG, repo_dir=str(trees.artifacts)
+        logger,
+        epic=EPIC,
+        story_slug=SLUG,
+        story_id=SLUG,
+        story_path=str(trunk_story),
+        repo_dir=str(trees.api),
     )
 
     assert taken_back.stamped
-    assert "QA passed" not in story.read_text()
+    assert "QA passed" not in branch_story.read_text(encoding="utf-8")
+    assert "QA passed" not in trunk_story.read_text(encoding="utf-8")
+    assert git(workspace.artifacts, "status", "--porcelain").stdout.strip() == ""
+    assert git(trees.artifacts, "status", "--porcelain").stdout.strip() == ""

@@ -13,6 +13,7 @@ from workhorse_workflows.coder.qa.check import accept_tests, defect_case, hold_t
 from workhorse_workflows.coder.review.comments import record_repair
 from workhorse_workflows.coder.qa.decisions import gaps_text
 from workhorse_workflows.coder.qa.happy_path import happy_path, surface_plan
+from workhorse_workflows.coder.qa.health import with_core_spine
 from workhorse_workflows.coder.qa.proof import verify_qa_proof
 from workhorse_workflows.coder.qa.value import BookReadings, CheckRecord, HappyPath
 from workhorse_workflows.coder.qa.nodes import (
@@ -213,16 +214,21 @@ class Qa(Workflow):
         spec_out = str(Path(self.ctx.spec_dir))
         if surfaces.plays:
             for idx, item in enumerate(surfaces.plays):
-                shown = ", ".join(item.entries) if item.entries else "whole book"
+                entries = (
+                    item.entries
+                    if item.whole
+                    else with_core_spine(item.service, item.entries, self.repo_dir, self.workspace, module=item.module)
+                )
+                shown = ", ".join(entries) if entries else "whole book"
                 target_label = item.module or labels.get(item.service, item.service)
                 self.logger.info("playing %s of %s", shown, target_label, extra={"activity": True})
                 play = self.call(
                     book_run,
                     item.service,
-                    item.entries if surfaces.layered else [],
+                    entries if surfaces.layered else [],
                     target.copy_of(item.service).lease,
                     spec_out,
-                    [] if surfaces.layered else item.entries,
+                    [] if surfaces.layered else entries,
                     idx == 0,
                     module=item.module,
                     append_qa=idx > 0,

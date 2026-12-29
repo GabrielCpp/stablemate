@@ -4,7 +4,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from ostler import registry
+from ostler import crud as ostler_crud, model as ostler_model, registry
+from workhorse._vendor.stablemate_core import books
 from workhorse.pyflow import WorkflowFailed
 from workhorse_workflows.kit.worktrees import main_folder
 from workhorse_workflows.coder.run_branch import commit
@@ -19,6 +20,7 @@ from workhorse_workflows.coder.run_branch.leftover import untouched_since
 from workhorse_workflows.kit import (
     GitError,
     commit_paths,
+    find_book_root,
     find_docs_root,
     find_repo_root,
     open_repo,
@@ -28,14 +30,84 @@ from workhorse_workflows.kit import (
 DONE_STATUS = "QA passed"
 
 
+def _stamp_root(repo_dir: str) -> tuple[Path, Path]:
+    """Return `(target_root, docs_root)`: the run's book worktree when books live in the artifacts repo, else the docs root."""
+    docs_root = find_docs_root(repo_dir)
+    book_root = find_book_root(repo_dir)
+    if books.namespaced(book_root):
+        return book_root, docs_root
+    return docs_root, docs_root
+
+
+def _remap_story_path(
+    story_path: str,
+    docs_root: Path,
+    target_root: Path,
+    *,
+    epic: str = "",
+    slug: str = "",
+) -> str:
+    """Remap an absolute *story_path* under *docs_root* onto *target_root* so artifacts trunk is never mutated."""
+    if docs_root.resolve() == target_root.resolve():
+        return story_path
+    if story_path:
+        try:
+            rel = Path(story_path).resolve().relative_to(docs_root.resolve())
+        except ValueError:
+            return story_path
+        return str(target_root.resolve() / rel)
+    if epic and slug:
+        candidate = target_root.resolve() / "epics" / epic / "stories" / slug / "story.md"
+        if candidate.is_file():
+            return str(candidate)
+    return story_path
+
+
+def _mark_in_root(
+    logger: logging.Logger,
+    root: Path,
+    docs_root: Path,
+    epic: str,
+    slug: str,
+    story_id: str,
+    story_path: str,
+    status: str,
+) -> list[Path]:
+    """Write *status* strictly inside *root* (using `root_overrides` when *root* is an artifacts worktree)."""
+    if docs_root.resolve() == root.resolve():
+        return story_status.mark(root, story_id, status, epic=epic, slug=slug, story_path=story_path, logger=logger)
+    epics_dir = root / "epics"
+    if story_id and epics_dir.is_dir():
+        try:
+            graph = ostler_model.load(root, root_overrides={"epics": epics_dir})
+            res = ostler_crud.set_status(graph, story_id, status)
+        except (OSError, RuntimeError) as exc:
+            logger.info("worktree set-status unavailable for %s (%s) — falling back to story.md", story_id, exc)
+        else:
+            if not res.ok:
+                raise RuntimeError(res.message)
+            if res.paths:
+                return list(res.paths)
+    story_md = Path(story_path) if story_path else epics_dir / epic / "stories" / slug / "story.md"
+    if not story_md.is_file():
+        logger.warning("no story.md at %s — status '%s' NOT recorded", story_md, status)
+        return []
+    return story_status.rewrite_status(story_md, status, logger)
+
+
 def _stamp_status(
-    logger: logging.Logger, root: Path, epic: str, slug: str, story_id: str, story_path: str, status: str
+    logger: logging.Logger,
+    root: Path,
+    docs_root: Path,
+    epic: str,
+    slug: str,
+    story_id: str,
+    story_path: str,
+    status: str,
 ) -> tuple[bool, bool]:
     """Record `status` on the story and commit just that change."""
     before = story_status.current(root, slug, epic=epic, story_path=story_path)
-    written = story_status.mark(
-        root, story_id, status, epic=epic, slug=slug, story_path=story_path, logger=logger
-    )
+    written = _mark_in_root(logger, root, docs_root, epic, slug, story_id, story_path, status)
     if not written:
         logger.warning(
             "status '%s' NOT recorded for %s — it will be re-selected on the next loop",
@@ -46,9 +118,12 @@ def _stamp_status(
     prior = before.strip()
     superseded = bool(prior) and prior not in (registry.DEFAULT_STORY_STATUS, DONE_STATUS)
 
-    gate = story_folder.story_context_path(
-        str(story_status.resolve_story_path(root, epic, slug, story_path))
+    resolved_story = (
+        Path(story_path)
+        if story_path and Path(story_path).is_file()
+        else story_status.resolve_story_path(root, epic, slug, story_path)
     )
+    gate = story_folder.story_context_path(str(resolved_story))
     specs: list[str] = []
     for path in [*written, *([gate] if gate.is_file() else [])]:
         try:
@@ -161,10 +236,11 @@ def stamp_story_passed(
     repo_dir: str = "",
     story_id: str = "",
 ) -> StoryStamped:
-    """Record the story's passing outcome, and commit that one line."""
+    """Record the story's passing outcome in the run's book branch worktree, and commit that one line."""
     slug = story_slug or "story"
-    root = find_docs_root(repo_dir)
-    stamped, superseded = _stamp_status(logger, root, epic, slug, story_id, story_path, DONE_STATUS)
+    root, docs_root = _stamp_root(repo_dir)
+    remapped = _remap_story_path(story_path, docs_root, root, epic=epic, slug=slug)
+    stamped, superseded = _stamp_status(logger, root, docs_root, epic, slug, story_id, remapped, DONE_STATUS)
     return StoryStamped(stamped=stamped, superseded_outcome=superseded)
 
 
@@ -177,11 +253,12 @@ def unstamp_story(
     repo_dir: str = "",
     story_id: str = "",
 ) -> StoryStamped:
-    """Take the passing stamp off a story that goes back to dev, and commit that one line."""
+    """Take the passing stamp off a story that goes back to dev in the run's book branch worktree, and commit that one line."""
     slug = story_slug or "story"
-    root = find_docs_root(repo_dir)
+    root, docs_root = _stamp_root(repo_dir)
+    remapped = _remap_story_path(story_path, docs_root, root, epic=epic, slug=slug)
     stamped, superseded = _stamp_status(
-        logger, root, epic, slug, story_id, story_path, registry.DEFAULT_STORY_STATUS
+        logger, root, docs_root, epic, slug, story_id, remapped, registry.DEFAULT_STORY_STATUS
     )
     return StoryStamped(stamped=stamped, superseded_outcome=superseded)
 
