@@ -156,9 +156,14 @@ python3 <this skill's dir>/scripts/check_page.py <page>
 It exits non-zero and names each line it refuses. It refuses a one-word title, a part
 with no opening paragraph, more than seven parts or points, a point over thirty words,
 a part that links no page, a link that leads nowhere, a page over 900 words of prose
-above Pointers, and any
+above Pointers, `Open Decisions`, and any
 mechanic above Pointers: a code span, a file name, an identifier, a protocol name, a
-status number, a machine timing. The `New decisions` part needs no link. It reads a
+status number, a machine timing. The `New decisions` part needs no link. Links to
+manual use-case headings resolve by `U<n>` or `<PREFIX>-U<n>` anchor (and `[REMOVE]`
+headings resolve with `[REMOVE]` stripped). Target-only pages under `target/manuals/`
+and `target/features/` are checked for heading uniqueness, non-empty steps or removal
+reasons, and live links; `## Epics` and `kind: technical` milestones are exempt from
+prose-only bans. It reads a
 page with a `Context` or an `Acceptance criteria` part as a story, and refuses any
 other part, a list in Context, a Context with no link, more than seven criteria, and
 a criterion that says what stays the same.

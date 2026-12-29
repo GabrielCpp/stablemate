@@ -11,13 +11,51 @@ MIN_INTRO_WORDS = 10
 MIN_TITLE_WORDS = 2
 POINTERS = "pointers"
 NEW_DECISIONS = "new decisions"
+OPEN_DECISIONS = "open decisions"
 FENCED = "a fenced block is code. Move it to the skill or the code it shows."
 MISPLACED = "Pointers is the last section of the page and holds no section of its own."
 ONE_TITLE = "the page starts with one title line, a single top heading."
 MAX_STORY_WORDS = 350
 STORY = ("context", "acceptance criteria", "technical notes")
 MACHINE = frozenset({"dependencies", "fixtures", "implementation status", "epics"})
-FORMAT_TITLES = frozenset({"outcome", "areas", "constraints", "acceptance", "non-goals"})
+FORMAT_TITLES = frozenset(
+    {
+        "outcome",
+        "areas",
+        "constraints",
+        "acceptance",
+        "non-goals",
+        "release boundary",
+        "architecture decisions",
+        "accepted tradeoffs",
+        "user journeys",
+    }
+)
+MILESTONE_LIST_CLOSINGS = frozenset({"non-goals", "accepted tradeoffs", "acceptance"})
+OPEN_DECISIONS_MSG = "Open Decisions must be settled before approval."
+DUPLICATE_UC = "duplicate manual use case {code!r} in the same manual."
+MANUAL_NO_STEPS = "use case {code!r} holds no steps. Write numbered observable steps."
+REMOVE_NO_REASON = "{title!r} is marked [REMOVE] with no reason. State in one line why it is removed."
+EMPTY_TARGET_SECTION = "{title!r} holds no rule text."
+TARGET_NO_SECTIONS = "a target page holds at least one `##` section."
+PART_TITLE = (
+    "the title {title!r} is one word. Name the subject and what the part says of it, "
+    "so a reader can place it alone."
+)
+PAGE_TITLE = "the page title {title!r} is one word. Name the subject and what happens to it."
+OPENING = (
+    "the page opens with a paragraph of two sentences or more: who meets what today, "
+    "what they get, and the parts in order."
+)
+INTRO = "{title!r} opens with no paragraph of at least {limit} words. Say who is in what situation before the points."
+TOO_MANY_POINTS = (
+    "{title!r} holds {count} points, over {limit}. Split the part, or move a group to a child page and link it."
+)
+TOO_MANY_PARTS = "{subject} holds {count} parts, over {limit}. Move groups to child pages and link each."
+CLOSING = "the last part is the closing. Write it as a paragraph that restates the main point, with no list."
+NO_LINK = (
+    "{title!r} links no page. Link the page that decided what this part states, or the child page that details it."
+)
 STORY_PARTS = (
     "a story holds exactly three parts, in order and with no part inside them: Context, Acceptance "
     "criteria, Technical notes. How the product behaves goes to its design page or its book."
@@ -53,6 +91,9 @@ LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 OUTSIDE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
+UC_HEADING = re.compile(r"^((?:[A-Za-z]+-)?U\d+)(?:\.|\s|$)")
+REMOVE_TAG = re.compile(r"\s*\[REMOVE\]\s*$", re.IGNORECASE)
+FRONTMATTER_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$")
 
 MECHANICS = (
     ("a code span", re.compile(r"`[^`]+`")),
@@ -94,3 +135,51 @@ NO_CHANGE = (
     "a criterion states a change: what is new or what must be done. This line says what stays "
     "the same ({text!r}). Leave it out."
 )
+
+
+def split_frontmatter(text: str) -> tuple[dict[str, str], list[tuple[int, str]]]:
+    """Split YAML (`---...---`) or header-style (`key: val\\n---`) frontmatter from numbered body lines."""
+    lines = [line.rstrip() for line in text.splitlines()]
+    numbered = list(enumerate(lines, 1))
+    meta: dict[str, str] = {}
+    if lines[:1] == ["---"] and "---" in lines[1:]:
+        end = lines.index("---", 1)
+        header_lines = lines[1:end]
+        body = numbered[end + 1 :]
+    elif "---" in lines[:20]:
+        end = lines.index("---")
+        candidate = lines[:end]
+        if candidate and all(
+            not line.strip() or FRONTMATTER_KEY.match(line) for line in candidate
+        ):
+            header_lines = candidate
+            body = numbered[end + 1 :]
+        else:
+            return meta, numbered
+    else:
+        return meta, numbered
+    for line in header_lines:
+        match = FRONTMATTER_KEY.match(line)
+        if match:
+            meta[match.group(1).lower()] = match.group(2).strip().strip("'\"")
+    return meta, body
+
+
+def anchor_slug(title: str) -> str:
+    """GitHub-style lowercase slug for a markdown heading title."""
+    kept = re.sub(r"[^\w\- ]", "", LINK.sub(r"\1", title).replace("`", "").lower())
+    return kept.strip().replace(" ", "-")
+
+
+def heading_anchors(title: str) -> set[str]:
+    """Every valid `#anchor` for *title*: slug, `U<n>` / `<PREFIX>-U<n>` code, and `[REMOVE]`-stripped slug."""
+    anchors = {anchor_slug(title)}
+    stripped = title.strip()
+    uc = UC_HEADING.match(stripped)
+    if uc:
+        anchors.add(uc.group(1).lower())
+    if REMOVE_TAG.search(stripped):
+        clean = REMOVE_TAG.sub("", stripped).strip()
+        if clean:
+            anchors.add(anchor_slug(clean))
+    return {anchor for anchor in anchors if anchor}
