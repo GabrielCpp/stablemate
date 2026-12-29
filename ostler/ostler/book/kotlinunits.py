@@ -251,21 +251,36 @@ def _header(tokens: list[Token]) -> tuple[set[str], str, int]:
     return mods, kw, i
 
 
-def _callable_name(tokens: list[Token], start: int, stops: frozenset[str]) -> str:
-    """Read the declared name of a `fun`, `val`, or `var`, skipping optional `<T>` and receiver types."""
-    i, n, name = start, len(tokens), ""
+_DECL_KWS = frozenset({"class", "interface", "object", "fun", "val", "var", "typealias"})
+
+
+def is_expect_decl(text: str) -> bool:
+    """Whether a Kotlin declaration carries `expect` before its declaration keyword."""
+    words = text.split()
+    end = next((i for i, w in enumerate(words) if w in _DECL_KWS), len(words))
+    return "expect" in words[:end]
+
+
+def _callable_parts(tokens: list[Token], start: int, stops: frozenset[str]) -> tuple[str, bool]:
+    """Read `(name, is_extension)` of a `fun`, `val`, or `var`, skipping optional `<T>` and receiver types."""
+    i, n, name, is_ext = start, len(tokens), "", False
     if i < n and tokens[i][1] == "<":
         i = _skip_balanced(tokens, i, "<", ">")
     if i < n and tokens[i][1] == "(":
-        return ""
+        after = _skip_balanced(tokens, i, "(", ")")
+        if after >= n or tokens[after][1] != ".":
+            return "", False
+        i = after
     while i < n and tokens[i][1] not in stops:
         if tokens[i][1] == "<":
             i = _skip_balanced(tokens, i, "<", ">")
             continue
-        if tokens[i][0] == "name":
+        if tokens[i][1] == ".":
+            is_ext = True
+        elif tokens[i][0] == "name":
             name = tokens[i][1]
         i += 1
-    return name
+    return name, is_ext
 
 
 def _split_body(tokens: list[Token], after: int) -> tuple[list[Token], list[Token]]:
@@ -285,11 +300,10 @@ def _split_body(tokens: list[Token], after: int) -> tuple[list[Token], list[Toke
 def _has_body(tokens: list[Token]) -> bool:
     depth = 0
     for kind, text, _ in tokens:
-        if kind != "mark":
-            continue
-        if depth == 0 and text in ("{", "="):
-            return True
-        depth += (text in OPENERS) - (text in CLOSERS)
+        if kind == "mark":
+            if depth == 0 and text in ("{", "="):
+                return True
+            depth += (text in OPENERS) - (text in CLOSERS)
     return False
 
 
@@ -297,14 +311,12 @@ def _text(tokens: list[Token]) -> str:
     return " ".join(tok for _, tok, _ in tokens)
 
 
-def _member_name(kw: str, tokens: list[Token], idx: int) -> str:
+def _member_parts(kw: str, tokens: list[Token], idx: int) -> tuple[str, bool]:
     if kw == "fun":
-        return _callable_name(tokens, idx + 1, frozenset({"(", "{", "="}))
+        return _callable_parts(tokens, idx + 1, frozenset({"(", "{", "="}))
     if kw in ("val", "var"):
-        return _callable_name(tokens, idx + 1, frozenset({":", "=", "by", "{", ";"}))
-    if kw in ("init", "constructor"):
-        return kw
-    return ""
+        return _callable_parts(tokens, idx + 1, frozenset({":", "=", "by", "{", ";"}))
+    return (kw, False) if kw in ("init", "constructor") else ("", False)
 
 
 def _add_type(unit: Unit, tokens: list[Token], mods: set[str], kw: str, idx: int) -> None:
@@ -325,7 +337,7 @@ def _add_type(unit: Unit, tokens: list[Token], mods: set[str], kw: str, idx: int
                 kept.extend(c_head)
                 collect(declarations(c_body), False)
                 continue
-            m_name = _member_name(m_kw, item, m_idx)
+            m_name, _ = _member_parts(m_kw, item, m_idx)
             if m_name:
                 members.append(Symbol(unit.path, f"{name}.{m_name}", _text(item), refs_of(item), member=True, owner=name, receiver="this"))
                 if is_abstract and m_kw in ("fun", "val", "var") and ((in_interface and not _has_body(item)) or "abstract" in m_mods):
@@ -375,8 +387,10 @@ def kotlin_unit(path: str, source: str) -> Unit:
             _add_type(unit, chunk, mods, kw, idx)
         elif kw == "typealias" and idx + 1 < len(chunk) and chunk[idx + 1][0] == "name":
             unit.symbols.append(Symbol(path, chunk[idx + 1][1], _text(chunk), refs_of(chunk)))
-        elif kw in ("fun", "val", "var") and (name := _member_name(kw, chunk, idx)):
-            unit.symbols.append(Symbol(path, name, _text(chunk), refs_of(chunk)))
+        elif kw in ("fun", "val", "var"):
+            name, is_ext = _member_parts(kw, chunk, idx)
+            if name:
+                unit.symbols.append(Symbol(path, name, _text(chunk), refs_of(chunk), receiver="this" if is_ext else ""))
         else:
             rest.extend(chunk)
     unit.symbols.append(Symbol(path, "", _text(rest), refs_of(rest)))

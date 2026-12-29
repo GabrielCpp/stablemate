@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 from ostler.book.codeunits import BUILDERS, DART, GO, KOTLIN, PYTHON, SWIFT, Imported, Symbol, Unit, language_of, meaning
+from ostler.book.kotlinunits import is_expect_decl
 from ostler.book.mentions import TESTS
 from ostler.book.sources import git, ignored
 from ostler.book.swiftunits import swift_scope
@@ -270,43 +271,40 @@ class CodeReach:
             found += [s for s in self.members_of(owner, pkg) if last(s) == taken.name]
         return found
 
+    def _top_level(self, unit: Unit, scope: str, name: str) -> list[Symbol]:
+        return self.by_scope[scope].get(name) or (
+            self.exported(unit, unit.imports[name]) if name in unit.imports and unit.imports[name].name else self.opened(unit, name)
+        )
+
     def named(self, symbol: Symbol) -> Named:
         """The symbols one symbol names outright, and the member names it calls on a value whose type it does not say."""
         if id(symbol) in self.used:
             return self.used[id(symbol)]
-        unit = self.units[symbol.path]
-        scope = self.scope_of(symbol.path)
-        found: list[Symbol] = []
-        called: set[str] = set()
+        unit, scope = self.units[symbol.path], self.scope_of(symbol.path)
         owners = self.by_scope[scope].get(symbol.owner, []) if symbol.owner else []
-        found += owners
-        abstract_owner = any(o.abstract for o in owners)
+        found, called, abstract_owner = [*owners], set[str](), any(o.abstract for o in owners)
+        if unit.language == KOTLIN and not symbol.member and symbol.name and is_expect_decl(symbol.text):
+            found += self.by_scope[scope].get(symbol.name, [])
         for before, name in symbol.refs:
             if not before:
                 own_member = [s for s in self.members_of(symbol.owner, scope) if last(s) == name] if symbol.owner and unit.language in (KOTLIN, SWIFT) else []
-                own = own_member or self.by_scope[scope].get(name)
-                if own:
-                    found += own
-                    if own_member and abstract_owner:
-                        called.add(name)
-                elif name in unit.imports and unit.imports[name].name:
-                    found += self.exported(unit, unit.imports[name])
-                else:
-                    found += self.opened(unit, name)
+                found += own_member or self._top_level(unit, scope, name)
+                if own_member and abstract_owner:
+                    called.add(name)
                 continue
             if symbol.owner and before == symbol.receiver:
-                own = [s for s in self.members_of(symbol.owner, scope) if last(s) == name]
-                found += own
-                if own:
+                if own := [s for s in self.members_of(symbol.owner, scope) if last(s) == name]:
+                    found += own
                     if abstract_owner:
                         called.add(name)
                     continue
-            taken = unit.imports.get(before)
-            if taken is not None:
+            if (taken := unit.imports.get(before)) is not None:
                 inner = f"{taken.module}.{taken.name}".replace("..", ".") if taken.name and unit.language == PYTHON else taken.module
                 if not taken.name or (unit.language == PYTHON and self.scopes_named(unit, inner)):
                     found += self.exported(unit, Imported(inner, name))
                     continue
+            if unit.language == KOTLIN:
+                found += [s for s in self._top_level(unit, scope, name) if not s.member and s.receiver]
             called.add(name)
         self.used[id(symbol)] = Named(tuple({id(s): s for s in found if s is not symbol}.values()), frozenset(called))
         return self.used[id(symbol)]

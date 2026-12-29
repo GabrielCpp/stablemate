@@ -185,7 +185,7 @@ class Mentions:
         self.owned: dict[str, set[str]] = {}
         listed = git(app_root, "ls-files", "--cached", "--others", "--exclude-standard", "--", *roots).splitlines()
         for path in sorted(set(listed)):
-            if path.endswith(SOURCE) and not ignored(path, ignore) and not TESTS.search(path):
+            if path.endswith(SOURCE) and not path.endswith(".gradle.kts") and not ignored(path, ignore) and not TESTS.search(path):
                 self.add(path, read(app_root, path).splitlines())
 
     def add(self, path: str, lines: list[str]) -> None:

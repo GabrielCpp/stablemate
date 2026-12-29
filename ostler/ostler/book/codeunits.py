@@ -80,6 +80,8 @@ def meaning(unit: Unit, symbol: Symbol) -> str:
 
 
 def language_of(path: str) -> str | None:
+    if path.endswith(".gradle.kts"):
+        return None
     return LANGUAGES.get("." + path.rsplit(".", 1)[-1])
 
 

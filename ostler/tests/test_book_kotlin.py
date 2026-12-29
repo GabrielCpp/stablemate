@@ -127,11 +127,15 @@ class HomeScreenTest {
 
 fun iosOnlyTestHelper(): Int = 1
 """,
+    "composeApp/scripts/seed.kts": """val appVersion = "1.0.0"
+""",
     "composeApp/build.gradle.kts": """val appVersion = "1.0.0"
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
 }
+""",
+    "settings.gradle.kts": """rootProject.name = "acme-app"
 """,
 }
 
@@ -249,9 +253,9 @@ def test_kmp_test_paths_are_detected(path: str, is_test: bool) -> None:
 
 def test_kts_and_kt_roundtrip_through_unitstore_and_sources(app: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OSTLER_INDEX_DIR", str(tmp_path / "idx"))
-    kts = unitstore.unit_of("composeApp/build.gradle.kts", APP["composeApp/build.gradle.kts"])
+    kts = unitstore.unit_of("composeApp/scripts/seed.kts", APP["composeApp/scripts/seed.kts"])
     assert {s.name for s in kts.symbols} == {"appVersion", ""}
-    assert unitstore.unit_of("composeApp/build.gradle.kts", APP["composeApp/build.gradle.kts"]) == kts
+    assert unitstore.unit_of("composeApp/scripts/seed.kts", APP["composeApp/scripts/seed.kts"]) == kts
 
     assert sources.defined("suspend fun fetchProfile(id: String): Profile {") == "fetchProfile"
     assert sources.defined("sealed interface UiState {", types=True) == "UiState"
@@ -262,6 +266,92 @@ def test_kts_and_kt_roundtrip_through_unitstore_and_sources(app: Path, tmp_path:
     commit = commit_files(app, {HELPERS: APP[HELPERS].replace('"n=$count"', '"c=$count"')}, "fix: badge")
     assert sources.symbol_commits(str(app), base, f"{HELPERS}::badge") == [commit]
 
-    mentions = Mentions(str(app), ("composeApp/src/commonMain",), ())
+    mentions = Mentions(str(app), ("composeApp", "settings.gradle.kts"), ())
+    assert "composeApp/build.gradle.kts" not in mentions.by_path
+    assert "settings.gradle.kts" not in mentions.by_path
     closure = mentions.closure(HELPERS, "badge")
     assert any(mentions.nodes[idx].name == "HomeScreen" for idx in closure)
+
+
+def test_kotlin_dot_chain_extension_and_expect_actual_and_gradle_kts_exclusion(tmp_path: Path) -> None:
+    from ostler.book.codeunits import KOTLIN, language_of
+
+    assert language_of("build.gradle.kts") is None
+    assert language_of("composeApp/build.gradle.kts") is None
+    assert language_of("settings.gradle.kts") is None
+    assert language_of("scripts/seed.kts") == KOTLIN
+
+    files = {
+        "build.gradle.kts": 'plugins { id("acme") }\n',
+        "settings.gradle.kts": 'rootProject.name = "acme"\n',
+        "composeApp/src/commonMain/kotlin/app/acme/app/App.kt": """package app.acme.app
+
+import app.acme.ui.enableTestTagsAsResourceId
+
+class Modifier {
+    companion object {
+        fun fillMaxSize(): Modifier = Modifier()
+    }
+}
+
+fun AppRoot(): Modifier {
+    val base = Modifier.fillMaxSize()
+    return base.enableTestTagsAsResourceId()
+}
+
+fun ChainedRoot(): Modifier = Modifier.fillMaxSize().enableTestTagsAsResourceId()
+""",
+        "composeApp/src/commonMain/kotlin/app/acme/ui/PlatformSemantics.kt": """package app.acme.ui
+
+import app.acme.app.Modifier
+
+expect fun Modifier.enableTestTagsAsResourceId(): Modifier
+
+fun unrelatedTopLevel(): String = "nope"
+""",
+        "composeApp/src/androidMain/kotlin/app/acme/ui/PlatformSemantics.android.kt": """package app.acme.ui
+
+import app.acme.app.Modifier
+
+actual fun Modifier.enableTestTagsAsResourceId(): Modifier = androidTagHelper(this)
+fun androidTagHelper(m: Modifier): Modifier = m
+""",
+        "composeApp/src/desktopMain/kotlin/app/acme/ui/PlatformSemantics.desktop.kt": """package app.acme.ui
+
+import app.acme.app.Modifier
+
+actual fun Modifier.enableTestTagsAsResourceId(): Modifier = this
+""",
+        "composeApp/src/iosMain/kotlin/app/acme/ui/PlatformSemantics.ios.kt": """package app.acme.ui
+
+import app.acme.app.Modifier
+
+actual fun Modifier.enableTestTagsAsResourceId(): Modifier = this
+""",
+    }
+    git(tmp_path, "init", "-q")
+    commit_files(tmp_path, files, "feat: kmp semantics")
+    reach = CodeReach(str(tmp_path), "HEAD")
+
+    assert "build.gradle.kts" not in reach.units
+    assert "settings.gradle.kts" not in reach.units
+
+    expected_semantics = {
+        "composeApp/src/commonMain/kotlin/app/acme/ui/PlatformSemantics.kt::enableTestTagsAsResourceId",
+        "composeApp/src/androidMain/kotlin/app/acme/ui/PlatformSemantics.android.kt::enableTestTagsAsResourceId",
+        "composeApp/src/androidMain/kotlin/app/acme/ui/PlatformSemantics.android.kt::androidTagHelper",
+        "composeApp/src/desktopMain/kotlin/app/acme/ui/PlatformSemantics.desktop.kt::enableTestTagsAsResourceId",
+        "composeApp/src/iosMain/kotlin/app/acme/ui/PlatformSemantics.ios.kt::enableTestTagsAsResourceId",
+    }
+    for entry in ("ChainedRoot", "AppRoot"):
+        got = set(reach.reach("composeApp/src/commonMain/kotlin/app/acme/app/App.kt", entry).symbols)
+        assert expected_semantics <= got
+        assert "composeApp/src/commonMain/kotlin/app/acme/ui/PlatformSemantics.kt::unrelatedTopLevel" not in got
+
+    from_expect = set(
+        reach.reach(
+            "composeApp/src/commonMain/kotlin/app/acme/ui/PlatformSemantics.kt",
+            "enableTestTagsAsResourceId",
+        ).symbols
+    )
+    assert expected_semantics <= from_expect
