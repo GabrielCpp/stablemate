@@ -18,9 +18,16 @@ import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import IO, Any
 
+from ostler_qa_device_io import (
+    _adb_serial,
+    _run,
+    adb_swipe,
+    phone_platform,
+    screenshot as screenshot,
+    uiautomator_dump,
+)
 from ostler_qa_elements import device_name_pattern
 from ostler_qa_hierarchy_schema import call_hierarchy_tool, schema_to_hierarchy
 from ostler_qa_settle import ANNOUNCED_ROLES, Reading
@@ -109,10 +116,6 @@ SCAN_MARGIN_S = 2.0
 
 RESTORE_READ_S = 10.0
 
-SWIPE_TIMEOUT_S = 15.0
-
-SWIPE_HOLD_S = 0.3
-
 
 def role_for(class_name: str) -> str:
     """The role a widget class implies, or `""` when it implies none."""
@@ -160,17 +163,6 @@ def _element(attributes: dict[str, str], bounds: str) -> list[dict[str, Any]]:
         {"selector": selector, "tag": class_name, "role": role, "ownRole": role, "name": name, "bbox": dict(box)}
         for selector in selectors
     ]
-
-
-def _run(command: list[str], *, timeout: float) -> str:
-    done = subprocess.run(  # noqa: S603 - fixed argv, built from the constants above
-        command, capture_output=True, text=True, timeout=timeout, check=False
-    )
-    if done.returncode != 0:
-        raise RuntimeError(
-            f"{' '.join(command)} exited {done.returncode}: {(done.stderr or done.stdout).strip()}"
-        )
-    return done.stdout
 
 
 def maestro_elements(*, udid: str = "", timeout: float = 120.0) -> list[dict[str, Any]]:
@@ -327,13 +319,6 @@ def _launch_maestro() -> subprocess.Popen[str]:
     )
 
 
-def _adb_serial(timeout: float) -> str:
-    """The phone `maestro test` drives: the one the stack's bring-up chose, else the one `adb get-serialno` names."""
-    if not os.environ.get("STABLEMATE_PHONE") and shutil.which("adb") is None:
-        raise RuntimeError("the adb CLI is not installed on this machine")
-    return os.environ.get("STABLEMATE_PHONE") or _run(["adb", "get-serialno"], timeout=timeout).strip()
-
-
 class ResidentReader:
     """Reads the device hierarchy through one `maestro mcp` process kept for the run, started on the first read."""
 
@@ -408,15 +393,6 @@ def resident_reader(timeout: float) -> str:
 def release_device() -> None:
     """Stop the resident maestro, so a flow that runs next owns the device alone."""
     RESIDENT.shutdown()
-
-
-def adb_swipe(x: int, y0: int, y1: int) -> None:
-    """Drag from (x, y0) to (x, y1) and hold still before lifting, so the list does not fling past the drag."""
-    moves = [f"input motionevent MOVE {x} {y0 + (y1 - y0) * step // 4}" for step in range(1, 5)]
-    command = "; ".join(
-        [f"input motionevent DOWN {x} {y0}", *moves, f"sleep {SWIPE_HOLD_S:g}", f"input motionevent UP {x} {y1}"]
-    )
-    _run(["adb", "shell", command], timeout=SWIPE_TIMEOUT_S)
 
 
 Bounds = tuple[int, int, int, int]
@@ -716,6 +692,8 @@ class DeviceScreen:
         return DeviceReading(nodes, lambda: self._beyond(nodes, deadline))
 
     def _beyond(self, viewport: list[DeviceNode], deadline: float) -> list[DeviceNode]:
+        if self._swiper is adb_swipe and phone_platform() == "ios":
+            return []
         signature = viewport_signature(viewport)
         if self._cache is not None and self._cache[0] == signature:
             return self._cache[1]
@@ -730,12 +708,7 @@ class DeviceScreen:
 
 def uiautomator_elements(*, udid: str = "", timeout: float = 120.0) -> list[dict[str, Any]]:
     """The screen's elements from `uiautomator dump` — Android, where Maestro does not reach."""
-    if shutil.which("adb") is None:
-        raise RuntimeError("the adb CLI is not installed on this machine")
-    adb = ["adb"] + (["-s", udid] if udid else [])
-    remote = "/sdcard/ostler-vet-hierarchy.xml"
-    _run([*adb, "shell", "uiautomator", "dump", remote], timeout=timeout)
-    return parse_uiautomator(_run([*adb, "exec-out", "cat", remote], timeout=timeout))
+    return parse_uiautomator(uiautomator_dump(udid=udid, timeout=timeout))
 
 
 def parse_uiautomator(raw: str) -> list[dict[str, Any]]:
@@ -767,24 +740,3 @@ def scan(*, source: str = "maestro", udid: str = "") -> tuple[dict[str, Any], li
             "in the foreground on the device?"
         )
     return frame_for(elements), elements
-
-
-def screenshot(path: Path, *, udid: str = "", timeout: float = 120.0) -> Path:
-    """Photograph the device screen, whichever device is attached."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if shutil.which("adb") is not None:
-        command = ["adb"] + (["-s", udid] if udid else []) + ["exec-out", "screencap", "-p"]
-        done = subprocess.run(  # noqa: S603 - fixed argv
-            command, capture_output=True, timeout=timeout, check=False
-        )
-        if done.returncode == 0 and done.stdout:
-            path.write_bytes(done.stdout)
-            return path
-    if shutil.which("xcrun") is not None:
-        _run(
-            ["xcrun", "simctl", "io", udid or "booted", "screenshot", str(path)], timeout=timeout
-        )
-        return path
-    raise RuntimeError(
-        "no device screenshot tool is installed: adb (Android) or xcrun simctl (iOS simulator)"
-    )

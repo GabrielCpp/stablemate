@@ -187,7 +187,7 @@ stops a run's process group with os.killpg, sending SIGTERM and then SIGKILL. Ex
 "ostler/ostler/qa/drivers.py" = 1098
 "ostler/ostler/qa/harness/ostler_qa_browser.py" = 960
 "ostler/ostler/qa/harness/ostler_qa_elements.py" = 446
-"ostler/ostler/qa/harness/ostler_qa_hierarchy.py" = 791
+"ostler/ostler/qa/harness/ostler_qa_hierarchy.py" = 742
 "ostler/ostler/qa/plan.py" = 485
 "ostler/ostler/qa/report.py" = 758
 "ostler/ostler/qa/run.py" = 416
