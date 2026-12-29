@@ -71,7 +71,11 @@ def contract_pages(folder: Path) -> list[Path]:
 
 
 def journeys(folder: Path) -> list[Journey]:
-    """The journeys of the milestone in *folder*: one per journey page, or one per `###` of `## User Journeys`."""
+    """The journeys of the milestone in *folder*: `target/manuals/` use cases, one per journey page, or one per `###` of `## User Journeys`."""
+    from ostler import milestone_target
+
+    if milestone_target.has_target(folder):
+        return milestone_target.target_journeys(folder)
     if is_by_area(folder):
         return [_paged(page) for area in area_folders(folder) for page in journey_pages(area)]
     page = folder / registry.MILESTONE_FILE

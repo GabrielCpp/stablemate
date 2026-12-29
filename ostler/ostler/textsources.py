@@ -125,9 +125,9 @@ def _designs(start: Path) -> Iterator[Document]:
             yield Document(MANUALS if manual else SYSTEMS, path, "manual" if manual else DESIGN, name=path.relative_to(home).as_posix())
     kept = books.manuals_home(start)
     if kept is not None:
-        artifacts = core_config.resolve_artifacts_dir()
+        base = kept.parents[2]
         for path in markdown_under(kept):
-            yield Document(MANUALS, path, "manual", name=path.relative_to(artifacts).as_posix())
+            yield Document(MANUALS, path, "manual", name=path.relative_to(base).as_posix())
 
 
 def _docs(graph: Graph, start: Path) -> Iterator[Document]:

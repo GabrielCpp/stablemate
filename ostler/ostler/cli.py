@@ -15,7 +15,7 @@ from typing import Callable
 
 import yaml
 
-from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, path as path_mod, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
+from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
 from ostler import checks as checks_mod, mcp as mcp_mod, vet as vet_mod, artifact as artifact_mod, qa as qa_mod, index as index_mod, textindex as textindex_mod
 from ostler.hybrid import commands as index_commands
 from ostler import textanswers, textrows
@@ -172,6 +172,7 @@ def _build_parser() -> argparse.ArgumentParser:
     crm.add_argument("--title", required=True)
     crm.add_argument("--source-items", default="", dest="source_items")
     crm.add_argument("--technical", action="store_true", help="a milestone that removes debt and changes nothing a person sees")
+    crm.add_argument("--target", action="store_true", help="scaffold target/{manuals,features,mockups}/ and sync services/<repo>/product.yml")
     crm.add_argument("--json", action="store_true")
     crb = crs.add_parser("backlog-item", help="file a record on the Register, as `backlog add`")
     _record_flags(crb)
@@ -317,18 +318,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bll.add_argument("--status", default="")
     bll.add_argument("--json", action="store_true")
 
-    ml = sub.add_parser("milestone", help="manage milestone backlog ownership")
-    mls = ml.add_subparsers(dest="op", required=True)
-    mlss = mls.add_parser("set-source-items")
-    mlss.add_argument("name")
-    mlss.add_argument("ids", nargs="+")
-    mle = mls.add_parser(
-        "epics",
-        help="set a milestone's epics in coding order, stored by id, and rewrite its `## Epics` section",
-    )
-    mle.add_argument("name", help="the milestone, by folder name or id")
-    mle.add_argument("epics", nargs="*",
-                     help="each epic by id, folder or slug; none re-resolves the list the milestone holds")
+    milestone_cli.register_milestone_parser(sub)
 
     write_parent = argparse.ArgumentParser(add_help=False)
     write_parent.add_argument(
@@ -1304,6 +1294,7 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
                 graph, args.name, args.title,
                 [ids_mod.resolve(graph, item) for item in _split(args.source_items)],
                 technical=args.technical,
+                target=args.target,
             )
         elif args.what == "backlog-item":
             res = register_mod.filing_result(_file_person(graph, args))
@@ -1386,14 +1377,8 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
         if args.json:
             return _emit([r.model_dump() for r in shown], True)
         return _emit(register_mod.listing(shown), False)
-    if c == "milestone" and args.op == "epics":
-        return _result(crud.set_milestone_epics(graph, args.name, args.epics or None))
     if c == "milestone":
-        return _result(crud.set_milestone_source_items(
-            graph,
-            args.name,
-            [ids_mod.resolve(graph, item) for item in args.ids],
-        ))
+        return milestone_cli.dispatch_milestone(graph, args, emit_result=_result)
     if c == "path":
         try:
             if args.what == "spec":

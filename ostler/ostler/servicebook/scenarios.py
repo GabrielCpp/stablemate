@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ostler import markdown
+from ostler._vendor.stablemate_core import books as core_books
 from ostler.servicebook import words
 from ostler.servicebook.loading import Book, BookError, Library
 
@@ -63,7 +64,12 @@ def case_named(line: str) -> tuple[str, str] | None:
 
 def read_manual(path: Path, page: str) -> tuple[UseCase, ...]:
     """The use cases of one manual. A manual that says it has some and gives none that can be read is refused."""
-    lines = path.read_text(encoding="utf-8").splitlines()
+    return read_manual_text(path.read_text(encoding="utf-8"), page)
+
+
+def read_manual_text(text: str, page: str) -> tuple[UseCase, ...]:
+    """Parse one manual's use cases from *text*."""
+    lines = text.splitlines()
     cases: list[_Open] = []
     now: _Open | None = None
     for line in lines:
@@ -108,9 +114,51 @@ def _take(now: _Open, line: str) -> None:
         now.into.append("")
 
 
+def _product_repos(library: Library, repository: str) -> list[str]:
+    """*repository* plus every sibling repository bound to the same product via `product.yml`."""
+    repos = [repository]
+    if product := core_books.repo_product(library.root, repository):
+        repos.extend(repo for repo in core_books.product_repositories(library.root, product) if repo != repository)
+    return repos
+
+
+def _product_siblings(library: Library, repository: str) -> list[str]:
+    """Every service book of *repository* plus sibling repositories bound to the same product via `product.yml`."""
+    found: list[str] = []
+    for repo in _product_repos(library, repository):
+        found.extend(mod for mod in library.siblings(repo) if mod not in found)
+    return found
+
+
+def _played_keys(book: Book, manual: str) -> tuple[str, ...]:
+    """The manual reference keys a scenario matches across its own repository and product siblings."""
+    prefix = f"services/{book.repository}/"
+    if manual.startswith(prefix):
+        return (manual, manual.removeprefix(prefix))
+    if manual.startswith(("products/", "services/")):
+        return (manual,)
+    return (manual, f"{prefix}{manual}")
+
+
 def manuals(library: Library, repository: str) -> list[tuple[Path, str]]:
-    folder = library.root / "services" / repository
-    return [(path, path.relative_to(folder).as_posix()) for path in sorted(folder.glob("systems/*/manuals/**/*.md")) if path.name != "index.md"]
+    found: list[tuple[Path, str]] = []
+    for repo in _product_repos(library, repository):
+        folder = library.root / "services" / repo
+        base = folder if repo == repository else library.root
+        found.extend(
+            (path, path.relative_to(base).as_posix())
+            for path in sorted(folder.glob("systems/*/manuals/**/*.md"))
+            if path.name != "index.md"
+        )
+    if product := core_books.repo_product(library.root, repository):
+        pmanuals = library.root / "products" / product / "manuals"
+        if pmanuals.is_dir():
+            found.extend(
+                (path, path.relative_to(library.root).as_posix())
+                for path in sorted(pmanuals.glob("**/*.md"))
+                if path.name != "index.md"
+            )
+    return found
 
 
 def use_cases(library: Library, repository: str) -> tuple[list[UseCase], list[str]]:
@@ -131,18 +179,24 @@ def of_book(book: Book) -> list[type[words.Journey]]:
 
 def homes(library: Library, repository: str) -> list[str]:
     """The books that answer for the use cases: a person meets a product on its screens, when it has any."""
-    books = [each for each in map(library.book, library.siblings(repository)) if each.service.entries and not each.vendor]
+    books = [each for each in map(library.book, _product_siblings(library, repository)) if each.service.entries and not each.vendor]
     paged = [each.module for each in books if any(entry.kind in ("page", "desktop", "mobile") for entry in each.service.entries)]
     return paged or [each.module for each in books]
 
 
 def unwritten(library: Library, book: Book) -> tuple[list[UseCase], list[str]]:
-    """The use cases no book of the repository has a scenario for, and the manuals that cannot be read."""
+    """The use cases no book of the repository or its product siblings has a scenario for, and unreadable manuals."""
     cases, refused = use_cases(library, book.repository)
     if not cases:
         return [], refused
-    played = {each.manual for module in library.siblings(book.repository) for each in of_book(library.book(module))}
-    return [each for each in cases if each.at not in played], refused
+    played = {
+        key
+        for module in _product_siblings(library, book.repository)
+        for sibling in (library.book(module),)
+        for each in of_book(sibling)
+        for key in _played_keys(sibling, each.manual)
+    }
+    return [each for each in cases if not (set(_played_keys(book, each.at)) & played)], refused
 
 
 def unplayed(library: Library, book: Book) -> Iterator[str]:
@@ -293,9 +347,11 @@ def scenarios(library: Library, book: Book, *, write: bool = False) -> int:
     made = draft(book, left) if write and left and mine else None
     broken = [*refused, *faults(library, book)]
     by_case: dict[str, list[str]] = {}
-    for module in library.siblings(book.repository):
-        for each in of_book(library.book(module)):
-            by_case.setdefault(each.manual, []).append(f"{module}.{each.__name__}")
+    for module in _product_siblings(library, book.repository):
+        sibling = library.book(module)
+        for each in of_book(sibling):
+            for key in _played_keys(sibling, each.manual):
+                by_case.setdefault(key, []).append(f"{module}.{each.__name__}")
     for case in cases:
         if played := by_case.get(case.at):
             print(f"{case.at}  {', '.join(played)}")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from ostler import markdown, milestone_areas, registry
+from ostler import markdown, milestone_areas, milestone_target, registry
 from ostler._vendor.stablemate_core import books
 from ostler.finding import Finding
 from ostler.model import Graph, Milestone, read_doc, required_section_problems
@@ -86,18 +86,24 @@ def check_milestone(graph: Graph, milestone: Milestone) -> list[Finding]:
     if not milestone.path.is_file():
         return []
     folder = milestone.path.parent
-    by_area = milestone_areas.is_by_area(folder)
+    by_target = milestone_target.has_target(folder)
+    by_area = not by_target and milestone_areas.is_by_area(folder)
     if milestone.kind == registry.MILESTONE_TECHNICAL:
         sections = registry.TECHNICAL_MILESTONE_SECTIONS
+    elif by_target:
+        sections = registry.MILESTONE_TARGET_SECTIONS
     else:
         sections = registry.MILESTONE_BY_AREA_SECTIONS if by_area else registry.MILESTONE_SECTIONS
     found = _missing_sections(graph, milestone, milestone.path, sections)
-    if by_area:
+    if by_target:
+        found += milestone_target.validate_target_milestone(graph, milestone, service_books(graph))
+    elif by_area:
         found += _area_findings(graph, milestone)
     for page in milestone_areas.contract_pages(folder):
         found += _open_decisions(graph, milestone, page)
         found += _dangling_links(graph, page)
-    found += _journey_findings(graph, folder)
+    if not by_target:
+        found += _journey_findings(graph, folder)
     if milestone.status in BLOCKING_STATUSES:
         return found
     return [replace(fd, severity="warn") for fd in found]

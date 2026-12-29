@@ -72,7 +72,15 @@ def book_plays(module: str, entries: Iterable[Any]) -> list[Play]:
     """The scenarios of a service book, each under the address its use case has in a search."""
     parts = module.split(".")
     folder = "/".join(parts[:2] if len(parts) > 2 else parts[:1])
-    return [Play(f"{folder}/{entry.address}", f"{module}:{entry.name}", entry.lines[0]) for entry in entries if entry.kind == PLAY]
+    return [
+        Play(
+            entry.address if entry.address.startswith(("products/", "services/")) else f"{folder}/{entry.address}",
+            f"{module}:{entry.name}",
+            entry.lines[0],
+        )
+        for entry in entries
+        if entry.kind == PLAY
+    ]
 
 
 def _text(section: markdown.Section) -> str:

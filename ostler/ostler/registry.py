@@ -95,6 +95,11 @@ MILESTONE_BY_AREA_SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec(MILESTONE_AREAS_HEADING, filled=True),
     SectionSpec("Non-Goals", filled=True),
 )
+MILESTONE_TARGET_SECTIONS: tuple[SectionSpec, ...] = (
+    SectionSpec("Outcome", filled=True),
+    SectionSpec("Release Boundary", filled=True),
+    SectionSpec("Non-Goals", filled=True),
+)
 MILESTONE_TECHNICAL = "technical"
 TECHNICAL_MILESTONE_SECTIONS: tuple[SectionSpec, ...] = (
     SectionSpec("Outcome", filled=True),

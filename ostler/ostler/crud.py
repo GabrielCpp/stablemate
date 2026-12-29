@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from ostler import ids, markdown, milestones as milestones_mod, model, path as path_mod, registry, select
+from ostler import ids, markdown, milestone_target, milestones as milestones_mod, model, path as path_mod, registry, select
 from ostler.model import Epic, Graph, Story
 from ostler.result import Result
 
@@ -116,45 +116,35 @@ def dump_frontmatter(fm: dict) -> str:
 
 
 def create_milestone(
-    graph: Graph, name: str, title: str, source_items: list[str] | None = None, *, technical: bool = False,
+    graph: Graph, name: str, title: str, source_items: list[str] | None = None,
+    *, technical: bool = False, target: bool = False,
 ) -> Result:
-    """Create ``<milestones>/NNNN-<slug>/milestone.md`` with a generated id; the folder's number carries its order. A *technical* one removes debt and has no area."""
+    """Create ``<milestones>/NNNN-<slug>/milestone.md`` with a generated id; ``target=True`` scaffolds `target/{manuals,features,mockups}/`."""
     mroot = graph.doc_roots["milestones"]
     if mroot.parent.name == "-":
         return Result(False, "run from the code repository the milestone is for (`ostler -C <repo>`)")
-    existing = graph.milestone_by_name(name)
-    if existing is not None:
+    if (existing := graph.milestone_by_name(name)) is not None:
         return Result(False, f"milestone '{existing.name}' already exists")
     if registry.epic_seq(name) is None:
         taken = [d.name for d in mroot.iterdir() if d.is_dir()] if mroot.is_dir() else []
         name = registry.epic_dir_name(registry.next_epic_seq(taken), name)
-    folder = mroot / name
-    path = folder / registry.MILESTONE_FILE
+    folder, path = mroot / name, mroot / name / registry.MILESTONE_FILE
     if folder.exists():
         return Result(False, f"milestone '{name}' already exists")
     eid = ids.allocate(graph)
     fm = {
-        "type": "milestone",
-        "id": eid,
-        "title": title,
-        "status": registry.MILESTONE_DEFAULT_STATUS,
+        "type": "milestone", "id": eid, "title": title, "status": registry.MILESTONE_DEFAULT_STATUS,
         **({"kind": registry.MILESTONE_TECHNICAL} if technical else {}),
-        "dependsOn": [],
-        "sourceItems": source_items or [],
-        "epics": [],
+        "dependsOn": [], "sourceItems": source_items or [], "epics": [],
     }
-    sections = registry.TECHNICAL_MILESTONE_SECTIONS if technical else registry.MILESTONE_BY_AREA_SECTIONS
-    stubs = "".join(f"\n## {spec.heading}\n" for spec in sections)
-    text = f"---\n{dump_frontmatter(fm)}---\n# {title}\n{stubs}"
-    folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return Result(
-        True,
-        f"created milestone '{name}' ({eid})",
-        [path],
-        entity_id=eid,
-        entity_name=name,
+    sections = (
+        registry.TECHNICAL_MILESTONE_SECTIONS if technical
+        else registry.MILESTONE_TARGET_SECTIONS if target else registry.MILESTONE_BY_AREA_SECTIONS
     )
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\n{dump_frontmatter(fm)}---\n# {title}\n" + "".join(f"\n## {s.heading}\n" for s in sections), encoding="utf-8")
+    extra = milestone_target.scaffold_target(folder, graph) if target and not technical else []
+    return Result(True, f"created milestone '{name}' ({eid})", [path, *extra], entity_id=eid, entity_name=name)
 
 
 def set_milestone_source_items(

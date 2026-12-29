@@ -150,15 +150,42 @@ def book_root(graph: Graph) -> Path:
     return books.book_home(graph.code or graph.root)
 
 
+def _target_folders_for(code: Path) -> list[Path]:
+    from ostler import milestone_target
+
+    mroot = books.milestones_home(code)
+    if mroot is None or not mroot.is_dir():
+        return []
+    return [
+        d for d in sorted(mroot.iterdir())
+        if d.is_dir() and milestone_target.has_target(d)
+        and (not (d / "milestone.md").is_file() or str((read_doc(d / "milestone.md").frontmatter or {}).get("status") or "") != "superseded")
+    ]
+
+
+def _validate_target(entry: str, folders: list[Path]) -> str | None:
+    from ostler import milestone_target
+
+    if not folders:
+        return f"`delivers:` entry `{entry}` names a target unit, and no milestone has a `target/` folder"
+    errs = [milestone_target.validate_target_entry(folder, entry) for folder in folders]
+    return None if any(err is None for err in errs) else f"`delivers:` entry {errs[0]}"
+
+
 def faults(frontmatter: Mapping, code: Path) -> list[str]:
-    """What is wrong with a story's `delivers:` list: it is missing, or an entry leads nowhere. Code with no design page owes no list."""
-    if not books.systems_home(code).is_dir():
+    """What is wrong with a story's `delivers:` list: it is missing, or an entry leads nowhere. Code with no design page or target milestone owes no list."""
+    target_folders = _target_folders_for(code)
+    if not books.systems_home(code).is_dir() and not target_folders:
         return []
     if not isinstance(frontmatter.get("delivers"), list):
         return ["the front matter has no `delivers:` list: name each place of a manual or a design page the story makes true, "
                 f"as {FORM}, or write `delivers: []` when it changes none"]
     pages, found = Pages(books.book_home(code)), []
     for entry in entries(frontmatter):
+        if entry.startswith("target/"):
+            if err := _validate_target(entry, target_folders):
+                found.append(err)
+            continue
         try:
             pages.place(entry)
         except NoSuchPlace as error:
@@ -169,6 +196,8 @@ def faults(frontmatter: Mapping, code: Path) -> list[str]:
 def deliveries(graph: Graph, pages: Pages) -> Iterator[Delivery]:
     """Each place each story delivers. An entry that leads nowhere is left to `check`."""
     for epic, story, entry in _written(graph):
+        if entry.startswith("target/"):
+            continue
         try:
             yield Delivery(story, epic, pages.place(entry))
         except NoSuchPlace:
@@ -183,12 +212,81 @@ def _written(graph: Graph) -> Iterator[tuple[str, Story, str]]:
                     yield epic.name, story, entry
 
 
+def _check_target_delivery(
+    entry: str,
+    folders: list[Path],
+    units_cache: dict[Path, object],
+    target_owners: dict[tuple[Path, str, str, int], Story],
+    epic: str,
+    story: Story,
+    findings: list[Finding],
+) -> None:
+    from ostler import milestone_target
+
+    matched_folder: Path | None = None
+    matched_steps: set[str] = set()
+    first_err = ""
+    for folder in folders:
+        try:
+            units = units_cache.get(folder)
+            if units is None:
+                units = milestone_target.extract_target_units(folder)
+                units_cache[folder] = units
+        except BookError as exc:
+            first_err = first_err or str(exc)
+            continue
+        assert isinstance(units, milestone_target.TargetUnits)
+        ms, _, _, _, errs = milestone_target.expand_target_entry(entry, units)
+        if not errs:
+            matched_folder, matched_steps = folder, ms
+            break
+        first_err = first_err or errs[0]
+    if matched_folder is None:
+        err_msg = (
+            f"`delivers:` entry {first_err}"
+            if first_err
+            else f"`delivers:` entry `{entry}` names a target unit, and the story's milestone has no `target/` folder"
+        )
+        findings.append(Finding(
+            "error", "unknown-delivery", f"story '{story.slug}' delivers a place that is not there: {err_msg}",
+            epic, story.slug, path=story.path, line=1, suggestion="name an existing unit under `target/`"))
+        return
+    for key in sorted(matched_steps):
+        page_uc, num_s = key.rsplit(" step ", 1)
+        page, code = page_uc.split("#", 1)
+        step_num = int(num_s)
+        other = target_owners.setdefault((matched_folder, page, code, step_num), story)
+        if other is not story:
+            findings.append(Finding(
+                "error", "step-delivered-twice",
+                f"stories '{other.slug}' and '{story.slug}' both deliver {Place(page, code, (step_num,))}",
+                epic, story.slug, path=story.path, line=1, suggestion="leave the step to one story"))
+            return
+
+
 def check(graph: Graph, findings: list[Finding]) -> None:
     """Refuse an open story's entry that leads nowhere, and a use case step two open stories deliver."""
+    from ostler import milestone_target
+
     pages = Pages(book_root(graph))
+    active_target = [m.path.parent for m in graph.milestones if m.status != "superseded" and milestone_target.has_target(m.path.parent)]
+    epic_milestones: dict[str, list[Milestone]] = {}
+    for m in graph.milestones:
+        for ref in m.epics:
+            resolved = graph.epic_by_ref(ref)
+            epic_milestones.setdefault(resolved.name if resolved is not None else ref, []).append(m)
+    units_cache: dict[Path, object] = {}
     owners: dict[tuple[str, str, int], Story] = {}
+    target_owners: dict[tuple[Path, str, str, int], Story] = {}
     for epic, story, entry in _written(graph):
         if is_done(story.status):
+            continue
+        if entry.startswith("target/"):
+            folders = (
+                [m.path.parent for m in epic_milestones[epic] if m.status != "superseded" and milestone_target.has_target(m.path.parent)]
+                if epic in epic_milestones else active_target
+            )
+            _check_target_delivery(entry, folders, units_cache, target_owners, epic, story, findings)
             continue
         try:
             place = pages.place(entry)
@@ -224,13 +322,52 @@ def promised(graph: Graph, milestone: Milestone, pages: Pages) -> list[Place]:
     return [place for page in named if page and (pages.root / page).is_file() for place in pages.promises(page)]
 
 
+def _milestone_epic_names(graph: Graph, milestone: Milestone) -> set[str]:
+    names: set[str] = set()
+    for ref in milestone.epics:
+        resolved = graph.epic_by_ref(ref)
+        names.add(resolved.name if resolved is not None else ref)
+    return names
+
+
+def _target_gaps(graph: Graph, milestone: Milestone) -> list[Place]:
+    from ostler import milestone_target
+
+    folder = milestone.path.parent
+    if not milestone_target.has_target(folder):
+        return []
+    try:
+        units = milestone_target.extract_target_units(folder)
+    except BookError:
+        return []
+    epic_names = _milestone_epic_names(graph, milestone)
+    cov_ms, cov_mr, cov_fs, cov_mk = set[str](), set[str](), set[str](), set[str]()
+    for epic_name, _story, entry in _written(graph):
+        if epic_name in epic_names and entry.startswith("target/"):
+            ms, mr, fs, mk, _ = milestone_target.expand_target_entry(entry, units)
+            cov_ms |= ms
+            cov_mr |= mr
+            cov_fs |= fs
+            cov_mk |= mk
+    by_case: dict[tuple[str, str], list[int]] = {}
+    for key in sorted(units.manual_steps - cov_ms):
+        page_uc, num_s = key.rsplit(" step ", 1)
+        page, code = page_uc.split("#", 1)
+        by_case.setdefault((page, code), []).append(int(num_s))
+    found = [Place(page, code, run) for (page, code), nums in sorted(by_case.items()) for run in _runs(tuple(sorted(nums)))]
+    for group in (units.manual_removals - cov_mr, units.feature_sections - cov_fs, units.mockup_units - cov_mk):
+        found.extend(Place(*item.split("#", 1)) for item in sorted(group))
+    return found
+
+
 def planned(graph: Graph, milestone: Milestone) -> list[Delivery]:
     """Each place an open story of the milestone's epics delivers."""
-    return [each for each in deliveries(graph, Pages(book_root(graph))) if each.open and each.epic in milestone.epics]
+    epic_names = _milestone_epic_names(graph, milestone)
+    return [each for each in deliveries(graph, Pages(book_root(graph))) if each.open and each.epic in epic_names]
 
 
 def gaps(graph: Graph, milestone: Milestone) -> list[Place]:
-    """Each place of the milestone's linked pages that no story delivers, open or done."""
+    """Each place of the milestone's linked pages (and `target/` units) that no story delivers, open or done."""
     pages = Pages(book_root(graph))
     told = list(deliveries(graph, pages))
     found: list[Place] = []
@@ -242,6 +379,7 @@ def gaps(graph: Graph, milestone: Milestone) -> list[Place]:
         given = {step for each in same for step in each.steps}
         left = tuple(step for step in place.steps if step not in given)
         found += [Place(place.page, place.anchor, run) for run in _runs(left)]
+    found.extend(_target_gaps(graph, milestone))
     return found
 
 

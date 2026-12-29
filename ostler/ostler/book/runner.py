@@ -32,6 +32,7 @@ from ostler.book.owners import Owners
 from ostler.book.pageanswers import answering
 from ostler.book.outcome import CannotReach, Done, Outcome, Refusal, Unreachable
 from ostler.book.screen import Interaction
+from ostler.book.strict import cannot_arrange_step, enforce_result
 from ostler.book.surface import Surface
 from ostler.book.tapping import Deliveries, Landings
 
@@ -48,26 +49,26 @@ def agree(model: Outcome, app: Outcome) -> bool:
     return isinstance(app, Done)
 
 
-def walk(journey: type[Journey], model: Model, surface: Surface, limit_s: float = FIRST_LIMIT_S) -> JourneyResult:
+def walk(journey: type[Journey], model: Model, surface: Surface, limit_s: float = FIRST_LIMIT_S, *, fail_on_skip: bool | None = None) -> JourneyResult:
     """Takes the journey on a model and a surface already in step, whatever the journeys before it left behind, for at most `limit_s`."""
     result = JourneyResult(journey, surface.name)
     baseline = model.rows()
     seen: dict[int, Seen] = {}
     if Calling.skips(journey, model, result):
-        return result
+        return enforce_result(result, fail_on_skip=fail_on_skip)
     Gating.prepare(journey, model, surface)
     if Owners.pending:
         Owners.world(surface)
     Owners.journey()
     Allowed.begin(limit_s)
     for given in Allowed.steps(result, journey.given):
-        result.steps.append(attempt(given, model, surface, baseline, seen))
-        if result.steps[-1].skipped:
+        result.steps.append(attempt(given, model, surface, baseline, seen, fail_on_skip=fail_on_skip))
+        if not result.steps[-1].ok or result.steps[-1].skipped:
             break
     try:
         if result.ok and not result.skipped:
             for step in Allowed.steps(result, journey().steps(model.today)):
-                result.steps.append(attempt(step, model, surface, baseline, seen))
+                result.steps.append(attempt(step, model, surface, baseline, seen, fail_on_skip=fail_on_skip))
                 if not result.steps[-1].ok or result.steps[-1].skipped:
                     break
     finally:
@@ -79,7 +80,7 @@ def walk(journey: type[Journey], model: Model, surface: Surface, limit_s: float 
         Gating.finish()
         Calling.finish()
     result.state = model.describe()
-    return result
+    return enforce_result(result, fail_on_skip=fail_on_skip)
 
 
 def crash_note(crash: BaseException) -> str:
@@ -89,7 +90,7 @@ def crash_note(crash: BaseException) -> str:
 
 
 def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object, ...] = (),
-            seen: dict[int, Seen] | None = None) -> StepResult:
+            seen: dict[int, Seen] | None = None, *, fail_on_skip: bool | None = None) -> StepResult:
     """Takes one step on both sides and turns anything that escapes into a failed step. The step's text is read before it is taken: a fixture moves on with later steps."""
     text = str(step)
     at = offset(surface)
@@ -99,7 +100,7 @@ def attempt(step: object, model: Model, surface: Surface, baseline: tuple[object
     except Unhealthy:
         raise
     except CannotArrange as cannot:
-        result = StepResult(step, None, None, model.rows(), (), True, f"skipped: {cannot.reason}", skipped=cannot.reason)
+        result = cannot_arrange_step(step, model.rows(), cannot.reason, fail_on_skip=fail_on_skip)
     except (Undeclared, OffShape) as outside:
         result = StepResult(step, None, None, model.rows(), (), False, f"the app answered outside the book: {outside}")
     except BookError as wrong:
@@ -139,9 +140,9 @@ def list_faults(surface: Surface) -> list[str]:
     return list(cast(Callable[[], Iterable[str]], ask)()) if callable(ask) else []
 
 
-def blocked(journey: type[Journey], surface: Surface, reason: str) -> JourneyResult:
+def blocked(journey: type[Journey], surface: Surface, reason: str, *, fail_on_skip: bool | None = None) -> JourneyResult:
     result = JourneyResult(journey, surface.name)
-    result.steps.append(StepResult("arrange", None, None, (), (), True, f"skipped: {reason}", text="arrange", skipped=reason))
+    result.steps.append(cannot_arrange_step("arrange", (), reason, text="arrange", fail_on_skip=fail_on_skip))
     return result
 
 
