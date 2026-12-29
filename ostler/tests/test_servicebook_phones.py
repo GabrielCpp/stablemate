@@ -93,7 +93,7 @@ class Handset:
     """A phone whose app asks for a sign-in until a person picks their account."""
 
     def __init__(self, app_id: str = "") -> None:
-        self.at, self.held, self.done = "welcome", "", [app_id]
+        self.at, self.held, self.done, self.serial = "welcome", "", [app_id], ""
 
     def nodes(self) -> list[Node]:
         return [Node("", (name,), kind, (0, 50 * at, 300, 50 * at + 40), True, name) for at, (name, kind) in enumerate(SCREENS[self.at])]
@@ -247,7 +247,7 @@ def test_the_app_is_installed_once_and_put_away_at_the_end(phone: Any) -> None:
     page = phone.pages.window(phone.account).page
     phone.pages.window(phone.account)
     phone.pages.close()
-    assert page.done == ["com.example.desk", "start", "welcome", "install", "stop"]
+    assert page.done == ["com.example.desk", "start", "welcome", "install", "reverse", "stop"]
 
 
 def test_a_stack_that_names_no_package_file_says_so(phone: Any) -> None:

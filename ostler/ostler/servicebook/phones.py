@@ -14,6 +14,7 @@ from ostler.book.framed import Head, Message
 from ostler.book.nodes import Node
 from ostler.book.proxy import Proxy, Recording
 from ostler.book.screen import Component
+from ostler.qa import android, phones as qa_phones
 from ostler.servicebook import signing, words
 from ostler.servicebook.apps import Apps, component
 from ostler.servicebook.around import AroundPhone
@@ -146,6 +147,13 @@ class Phones(Apps):
                 asked = [each.on for each in signing.way_in(self.player, door, of) if each.on is not None]
                 self.parts += [part for each in asked for part in each.parts().values() if part not in self.parts]
         device = Phone(str(told["app"]))
+        emulator = str(told.get("emulator") or "").strip()
+        if emulator and not android.ready(device.serial):
+            spec = qa_phones.PhoneSpec(
+                app_id=str(told["app"]),
+                platforms={"android": qa_phones.PlatformApp(app=str(told.get("apk") or ""), virtual=emulator)},
+            )
+            device.serial = qa_phones.boot(spec, qa_phones.Tools()).id
         device.start()
         device.welcome_browser()
         self.device = device
@@ -171,6 +179,8 @@ class Phones(Apps):
                     self.proxies.remove(held)
                 self.proxies.append(Proxy(port, target, Overheard(base, self.hear)).start())
                 self.proxies[-1].unplug(self.player.entries.offline)
+                if self.device is not None:
+                    self.device.adb("reverse", f"tcp:{port}", f"tcp:{port}")
 
     def hear(self, answer: Answered | Lost, content: str) -> None:
         """Keeps an answer the app got. What the phone's browser loads to draw a page is no call of the app."""
