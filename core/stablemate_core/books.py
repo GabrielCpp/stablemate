@@ -10,6 +10,7 @@ from . import config
 from .manifest import load_manifest, locate_manifest
 
 MOVE_GUIDE = "docs/guide/moving-a-book-to-the-artifacts-folder.md"
+PRODUCT_BINDING_FILE = "product.yml"
 
 
 class UnmovedBook(config.ConfigError):
@@ -176,7 +177,63 @@ def product_home(start: Path, artifacts: Path | None = None) -> Path | None:
     product = book_product(start)
     if product is None:
         return None
-    return (artifacts or config.resolve_artifacts_dir()) / "products" / product
+    if artifacts is not None:
+        return artifacts / "products" / product
+    root = config.resolve_artifacts_dir() if book_in_repo(start) else book_home(start)
+    return root / "products" / product
+
+
+def repo_product(book_root: Path, repository: str) -> str | None:
+    """The product bound to ``services/<repository>/product.yml`` under *book_root*, or None."""
+    binding = book_root / "services" / repository / PRODUCT_BINDING_FILE
+    if not binding.is_file():
+        return None
+    for raw in binding.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        if key.strip() == "product":
+            raw_val = value.strip()
+            if raw_val and raw_val[0] in ("'", '"'):
+                quote = raw_val[0]
+                end = raw_val.find(quote, 1)
+                cleaned = raw_val[1:end].strip() if end != -1 else raw_val.strip(quote).strip()
+            else:
+                cleaned = raw_val.split("#", 1)[0].strip()
+            return cleaned or None
+    return None
+
+
+def product_repositories(book_root: Path, product: str) -> list[str]:
+    """Every repository folder under ``book_root/services/`` bound to *product*, sorted."""
+    services = book_root / "services"
+    if not services.is_dir():
+        return []
+    return sorted(
+        folder.name
+        for folder in services.iterdir()
+        if folder.is_dir() and repo_product(book_root, folder.name) == product
+    )
+
+
+def sync_repo_product(start: Path, *, book_root: Path | None = None) -> Path | None:
+    """Write ``services/<repo>/product.yml`` from ``agents.yml``'s ``book.product`` when the repository's services folder exists."""
+    product = book_product(start)
+    if not product:
+        return None
+    root = book_root or book_home(start)
+    if not namespaced(root):
+        return None
+    repo_dir = root / "services" / folder_in(root, config.repository_name(start))
+    if not repo_dir.is_dir():
+        return None
+    binding = repo_dir / PRODUCT_BINDING_FILE
+    wanted = f"product: {product}\n"
+    if binding.is_file() and binding.read_text(encoding="utf-8") == wanted:
+        return binding
+    binding.write_text(wanted, encoding="utf-8")
+    return binding
 
 
 def milestones_home(start: Path, artifacts: Path | None = None) -> Path | None:
