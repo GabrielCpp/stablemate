@@ -313,7 +313,7 @@ def test_target_parsing_edge_cases(tmp_path: Path) -> None:
     assert [j.slug for j in journeys] == ["auth-u0"]
 
     # Reversed range rejected
-    _, _, _, _, errs = milestone_target.expand_target_entry("target/manuals/auth#U0 steps 2-1", units)
+    _, _, _, _, _, errs = milestone_target.expand_target_entry("target/manuals/auth#U0 steps 2-1", units)
     assert any("invalid" in e for e in errs)
 
     # Broken active manual is NOT silently swallowed

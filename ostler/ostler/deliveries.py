@@ -236,7 +236,7 @@ def _check_target_delivery(
             first_err = first_err or str(exc)
             continue
         assert isinstance(units, milestone_target.TargetUnits)
-        ms, _, _, _, errs = milestone_target.expand_target_entry(entry, units)
+        ms, _, _, _, _, errs = milestone_target.expand_target_entry(entry, units)
         if not errs:
             matched_folder, matched_steps = folder, ms
             break
@@ -341,21 +341,19 @@ def _target_gaps(graph: Graph, milestone: Milestone) -> list[Place]:
     except BookError:
         return []
     epic_names = _milestone_epic_names(graph, milestone)
-    cov_ms, cov_mr, cov_fs, cov_mk = set[str](), set[str](), set[str](), set[str]()
+    cov = [set[str]() for _ in range(5)]
     for epic_name, _story, entry in _written(graph):
         if epic_name in epic_names and entry.startswith("target/"):
-            ms, mr, fs, mk, _ = milestone_target.expand_target_entry(entry, units)
-            cov_ms |= ms
-            cov_mr |= mr
-            cov_fs |= fs
-            cov_mk |= mk
+            for acc, got in zip(cov, milestone_target.expand_target_entry(entry, units)[:5], strict=True):
+                acc |= got
+    cov_ms, cov_mr, cov_fs, cov_mk, cov_ss = cov
     by_case: dict[tuple[str, str], list[int]] = {}
     for key in sorted(units.manual_steps - cov_ms):
         page_uc, num_s = key.rsplit(" step ", 1)
         page, code = page_uc.split("#", 1)
         by_case.setdefault((page, code), []).append(int(num_s))
     found = [Place(page, code, run) for (page, code), nums in sorted(by_case.items()) for run in _runs(tuple(sorted(nums)))]
-    for group in (units.manual_removals - cov_mr, units.feature_sections - cov_fs, units.mockup_units - cov_mk):
+    for group in (units.manual_removals - cov_mr, units.feature_sections - cov_fs, units.system_sections - cov_ss, units.mockup_units - cov_mk):
         found.extend(Place(*item.split("#", 1)) for item in sorted(group))
     return found
 

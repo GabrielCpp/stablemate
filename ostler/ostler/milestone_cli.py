@@ -88,7 +88,7 @@ def dispatch_milestone(
             sys.stdout.write(
                 f"{report.milestone}: {status} — {report.story_count} story(s), "
                 f"{report.manual_steps} manual unit(s), {report.feature_sections} feature section(s), "
-                f"{report.mockup_units} mockup unit(s)\n"
+                f"{report.system_sections} system section(s), {report.mockup_units} mockup unit(s)\n"
             )
             for err in report.errors:
                 sys.stdout.write(f"  - {err}\n")

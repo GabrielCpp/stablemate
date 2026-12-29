@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
+from ostler._vendor.stablemate_core import books
 from ostler.milestone_target import (
     FEATURES_SUBDIR,
     MANUALS_SUBDIR,
     MOCKUPS_SUBDIR,
+    SYSTEMS_SUBDIR,
     TARGET_DIR,
     active_cases_text,
     feature_sections_from_text,
     target_features,
     target_manuals,
     target_mockups,
+    target_systems,
 )
 from ostler.servicebook.loading import BookError
 from ostler.servicebook.scenarios import UseCase, plain, read_manual
@@ -99,7 +103,7 @@ def _snapshot_texts(files: dict[str, str]) -> dict[str, str]:
                     continue
                 for idx, step_text in enumerate(_step_texts(uc), start=1):
                     units[f"{stem}#{uc.code} step {idx}"] = f"{uc.wants} :: {step_text}"
-        elif kind == FEATURES_SUBDIR and rel.endswith(".md") and Path(rel).name != "index.md":
+        elif kind in (FEATURES_SUBDIR, SYSTEMS_SUBDIR) and rel.endswith(".md") and Path(rel).name != "index.md":
             page_rel = Path(rel).with_suffix("").as_posix()
             active, removed = feature_sections_from_text(text)
             for slug, body in active.items():
@@ -115,7 +119,7 @@ def _snapshot_texts(files: dict[str, str]) -> dict[str, str]:
 def _disk_target_files(folder: Path) -> dict[str, str]:
     root = folder / TARGET_DIR
     found: dict[str, str] = {}
-    for path in (*target_manuals(folder), *target_features(folder), *target_mockups(folder)):
+    for path in (*target_manuals(folder), *target_features(folder), *target_systems(folder), *target_mockups(folder)):
         found[path.relative_to(root).as_posix()] = path.read_text(encoding="utf-8")
     return found
 
@@ -162,12 +166,50 @@ def changed_target_units(folder: Path, run_branch: str) -> tuple[list[str], str]
     return sorted(changed), ""
 
 
-def check_final_parity(folder: Path) -> tuple[list[str], list[str]]:
-    """Verify promoted `products/<product>/{manuals,features,mockups}/` matches `folder/target/` structurally.
+def _resolve_promoted_system(book_root: Path, system_roots: Sequence[Path], rel: Path) -> Path | None:
+    """Locate the promoted system page matching `target/systems/<rel>` under `services/<repo>/systems/`."""
+    if len(rel.parts) >= 2:
+        explicit = book_root / "services" / rel.parts[0] / SYSTEMS_SUBDIR / Path(*rel.parts[1:])
+        if explicit.is_file():
+            return explicit
+    for sys_root in system_roots:
+        candidate = sys_root / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _check_section_parity(
+    rel_label: str,
+    kind_label: str,
+    active: dict[str, str],
+    removed: set[str],
+    promoted: Path | None,
+    errors: list[str],
+    drift: list[str],
+) -> None:
+    if promoted is None or not promoted.is_file():
+        if active:
+            errors.append(f"final parity: missing promoted {kind_label} page `{rel_label}.md`")
+        return
+    live_active, _ = feature_sections_from_text(promoted.read_text(encoding="utf-8"))
+    for slug in sorted(removed):
+        if slug in live_active:
+            errors.append(f"final parity: removed {kind_label} section `{rel_label}#{slug}` still exists in promoted page")
+    for slug, want_body in sorted(active.items()):
+        if slug not in live_active:
+            errors.append(f"final parity: missing promoted {kind_label} section `{rel_label}#{slug}`")
+        elif _norm(want_body) != _norm(live_active[slug]):
+            drift.append(f"prose drift in promoted `{rel_label}#{slug}`")
+
+
+def check_final_parity(folder: Path, *, system_roots: Sequence[Path] = ()) -> tuple[list[str], list[str]]:
+    """Verify promoted `products/<product>/` and `services/<repo>/systems/` match `folder/target/` structurally.
 
     Returns `(errors, drift)` where *errors* are structural parity failures and *drift* notes prose differences.
     """
     product_root = folder.parents[1]
+    book_root = folder.parents[3] if len(folder.parents) > 3 else folder.parents[-1]
     errors: list[str] = []
     drift: list[str] = []
 
@@ -206,21 +248,19 @@ def check_final_parity(folder: Path) -> tuple[list[str], list[str]]:
     target_root = folder / TARGET_DIR
     for md in target_features(folder):
         rel = md.relative_to(target_root)
-        promoted = product_root / rel
         active, removed = feature_sections_from_text(md.read_text(encoding="utf-8"))
-        if not promoted.is_file():
-            if active:
-                errors.append(f"final parity: missing promoted feature page `{rel.as_posix()}`")
-            continue
-        live_active, _ = feature_sections_from_text(promoted.read_text(encoding="utf-8"))
-        for slug in sorted(removed):
-            if slug in live_active:
-                errors.append(f"final parity: removed feature section `{rel.with_suffix('').as_posix()}#{slug}` still exists in promoted page")
-        for slug, want_body in sorted(active.items()):
-            if slug not in live_active:
-                errors.append(f"final parity: missing promoted feature section `{rel.with_suffix('').as_posix()}#{slug}`")
-            elif _norm(want_body) != _norm(live_active[slug]):
-                drift.append(f"prose drift in promoted `{rel.with_suffix('').as_posix()}#{slug}`")
+        _check_section_parity(rel.with_suffix("").as_posix(), "feature", active, removed, product_root / rel, errors, drift)
+
+    candidates = list(dict.fromkeys([
+        *system_roots,
+        *(book_root / "services" / repo / SYSTEMS_SUBDIR for repo in books.product_repositories(book_root, product_root.name)),
+    ]))
+    sys_target_root = target_root / SYSTEMS_SUBDIR
+    for md in target_systems(folder):
+        rel = md.relative_to(sys_target_root)
+        active, removed = feature_sections_from_text(md.read_text(encoding="utf-8"))
+        promoted = _resolve_promoted_system(book_root, candidates, rel)
+        _check_section_parity(f"{SYSTEMS_SUBDIR}/{rel.with_suffix('').as_posix()}", "system", active, removed, promoted, errors, drift)
 
     for html in target_mockups(folder):
         promoted = product_root / MOCKUPS_SUBDIR / html.name

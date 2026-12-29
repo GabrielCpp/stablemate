@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from ostler._vendor.stablemate_core import books
 from ostler.milestone_parity import changed_target_units, check_final_parity
 from ostler.milestone_target import (
     TARGET_DIR,
@@ -31,6 +33,7 @@ class SplitReport:
     story_count: int
     errors: tuple[str, ...] = ()
     drift: tuple[str, ...] = ()
+    system_sections: int = 0
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -38,6 +41,7 @@ class SplitReport:
             "ok": self.ok,
             "manual_steps": self.manual_steps,
             "feature_sections": self.feature_sections,
+            "system_sections": self.system_sections,
             "mockup_units": self.mockup_units,
             "story_count": self.story_count,
             "errors": list(self.errors),
@@ -206,6 +210,7 @@ def check_split(
     cov_mr: set[str] = set()
     cov_fs: set[str] = set()
     cov_mk: set[str] = set()
+    cov_ss: set[str] = set()
     step_owner: dict[tuple[str, str, int], str] = {}
 
     for rec in stories:
@@ -213,7 +218,7 @@ def check_split(
         for entry in rec.delivers:
             if not entry.startswith(f"{TARGET_DIR}/"):
                 continue
-            ms, mr, fs, mk, errs = expand_target_entry(entry, units)
+            ms, mr, fs, mk, ss, errs = expand_target_entry(entry, units)
             errors.extend(f"{lbl}: {e}" for e in errs)
             for key in sorted(ms):
                 page_uc, num_s = key.rsplit(" step ", 1)
@@ -227,11 +232,13 @@ def check_split(
             cov_mr |= mr
             cov_fs |= fs
             cov_mk |= mk
+            cov_ss |= ss
 
     for label, expected, got in (
         ("manual step", units.manual_steps, cov_ms),
         ("manual removal", units.manual_removals, cov_mr),
         ("feature section", units.feature_sections, cov_fs),
+        ("system section", units.system_sections, cov_ss),
         ("mockup unit", units.mockup_units, cov_mk),
     ):
         for missing in sorted(expected - got):
@@ -260,7 +267,8 @@ def check_split(
                 )
 
     if final:
-        parity_errors, drift = check_final_parity(folder)
+        sys_roots: list[Path] = [books.systems_home(graph.code)] if graph.code is not None else []
+        parity_errors, drift = check_final_parity(folder, system_roots=sys_roots)
         errors.extend(parity_errors)
 
     return SplitReport(
@@ -272,6 +280,7 @@ def check_split(
         story_count=len(stories),
         errors=tuple(errors),
         drift=tuple(drift),
+        system_sections=len(units.system_sections),
     )
 
 

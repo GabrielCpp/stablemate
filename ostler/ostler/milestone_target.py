@@ -18,6 +18,7 @@ TARGET_DIR = "target"
 MANUALS_SUBDIR = "manuals"
 FEATURES_SUBDIR = "features"
 MOCKUPS_SUBDIR = "mockups"
+SYSTEMS_SUBDIR = "systems"
 
 _DELIVERS_MANUAL = re.compile(
     r"^(target/manuals/[^#\s]+)#((?:[A-Z]+-)?U\d+)(?:\s+steps?\s+(\d+)(?:-(\d+))?)?$"
@@ -36,6 +37,7 @@ class TargetUnits:
     manual_removals: frozenset[str] = frozenset()
     feature_sections: frozenset[str] = frozenset()
     mockup_units: frozenset[str] = frozenset()
+    system_sections: frozenset[str] = frozenset()
 
 
 def _slugify(text: str) -> str:
@@ -74,10 +76,16 @@ def target_mockups(folder: Path) -> list[Path]:
     return sorted(p for p in base.glob("*.html") if p.is_file()) if base.is_dir() else []
 
 
+def target_systems(folder: Path) -> list[Path]:
+    """Every target system architecture page under `<milestone>/target/systems/`."""
+    base = folder / TARGET_DIR / SYSTEMS_SUBDIR
+    return sorted(p for p in base.rglob("*.md") if p.is_file() and p.name != "index.md") if base.is_dir() else []
+
+
 def scaffold_target(folder: Path, graph: Graph) -> list[Path]:
-    """Create `<milestone>/target/{manuals,features,mockups}/` and sync `services/<repo>/product.yml`."""
+    """Create `<milestone>/target/{manuals,features,mockups,systems}/` and sync `services/<repo>/product.yml`."""
     created: list[Path] = []
-    for sub in (MANUALS_SUBDIR, FEATURES_SUBDIR, MOCKUPS_SUBDIR):
+    for sub in (MANUALS_SUBDIR, FEATURES_SUBDIR, MOCKUPS_SUBDIR, SYSTEMS_SUBDIR):
         (folder / TARGET_DIR / sub).mkdir(parents=True, exist_ok=True)
     if graph.code is not None:
         binding = books.sync_repo_product(graph.code)
@@ -192,6 +200,7 @@ def extract_target_units(folder: Path) -> TargetUnits:
     manual_steps: set[str] = set()
     manual_removals: set[str] = set()
     feature_sections: set[str] = set()
+    system_sections: set[str] = set()
     mockup_units: set[str] = set()
     target_root = folder / TARGET_DIR
 
@@ -207,11 +216,12 @@ def extract_target_units(folder: Path) -> TargetUnits:
             for idx in range(1, count + 1):
                 manual_steps.add(f"{stem}#{uc.code} step {idx}")
 
-    for md in target_features(folder):
-        rel = md.relative_to(target_root).with_suffix("").as_posix()
-        active, removed = feature_sections_from_text(md.read_text(encoding="utf-8"))
-        for slug in (*active, *removed):
-            feature_sections.add(f"{TARGET_DIR}/{rel}#{slug}")
+    for pages, bucket in ((target_features(folder), feature_sections), (target_systems(folder), system_sections)):
+        for md in pages:
+            rel = md.relative_to(target_root).with_suffix("").as_posix()
+            active, removed = feature_sections_from_text(md.read_text(encoding="utf-8"))
+            for slug in (*active, *removed):
+                bucket.add(f"{TARGET_DIR}/{rel}#{slug}")
 
     for html in target_mockups(folder):
         stem = f"{TARGET_DIR}/{MOCKUPS_SUBDIR}/{html.stem}"
@@ -227,15 +237,15 @@ def extract_target_units(folder: Path) -> TargetUnits:
         manual_removals=frozenset(manual_removals),
         feature_sections=frozenset(feature_sections),
         mockup_units=frozenset(mockup_units),
+        system_sections=frozenset(system_sections),
     )
 
 
-def expand_target_entry(entry: str, units: TargetUnits) -> tuple[set[str], set[str], set[str], set[str], list[str]]:
+def expand_target_entry(
+    entry: str, units: TargetUnits
+) -> tuple[set[str], set[str], set[str], set[str], set[str], list[str]]:
     """Expand one `target/...` delivers entry into concrete units or an error."""
-    ms: set[str] = set()
-    mr: set[str] = set()
-    fs: set[str] = set()
-    mk: set[str] = set()
+    ms, mr, fs, mk, ss = set[str](), set[str](), set[str](), set[str](), set[str]()
     errs: list[str] = []
     if hit := _DELIVERS_MANUAL.match(entry):
         prefix, code, first_s, last_s = hit.group(1), hit.group(2), hit.group(3), hit.group(4)
@@ -265,6 +275,11 @@ def expand_target_entry(entry: str, units: TargetUnits) -> tuple[set[str], set[s
             fs.add(entry)
         else:
             errs.append(f"unknown target feature section `{entry}`")
+    elif entry.startswith(f"{TARGET_DIR}/{SYSTEMS_SUBDIR}/"):
+        if entry in units.system_sections:
+            ss.add(entry)
+        else:
+            errs.append(f"unknown target system section `{entry}`")
     elif entry.startswith(f"{TARGET_DIR}/{MOCKUPS_SUBDIR}/"):
         if entry in units.mockup_units:
             mk.add(entry)
@@ -272,7 +287,7 @@ def expand_target_entry(entry: str, units: TargetUnits) -> tuple[set[str], set[s
             errs.append(f"unknown target mockup unit `{entry}`")
     else:
         errs.append(f"unrecognized target delivery `{entry}`")
-    return ms, mr, fs, mk, errs
+    return ms, mr, fs, mk, ss, errs
 
 
 def expand_target_pattern(entry: str, units: TargetUnits) -> tuple[set[str], set[str]]:
@@ -302,7 +317,7 @@ def validate_target_entry(folder: Path, entry: str) -> str | None:
         units = extract_target_units(folder)
     except BookError as exc:
         return str(exc)
-    _, _, _, _, errs = expand_target_entry(entry, units)
+    _, _, _, _, _, errs = expand_target_entry(entry, units)
     return errs[0] if errs else None
 
 
@@ -311,14 +326,16 @@ def validate_target_milestone(graph: Graph, milestone: Milestone, known_books: s
     folder = milestone.path.parent
     findings: list[Finding] = []
     manuals = target_manuals(folder)
-    if not manuals and not target_features(folder):
+    features = target_features(folder)
+    systems = target_systems(folder)
+    if not manuals and not features and not systems:
         rel = _rel(graph, milestone.path)
         findings.append(
-            Finding("error", "milestone-target-empty", f"{rel}: `target/` holds no manual or feature page", path=rel, line=1, ref=milestone.name)
+            Finding("error", "milestone-target-empty", f"{rel}: `target/` holds no manual, feature, or system page", path=rel, line=1, ref=milestone.name)
         )
         return findings
 
-    for page in (*manuals, *target_features(folder)):
+    for page in (*manuals, *features, *systems):
         rel = _rel(graph, page)
         if read_doc(page).find_section("Open Decisions") is not None:
             findings.append(
