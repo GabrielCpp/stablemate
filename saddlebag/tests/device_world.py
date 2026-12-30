@@ -3,54 +3,61 @@
 from __future__ import annotations
 
 import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from saddlebag.devices import commands, fleet
+from saddlebag.devices import commands, fleet, replacing
 from saddlebag.devices.link import Link, Logins, Unreachable
 from saddlebag.devices.network import Device, Network
-from saddlebag.devices.onepassword import FOUND, LOST, REPLACED, Item
-from saddlebag.devices.places import GITHUB, DeviceError
+from saddlebag.devices.places import DeviceError
 from saddlebag.devices.wheel import Wheel
+from saddlebag.ssh.key import KeptKey
 
 SIGN_IN = "nobody is signed in"
 
 
+def bare(public: str) -> str:
+    return " ".join(public.split()[:2])
+
+
 def public_of(private: str) -> str:
-    return f"ssh-ed25519 {private.removeprefix('private-')}"
+    return bare(KeptKey.parse(private).public_line("agents@saddlebag"))
 
 
 @dataclass
 class World:
-    """Every machine, the 1Password vault and the GitHub account of one operator."""
+    """Every machine of one operator, with its own SSH server authorized keys and keyring."""
 
     machines: dict[str, Machine] = field(default_factory=dict)
-    items: list[Item] = field(default_factory=list)
-    github: set[str] = field(default_factory=set)
-    may_change_github: bool = True
     done: list[str] = field(default_factory=list)
     present: str = "here"
+    state_dir: Path = field(default_factory=lambda: Path(tempfile.mkdtemp()))
 
     @property
     def here(self) -> Machine:
         """The machine the operator sits at."""
         return self.machines[self.present]
 
+    def state_path(self, machine: str | None = None) -> Path:
+        return self.state_dir / f"{machine or self.present}.json"
+
     def lets_in(self, key: str | None, where: str) -> bool:
         if key is None:
             return False
-        accepts = self.github if where == GITHUB else self.machines[where].accepts
-        return public_of(key) in accepts and (where == GITHUB or self.machines[where].on)
+        target = self.machines[where]
+        return target.on and public_of(key) in {bare(item) for item in target.accepts}
 
 
 @dataclass
 class Machine:
     name: str
     world: World
-    accepts: set[str]
+    accepts: set[str] = field(default_factory=set)
     on: bool = True
     signed_in: bool = True
     accepts_logins: bool = True
@@ -96,10 +103,13 @@ class MemoryLink(Link):
 
     def _keep(self, value: str) -> str:
         self.machine.key = value
-        return public_of(value)
+        return KeptKey.parse(value).public_line("agents@keyring")
 
     def _kept(self) -> str | None:
-        return public_of(self.machine.key) if self.machine.key else None
+        return KeptKey.parse(self.machine.key).public_line("agents@keyring") if self.machine.key else None
+
+    def _export_key(self) -> str | None:
+        return self.machine.key
 
     def _read(self) -> dict[str, Any]:
         return self.machine.record or {"me": "", "others": []}
@@ -108,33 +118,39 @@ class MemoryLink(Link):
         here = self.machine.world.here
         return here.name if here.accepts_logins and identity == here.device.identity else ""
 
-    def _write(self, record: dict[str, Any], github: list[str]) -> None:
+    def _write(self, record: dict[str, Any]) -> None:
         self.machine.record = record
 
     def _logins(self, names: list[str]) -> dict[str, str | None]:
         return {name: None if self.machine.world.lets_in(self.machine.key, name) else "refused" for name in names}
 
     def _login_to_itself(self) -> str | None:
+        if not self.machine.accepts_logins:
+            return None
         return self._logins([self.machine.name])[self.machine.name]
 
+    def _authorize(self, public: str) -> None:
+        self.machine.accepts.add(bare(public))
+
     def _accept(self, old: str, new: str) -> bool:
-        if old not in self.machine.accepts:
+        if bare(old) not in {bare(item) for item in self.machine.accepts}:
             return False
-        self.machine.accepts.add(new)
+        self.machine.accepts.add(bare(new))
         return True
 
     def _refuse(self, old: str) -> None:
-        self.machine.accepts = self.machine.accepts - {old}
+        target = bare(old)
+        self.machine.accepts = {item for item in self.machine.accepts if bare(item) != target}
 
     def _leave(self) -> None:
         self.machine.key = self.machine.record = None
 
 
 def three_machines(monkeypatch: pytest.MonkeyPatch) -> World:
-    """A present machine, a laptop and a desktop that accept the one key of 1Password, in place of the real ones."""
-    world = World(items=[Item("i1", "My key", "v1")], github={"ssh-ed25519 i1"})
+    """A present machine, a laptop and a desktop in memory, in place of real SSH hosts."""
+    world = World()
     for name in ("here", "laptop", "desktop"):
-        world.machines[name] = Machine(name, world, {"ssh-ed25519 i1"})
+        world.machines[name] = Machine(name, world)
 
     def to(_: Logins, device: Device) -> Link:
         machine = world.machines[device.name]
@@ -152,27 +168,6 @@ def three_machines(monkeypatch: pytest.MonkeyPatch) -> World:
         record = world.here.record or {"me": "", "others": []}
         return Network(record["me"], tuple(map(Device.of, record["others"])))
 
-    def create_after(old: Item, lost: str) -> Item:
-        made = Item(f"i{len(world.items) + 1}", old.title.removesuffix(REPLACED), old.vault, (LOST + lost,))
-        world.items.append(made)
-        return made
-
-    def mark(item: Item) -> None:
-        world.items[world.items.index(item)] = replace(item, title=item.title + REPLACED)
-
-    def found(item: Item) -> None:
-        world.items[world.items.index(item)] = replace(item, tags=(LOST + FOUND,))
-
-    def finish(item: Item) -> None:
-        world.items[world.items.index(item)] = replace(item, tags=())
-
-    def archive(item: Item) -> None:
-        world.items = [other for other in world.items if other.id != item.id]
-
-    def need_permission() -> None:
-        if not world.may_change_github:
-            raise DeviceError("open https://github.com/login/device, type AB12-CD34")
-
     replaced: dict[Any, dict[str, Callable[..., Any]]] = {
         Logins: {"to": to, "find": lambda _, host, known: world.machines[host].device},
         fleet: {"LocalLink": lambda: MemoryLink(world.here)},
@@ -180,23 +175,8 @@ def three_machines(monkeypatch: pytest.MonkeyPatch) -> World:
         fleet.wheel: {"build": lambda: Wheel("w.whl", b"")},
         fleet.host: {"name": lambda: world.present, "account": lambda: "me", "identity": lambda: world.here.device.identity},
         fleet.network: {"read": read},
-        fleet.github: {
-            "server_keys": lambda: ["ssh-ed25519 github"],
-            "need_permission": need_permission,
-            "add": lambda public, title: world.github.add(public),
-            "delete": lambda public: world.github.discard(public),
-        },
-        commands.onepassword: {
-            "items": lambda: list(world.items),
-            "private": lambda item: f"private-{item.id}",
-            "public": lambda item: f"ssh-ed25519 {item.id}",
-            "read": lambda reference: f"private-{reference.rpartition('/')[2]}",
-            "create_after": create_after,
-            "mark_replaced": mark,
-            "found": found,
-            "finish": finish,
-            "archive": archive,
-        },
+        commands: {"_local_keyring_key": lambda: None},
+        replacing: {"_state_path": lambda: world.state_path()},
     }
     for owner, names in replaced.items():
         for name, stand_in in names.items():

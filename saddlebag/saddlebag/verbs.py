@@ -356,10 +356,6 @@ class Verbs:
         return {"verdicts": verdicts}
 
     def verb_export(self, args: dict[str, Any]) -> dict[str, Any]:
-        if self.store.kind == "vault":
-            holders = [secret.name for secret in self._matching(frozenset()) if SSH_KEY in secret.fields]
-            if holders:
-                raise RequestError(f"export from Vault stops, because an SSH key never leaves it: {', '.join(holders)}")
         payload = transfer.export(self.store)
         logger.info("exported %d secrets", transfer.count(payload))
         return {"document": payload}

@@ -10,11 +10,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from saddlebag.devices.places import GITHUB
 from saddlebag.ssh.address import address
 
 LOGIN_S = 60
-GITHUB_WELCOME = "successfully authenticated"
 NO_SERVER = "Connection refused"
 ADMINISTRATORS = "S-1-5-32-544"
 
@@ -61,14 +59,13 @@ def way_back(identity: list[str]) -> str:
 
 def _login(where: str, *options: str) -> str | None:
     quiet = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "IdentityFile=none", *options]
-    command = ["-T", where] if where == GITHUB else [where, "exit 0"]
     try:
         done = subprocess.run(
-            [ssh_program(), *quiet, *command], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=LOGIN_S, check=False
+            [ssh_program(), *quiet, where, "exit 0"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=LOGIN_S, check=False
         )
     except subprocess.TimeoutExpired:
         return "no answer in a minute"
-    if done.returncode == 0 or (where == GITHUB and GITHUB_WELCOME in done.stderr):
+    if done.returncode == 0:
         return None
     said = done.stderr.strip().splitlines()
     return said[-1] if said else f"ssh ended with {done.returncode}"
@@ -103,6 +100,19 @@ def _lines() -> list[bytes]:
 
 def _body(public: str) -> bytes:
     return public.split()[1].encode()
+
+
+def authorize(public: str) -> None:
+    """Accept ``public`` for SSH logins to this machine, without duplicating an existing entry."""
+    path = _accepted()
+    lines = path.read_bytes().splitlines() if path.exists() else []
+    if any(_body(public) in line.split() for line in lines):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fresh = not path.exists()
+    path.write_bytes(b"\n".join([*lines, public.encode()]) + b"\n")
+    if fresh:
+        path.chmod(0o600)
 
 
 def accept(old: str, new: str) -> bool:

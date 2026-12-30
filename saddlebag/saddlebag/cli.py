@@ -472,7 +472,7 @@ def cmd_device(args: argparse.Namespace) -> int:
 
     try:
         if args.device_command == "add":
-            commands.add(args.host, args.source)
+            commands.add(args.host)
         else:
             commands.remove(args.host, lost=args.lost)
     except DeviceError as exc:
@@ -623,13 +623,12 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument("--project", action="store_true", help="edit ./.claude/settings.json")
     g.set_defaults(func=cmd_guard)
 
-    dv = sub.add_parser("device", help="set up your machines so agents on them log in to GitHub and to each other")
+    dv = sub.add_parser("device", help="set up your machines so agents on them log in to each other")
     dsub = dv.add_subparsers(dest="device_command", required=True)
-    da = dsub.add_parser("add", help="set up a machine over SSH, or repair it: saddlebag, serve, the key from 1Password")
+    da = dsub.add_parser("add", help="set up a machine over SSH, or repair it: saddlebag, serve, and the SSH key")
     which = da.add_mutually_exclusive_group(required=True)
     which.add_argument("host", nargs="?", metavar="HOST", help="a name from your SSH config, or user@address")
     which.add_argument("--here", action="store_true", help="set up this machine")
-    da.add_argument("--from", dest="source", metavar="OP", help="op:// reference of the SSH key to use when 1Password holds several")
     dr = dsub.add_parser("remove", help="take the key off a machine and forget it")
     dr.add_argument("host", metavar="HOST")
     dr.add_argument("--lost", action="store_true", help="HOST is gone: put a new key everywhere else")

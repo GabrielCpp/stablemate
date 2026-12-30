@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 
-from saddlebag.devices import github, host, install, network, wheel
+from saddlebag.devices import host, install, network, wheel
+from saddlebag.devices.host import NO_SERVER
 from saddlebag.devices.link import Link, LocalLink, Logins, Unreachable
 from saddlebag.devices.network import Device
-from saddlebag.devices.places import GITHUB, DeviceError
+from saddlebag.devices.places import DeviceError
 
 
 def say(text: str) -> None:
@@ -150,6 +152,26 @@ class Fleet:
         """Put this saddlebag on each member and start its ``serve``."""
         each(members, "saddlebag is installed, and serve runs now and at each sign-in", self._put)
 
+    def accepts_link(self, member: Member) -> Link | None:
+        """Where to change the keys ``member`` accepts. Windows closes that list to a program with no SSH login."""
+        if member is not self.here or sys.platform != "win32":
+            return member.link
+        try:
+            return self.logins.to(Device("localhost", self.here.device.user, "localhost"))
+        except Unreachable as exc:
+            if str(exc).endswith(NO_SERVER):
+                return None
+            raise
+
+    def authorize(self, public: str) -> None:
+        """Install ``public`` into every member's SSH server authorized keys."""
+
+        def one(member: Member) -> None:
+            if there := self.accepts_link(member):
+                there.step("authorize", public=public)
+
+        each(self.members, "accepts the key", one)
+
     def keep(self, key: str) -> None:
         each(self.members, "keeps the key", lambda member: member.link.step("keep", value=key))
 
@@ -157,7 +179,6 @@ class Fleet:
         """Tell each of ``members`` of all the other machines. The present one has an address where it accepts a login.
 
         A member whose own list was not read keeps it."""
-        keys = github.server_keys()
         here = self.here.device
         machines = self.machines
 
@@ -170,25 +191,31 @@ class Fleet:
             if member is not self.here and self.here in self.members:
                 member.way_back = member.link.step("way_back", identity=here.identity)
                 others = [replace(device, address=member.way_back) if device.is_same_machine(here) else device for device in others]
-            member.link.step("write", record={"me": member.name, "others": [device.record() for device in others]}, github=keys)
+            member.link.step("write", record={"me": member.name, "others": [device.record() for device in others]})
 
         each([member for member in members if member.listed is not None], "knows the other devices", one, troubled=True)
 
     def check(self) -> None:
-        """Log in from each member to GitHub and to every other member, with the kept key."""
+        """Log in from each member to every other member with the kept key."""
         others = [member for member in self.members if member is not self.here]
         if others and not any(member.way_back for member in others):
             say(f"{self.here.name}: accepts no SSH login, so it can only log in to the others")
+        ready = {member.name for member in self.members if not member.trouble}
 
         def one(member: Member) -> None:
-            names = [other.name for other in others if other is not member]
-            if member.way_back:
+            names = [other.name for other in others if other is not member and other.name in ready]
+            if member is not self.here and member.way_back and self.here.name in ready:
                 names.append(self.here.name)
-            failed = {name: why for name, why in member.link.step("logins", names=[GITHUB, *names]).items() if why}
-            if failed:
-                raise DeviceError("; ".join(f"no login to {name}: {why}" for name, why in failed.items()))
+            if names:
+                failed = {name: why for name, why in member.link.step("logins", names=names).items() if why}
+                if failed:
+                    raise DeviceError("; ".join(f"no login to {name}: {why}" for name, why in failed.items()))
+            elif member is self.here and not others:
+                if failed := member.link.step("login_to_itself"):
+                    raise DeviceError(f"no login to {member.name}: {failed}")
 
-        each(self.members, "logs in to GitHub and to the other devices", one)
+        done = "logs in to the other devices" if others else "logs in with the kept key"
+        each(self.members, done, one)
 
     def need_reached(self, meanwhile: str) -> None:
         if away := self.away:

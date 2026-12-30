@@ -57,9 +57,6 @@ holds the one POSIX branch of the emulator launch, which starts the emulator wit
 "saddlebag/saddlebag/devices/autostart.py" = """
 names the operator's session by os.getuid, for systemd on Linux and launchd on macOS, while the Windows branch registers a scheduled task. Exit condition: none, each system starts a program at sign-in its own way."""
 
-"saddlebag/saddlebag/devices/github.py" = """
-holds the one POSIX branch that leaves gh waiting for the operator's approval, with start_new_session, while the Windows branch uses CREATE_NEW_PROCESS_GROUP and DETACHED_PROCESS. Exit condition: none, gh outlives the command on every system."""
-
 "saddlebag/saddlebag/devices/host.py" = """
 reads the public host keys of OpenSSH from /etc/ssh on Linux and macOS, while Windows reads them from ProgramData. Exit condition: none, OpenSSH keeps them there."""
 

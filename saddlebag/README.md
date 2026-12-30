@@ -8,8 +8,8 @@ secret leaves the store in exactly three ways. `fill` types it into a field of a
 over the Chrome DevTools Protocol. `type` types it into the focused field of an Android
 device over adb. `exec` runs a command with it set in that command's process
 environment. None of them hands the value back to whoever ran it. An SSH key takes none
-of the three. `serve` signs a login with it, the way 1Password does, and asks nobody
-([SSH keys](#ssh-keys)). Around the store, `env` reads a dotenv file with its secret lines masked, and `guard` is the
+of the three. `serve` loads it into an ephemeral in-memory vault and signs a login with
+it, asking nobody ([SSH keys](#ssh-keys)). Around the store, `env` reads a dotenv file with its secret lines masked, and `guard` is the
 Claude Code hook that refuses the tool call which would have read a dotenv, key or
 credentials file.
 
@@ -136,27 +136,36 @@ Saddlebag keeps an SSH key in the store and signs with it, so the push goes thro
 private key file is written.
 
 ```bash
-saddlebag device add HOST            # a machine that accepts your 1Password key over SSH
+saddlebag device add HOST            # a machine reachable over SSH via your configured master key
 saddlebag device add --here          # this machine
 saddlebag device remove HOST         # you still have it
 saddlebag device remove HOST --lost  # it is gone: a new key replaces the old one everywhere else
 ```
 
-`device add` runs on a machine where 1Password is open and its command line is turned on.
-You approve the prompt. The command copies the key into the machine's OS keyring, installs
-saddlebag for that account, starts `serve` at each sign-in, and points SSH at it for
-`github.com` and for your other machines. It works on Linux, macOS and Windows, and Git
-inside WSL uses the key kept in Windows. It ends with real logins and fails when one of
-them does. Run it again after it stops, after an upgrade of saddlebag, or when a machine
-has a new address. `--from op://VAULT/ITEM` names the key when 1Password holds
-several.
+`device add` generates an Ed25519 key if no machine in your fleet holds one yet, or reuses
+the key already kept on this machine or another member. It connects to remote machines
+using your own SSH configuration (whatever master key or SSH agent you use), installs the
+public key in each machine's SSH server (`authorized_keys`, or
+`administrators_authorized_keys` on Windows), stores the private key in each machine's OS
+keyring, installs saddlebag for that account, starts `serve` at each sign-in, and points
+SSH at it for your other machines. It prints the public key so you can add it to external
+servers such as GitHub if needed. To bring a new machine into the fleet without SSH setup
+access, export the store with `saddlebag export`, import it on the new machine with
+`saddlebag import`, and run `saddlebag device add --here`.
 
-`serve` answers SSH only when `--store` names the store it reads:
+It works on Linux, macOS and Windows, and Git inside WSL uses the key kept in Windows. It
+ends with real logins and fails when one of them does. Run it again after it stops, after
+an upgrade of saddlebag, or when a machine has a new address.
+
+`serve` answers SSH only when `--store` names the store it reads. When it starts, it loads
+the kept SSH keys from that store into an ephemeral in-memory vault and discards them when
+it stops. Saddlebag's managed key (`agents`) is always offered first, ahead of any other
+kept keys:
 
 | | |
 |---|---|
-| `serve --store keyring` | a desktop: signs with the keys in the OS keyring. `device add` starts it |
-| `serve --store vault` | a container or a server: signs with the keys in Vault, and serves saddlebag's commands |
+| `serve --store keyring` | a desktop: loads keys from the OS keyring into memory and signs with them. `device add` starts it |
+| `serve --store vault` | a container or a server: loads keys from Vault into memory, signs with them, and serves saddlebag's commands |
 | `serve` | Vault for saddlebag's commands, and no SSH |
 
 The socket is `~/.saddlebag/ssh/agent.sock`, and `//./pipe/saddlebag-ssh` on Windows. It
@@ -173,18 +182,21 @@ at sign-in.
 
 Agents in containers get their keys from Vault. Run `serve` in a container of its own, with
 its socket in a Docker volume. `saddlebag` here is an image with `stablemate-saddlebag`
-installed, and `TOKEN` is the 1Password reference of a Vault token.
+installed.
 
 ```bash
-op read TOKEN | docker run --rm -i --name saddlebag -e VAULT_ADDR=ADDRESS \
+printf '%s' "$VAULT_TOKEN" | docker run --rm -i --name saddlebag -e VAULT_ADDR=ADDRESS \
   -v saddlebag-ssh:/root/.saddlebag/ssh saddlebag saddlebag serve --store vault
 ```
 
-Keep the key once, from another shell. `KEY` is the 1Password reference of the private key.
+Import a store exported from a workstation (or pipe a key straight into `secret set`) so
+Vault holds the key:
 
 ```bash
+docker exec -i saddlebag saddlebag import /path/to/export.saddlebag.json
+# or store an existing private key directly:
 docker exec saddlebag saddlebag secret create agents --description "SSH for agents"
-op read "KEY?ssh-format=openssh" | docker exec -i saddlebag saddlebag secret set agents --field ssh-key
+docker exec -i saddlebag saddlebag secret set agents --field ssh-key < private_key
 ```
 
 Then mount the socket and the known servers in each agent's container:
@@ -235,7 +247,7 @@ carries `environment=<slug>`, the tag the stack root's `secrets: saddlebag:` nam
 | | |
 |---|---|
 | `serve` | run the daemon; token from stdin, the OS keyring or a 0600 file; `--keep-token` stores one; `--store keyring` or `--store vault` answers SSH from that store |
-| `device add` `remove` | set up a machine so its agents log in to GitHub and to your other machines, or take it out |
+| `device add` `remove` | set up a machine with saddlebag's SSH key so its agents log in to your other machines, or take it out |
 | `list` `tags` | query by tag; neither can emit a value |
 | `secret create` `edit` `set` `unset` `remove` `tag` `untag` `meta` `unmeta` | manage a secret; `edit` changes its username, description or var, and an empty value clears one; `set` reads its value from stdin, and `--field ssh-key` keeps a private key; `meta K=V` adds or overwrites printable metadata, `unmeta KEY` drops it |
 | `fill` | type a secret's username, password or current TOTP code into a browser field |
@@ -254,7 +266,7 @@ saddlebag type NAME [--field username|password|totp|meta.KEY] [--device SERIAL]
 saddlebag exec [--tag k=v]... [--env VAR=NAME[.field|.meta.KEY]]... -- cmd args...
 saddlebag secret set NAME [--field password|totp|ssh-key] [--replace]
 saddlebag serve [--store keyring|vault]
-saddlebag device add HOST|--here [--from op://VAULT/ITEM]
+saddlebag device add HOST|--here
 saddlebag device remove HOST [--lost]
 saddlebag env show|keys|classify FILE [--json]
 saddlebag env import FILE --keys KEY[,KEY...] [--tag k=v]... [--prefix TEXT] [--json]
@@ -497,8 +509,8 @@ saddlebag/
 ├── transfer.py   # export and import: the whole store as one plaintext JSON document, and the import plan
 ├── lookup.py     # `secret_value`: a secret's value for Python code, and SecretUnavailable
 ├── store.py      # the SecretStore contract every verb talks to, and StoreUnavailable
-├── ssh/          # kept SSH keys: the key, the agent protocol, and the socket that signs
-├── devices/      # `device add` and `device remove`: 1Password, SSH, GitHub and the start at sign-in
+├── ssh/          # kept SSH keys: the key, the in-memory vault, the agent protocol, and the socket that signs
+├── devices/      # `device add` and `device remove`: key generation, SSH server setup and the start at sign-in
 ├── serving.py    # `serve`: which store, the Vault daemon and the SSH socket
 ├── diagnosis.py  # `doctor`
 ├── console.py    # what every command shares: print a result or an error, ask the store

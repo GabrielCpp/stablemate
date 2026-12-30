@@ -10,10 +10,11 @@ from saddlebag.catalogue import Catalogue
 from saddlebag.devices import autostart, host, network
 from saddlebag.devices.network import Device, Network
 from saddlebag.devices.places import SECRET, DeviceError
-from saddlebag.keyring_store import holds_key
+from saddlebag.keyring_store import KeyringStore, holds_key, open_door
 from saddlebag.models import SSH_KEY, Secret
 from saddlebag.protocol import Request
 from saddlebag.ssh import client
+from saddlebag.ssh.key import KeptKey, KeyRefused
 from saddlebag.store import StoreUnavailable
 
 
@@ -40,6 +41,21 @@ def _kept() -> str | None:
     return next((key["public"] for key in keys if key["name"] == SECRET), None)
 
 
+def _export_key() -> str | None:
+    """The private key this device keeps in its keyring, or None when it keeps none."""
+    catalogue = Catalogue.default()
+    record = catalogue.get(SECRET)
+    if record is None or not holds_key(record):
+        return None
+    text = KeyringStore(catalogue, open_door()).value(SECRET, SSH_KEY)
+    if text is None:
+        return None
+    try:
+        return KeptKey.parse(text).text()
+    except KeyRefused as exc:
+        raise DeviceError(str(exc)) from exc
+
+
 def _leave() -> None:
     record = Catalogue.default().get(SECRET)
     if record is not None and holds_key(record):
@@ -51,8 +67,8 @@ def _leave() -> None:
     network.forget()
 
 
-def _write(record: dict[str, Any], github: list[str]) -> None:
-    network.write(Network(record["me"], tuple(map(Device.of, record["others"]))), github)
+def _write(record: dict[str, Any]) -> None:
+    network.write(Network(record["me"], tuple(map(Device.of, record["others"]))))
 
 
 def _read() -> dict[str, Any]:
@@ -64,12 +80,14 @@ STEPS = {
     "about": lambda: {"name": host.name(), "user": host.account(), "identity": host.identity()},
     "way_back": host.way_back,
     "kept": _kept,
+    "export_key": _export_key,
     "start": autostart.start,
     "keep": _keep,
     "read": _read,
     "write": _write,
     "logins": host.logins,
     "login_to_itself": host.login_to_itself,
+    "authorize": host.authorize,
     "accept": host.accept,
     "refuse": host.refuse,
     "leave": _leave,

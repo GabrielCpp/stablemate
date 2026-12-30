@@ -1,4 +1,4 @@
-"""What ``saddlebag device`` writes on one machine, and what it asks of op, gh and serve there."""
+"""What ``saddlebag device`` writes on one machine, and what it asks of ssh and serve there."""
 
 from __future__ import annotations
 
@@ -14,14 +14,15 @@ from typing import Any
 import pytest
 
 from saddlebag.catalogue import Catalogue
-from saddlebag.devices import autostart, github, host, network, onepassword, steps
-from saddlebag.devices.network import Device, Network
+from saddlebag.devices import autostart, host, network, steps
 from saddlebag.devices.link import LocalLink, Logins
+from saddlebag.devices.network import Device, Network
 from saddlebag.devices.places import DeviceError
 from saddlebag.keyring_store import KeyringStore
 from saddlebag.protocol import Reply, Request
 from saddlebag.ssh.address import address, config
 from saddlebag.ssh.agent import Agent
+from saddlebag.ssh.key import KeptKey
 from saddlebag.ssh.listener import listening
 
 from conftest import FakeBackend
@@ -30,7 +31,7 @@ from ssh_keys import an_ed25519
 OLD = "ssh-ed25519 AAAAold"
 NEW = "ssh-ed25519 AAAAnew"
 LAPTOP = Device("laptop", "me", "192.0.2.10", 2222, "me@203.0.113.5:22", ("ssh-ed25519 AAAAhost",))
-MINE = "Host work\n  IdentityAgent ~/.1password/agent.sock\n"
+MINE = "Host work\n  IdentityAgent ~/.ssh/master-agent.sock\n"
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-ins are shell programs")
 
@@ -52,14 +53,15 @@ def operators(home: Path) -> Path:
 
 def test_the_devices_read_back_as_they_were_written(operators: Path) -> None:
     known = Network("here", (Device("desktop", "me", "192.0.2.11", identity=("ssh-ed25519 AAAAdesk",)), LAPTOP))
-    network.write(known, ["ssh-ed25519 AAAAgithub"])
+    network.write(known)
 
     assert network.read() == known
+    assert "github.com" not in config().read_text(encoding="utf-8")
 
 
 def test_a_device_that_accepts_no_login_is_known_and_has_no_block(operators: Path) -> None:
     tablet = Device("tablet", identity=("ssh-ed25519 AAAAtablet",), since=5)
-    network.write(Network("here", (tablet, LAPTOP)), [])
+    network.write(Network("here", (tablet, LAPTOP)))
 
     assert network.read().others == (tablet, LAPTOP)
     assert "Host tablet" not in config().read_text(encoding="utf-8")
@@ -68,14 +70,14 @@ def test_a_device_that_accepts_no_login_is_known_and_has_no_block(operators: Pat
 def test_a_removed_device_is_remembered_and_has_no_block(operators: Path) -> None:
     gone = replace(LAPTOP, since=7, gone=True)
 
-    network.write(Network("here", (gone,)), [])
+    network.write(Network("here", (gone,)))
 
     assert network.read().others == (gone,)
     assert "Host laptop" not in config().read_text(encoding="utf-8")
 
 
 def test_a_config_file_that_was_cut_short_reads_as_no_network(home: Path) -> None:
-    network.write(Network("here", (LAPTOP,)), [])
+    network.write(Network("here", (LAPTOP,)))
     config().write_bytes(b"")
 
     assert network.read() == Network()
@@ -83,7 +85,7 @@ def test_a_config_file_that_was_cut_short_reads_as_no_network(home: Path) -> Non
 
 def test_ssh_reads_an_address_that_names_its_interface(home: Path) -> None:
     here = Device("here", "me", "fe80::1%eth0")
-    network.write(Network("laptop", (here,)), [])
+    network.write(Network("laptop", (here,)))
 
     done = subprocess.run(
         ["ssh", "-F", str(home / ".saddlebag" / "ssh" / "config"), "-G", "here"],
@@ -95,25 +97,35 @@ def test_ssh_reads_an_address_that_names_its_interface(home: Path) -> None:
 
 
 def test_the_operators_config_reads_saddlebags_part_first_and_once(operators: Path) -> None:
-    network.write(Network("here", (LAPTOP,)), [])
-    network.write(Network("here", (LAPTOP,)), [])
+    network.write(Network("here", (LAPTOP,)))
+    network.write(Network("here", (LAPTOP,)))
 
     assert operators.read_text(encoding="utf-8") == "Include ~/.saddlebag/ssh/config\n" + MINE
     assert network.operators_config() == MINE.encode()
 
 
 def test_saddlebags_part_leaves_the_other_keys_of_the_agent_in_use(home: Path) -> None:
-    network.write(Network("here", (LAPTOP,)), [])
+    network.write(Network("here", (LAPTOP,)))
 
     assert "IdentitiesOnly" not in (home / ".saddlebag" / "ssh" / "config").read_text(encoding="utf-8")
 
 
 def test_forgetting_leaves_the_operators_config_as_it_was(operators: Path) -> None:
-    network.write(Network("here", (LAPTOP,)), [])
+    network.write(Network("here", (LAPTOP,)))
     network.forget()
 
     assert operators.read_text(encoding="utf-8") == MINE
     assert network.read() == Network()
+
+
+def test_authorize_installs_the_public_key_with_owner_permissions_and_is_idempotent(home: Path) -> None:
+    host.authorize(f"{NEW} agents@saddlebag")
+    host.authorize(f"{NEW} agents@saddlebag")
+
+    path = home / ".ssh" / "authorized_keys"
+    assert path.read_text(encoding="utf-8").splitlines() == [f"{NEW} agents@saddlebag"]
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert path.stat().st_mode & 0o777 == 0o600
 
 
 @pytest.fixture
@@ -122,6 +134,14 @@ def accepted(home: Path) -> Path:
     path.parent.mkdir(mode=0o700)
     path.write_text(f'from="192.0.2.0/24" {OLD} me\n{NEW}er other\n', encoding="utf-8")
     return path
+
+
+def test_authorize_preserves_existing_keys(accepted: Path) -> None:
+    host.authorize(f"{NEW} agents@saddlebag")
+    host.authorize(f"{OLD} agents@saddlebag")
+
+    lines = accepted.read_text(encoding="utf-8").splitlines()
+    assert lines == [f'from="192.0.2.0/24" {OLD} me', f"{NEW}er other", f"{NEW} agents@saddlebag"]
 
 
 def test_the_new_key_gets_the_limits_of_the_old_one(accepted: Path) -> None:
@@ -166,6 +186,16 @@ def test_a_device_keeps_the_key_through_its_serve(monkeypatch: pytest.MonkeyPatc
     assert Catalogue.default().get("agents") is not None
 
 
+def test_a_device_exports_the_key_it_keeps(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    keyring = FakeBackend()
+    monkeypatch.setattr(steps, "open_door", lambda: keyring)
+    key = KeptKey.generate()
+    with listening(Agent(KeyringStore(Catalogue.default(), keyring), trouble=lambda: None, changes=True), address()):
+        ask(monkeypatch, capsys, "keep", value=key.text())
+
+    assert ask(monkeypatch, capsys, "export_key") == {"result": key.text()}
+
+
 def test_a_device_with_no_serve_says_that_somebody_must_sign_in(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(steps.client, "ask", lambda _: None)
 
@@ -205,10 +235,10 @@ def test_a_jump_host_is_given_by_its_address_so_that_every_device_reaches_it(hom
         found = logins.find("laptop", [])
 
     assert found.jump == "me@203.0.113.5:22,bob@[2001:db8::5]:9"
-    network.write(Network("here", (found,)), [])
-    config = (home / ".saddlebag" / "ssh" / "config").read_text(encoding="utf-8")
+    network.write(Network("here", (found,)))
+    rendered = (home / ".saddlebag" / "ssh" / "config").read_text(encoding="utf-8")
     for host_name in ("203.0.113.5", "2001:db8::5"):
-        assert f"Host {host_name}\n  StrictHostKeyChecking accept-new\n  IdentityAgent ~/.saddlebag/ssh/agent.sock\n" in config
+        assert f"Host {host_name}\n  StrictHostKeyChecking accept-new\n  IdentityAgent ~/.saddlebag/ssh/agent.sock\n" in rendered
     assert network.read().others == (found,)
 
 
@@ -232,6 +262,16 @@ def test_a_jump_host_behind_another_one_keeps_it(operators: Path) -> None:
         found = logins.find("laptop", [])
 
     assert found.jump == "me@198.51.100.7:22,me@203.0.113.5:22"
+
+
+def test_remote_logins_use_the_operators_own_ssh_config_without_overriding_identity_agent(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = program(home, monkeypatch, "ssh", "echo Linux")
+
+    with Logins() as logins:
+        logins.to(Device("laptop", "me", "192.0.2.10"))
+
+    called = calls.read_text(encoding="utf-8")
+    assert "IdentityAgent" not in called
 
 
 def test_a_file_is_copied_to_a_device_named_by_its_ipv6_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -273,67 +313,3 @@ def test_linux_with_no_session_says_that_somebody_must_sign_in(home: Path, monke
 
     with pytest.raises(DeviceError, match="nobody is signed in"):
         autostart.start(renewed=True)
-
-
-@pytest.mark.parametrize(
-    ("given", "asked"),
-    [
-        ("op://v/i", "op://v/i/private key?ssh-format=openssh"),
-        ("op://v/i/private key", "op://v/i/private key?ssh-format=openssh"),
-        ("op://v/i/private key?ssh-format=openssh", "op://v/i/private key?ssh-format=openssh"),
-    ],
-)
-def test_1password_is_asked_for_the_form_ssh_takes(home: Path, monkeypatch: pytest.MonkeyPatch, given: str, asked: str) -> None:
-    calls = program(home, monkeypatch, "op", "echo KEY")
-
-    assert onepassword.read(given) == "KEY\n"
-    assert calls.read_text(encoding="utf-8") == f"read {asked}\n"
-
-
-def test_a_refusal_by_1password_is_told(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    program(home, monkeypatch, "op", 'echo "authorization denied" >&2; exit 1')
-
-    with pytest.raises(DeviceError, match="1Password refused: authorization denied"):
-        onepassword.items()
-
-
-def test_a_machine_without_op_is_told_what_to_install(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PATH", str(home))
-
-    with pytest.raises(DeviceError, match="has no op"):
-        onepassword.items()
-
-
-ACCOUNT = f"""case "$*" in
-  "api --include user") printf 'HTTP/2.0 200 OK\\nX-Oauth-Scopes: repo%s\\n' "$SCOPE" ;;
-  "auth refresh"*) echo "! One-time code (WXYZ-CD34) copied to clipboard" >&2 ;;
-  "api user/keys"*) echo '[{{"id": 7, "key": "{OLD}"}}, {{"id": 8, "key": "{OLD}er"}}]' ;;
-esac"""
-
-
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
-def test_a_missing_permission_gives_the_address_and_the_code(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    program(home, monkeypatch, "gh", ACCOUNT)
-
-    with pytest.raises(DeviceError, match=r"nothing is changed yet.*https://github.com/login/device, type WXYZ-CD34"):
-        github.need_permission()
-
-
-def test_a_permission_that_is_there_is_not_asked_again(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = program(home, monkeypatch, "gh", ACCOUNT)
-    monkeypatch.setenv("SCOPE", ", admin:public_key")
-
-    github.need_permission()
-
-    assert calls.read_text(encoding="utf-8") == "api --include user\n"
-
-
-def test_github_loses_only_the_old_key_and_gets_a_key_once(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = program(home, monkeypatch, "gh", ACCOUNT)
-
-    github.add(OLD, "My key")
-    github.add(NEW, "My key")
-    github.delete(OLD)
-
-    changes = [call for call in calls.read_text(encoding="utf-8").splitlines() if not call.startswith("api user/keys")]
-    assert changes == ["ssh-key add - --title My key", "api --method DELETE user/keys/7"]

@@ -156,12 +156,16 @@ def test_import_refuses_the_whole_file_for_one_bad_key(run: Run, agents: str, ex
     assert catalogue.get("a-good-one") is None
 
 
-def test_an_export_over_vault_stops_at_a_key(run: Run, running: Running, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_an_export_over_vault_round_trips_an_ssh_key(run: Run, running: Running, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr("saddlebag.cli._operator_present", lambda: True)
     monkeypatch.setattr("saddlebag.cli._confirmed", lambda question: True)
+    text = an_ed25519()
     run("secret", "create", "agents")
-    run("secret", "set", "agents", "--field", SSH_KEY, stdin=an_ed25519())
+    run("secret", "set", "agents", "--field", SSH_KEY, stdin=text)
     path = tmp_path / "all.saddlebag.json"
-    assert run("export", str(path)) == 1
-    assert "agents" in capsys.readouterr().err
-    assert not path.exists()
+    assert run("export", str(path)) == 0
+    assert path.exists()
+    assert run("secret", "remove", "agents") == 0
+    assert run("import", str(path)) == 0
+    assert run("secret", "set", "agents", "--field", SSH_KEY, stdin=text) == 0
+    assert capsys.readouterr().out.startswith("already kept in the vault: ")

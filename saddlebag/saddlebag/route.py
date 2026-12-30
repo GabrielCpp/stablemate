@@ -13,7 +13,7 @@ from saddlebag.catalogue import Catalogue
 from saddlebag.keyring_store import KeyringStore, open_door, secret_service_accounts
 from saddlebag.preference import read as read_preference
 from saddlebag.protocol import DaemonNotRunning, ProtocolError, Reply, Request
-from saddlebag.ssh.client import through_serve
+from saddlebag.ssh.client import reload_serve, through_serve
 from saddlebag.store import RouteError, SecretStore
 from saddlebag.verbs import Verbs
 
@@ -44,7 +44,12 @@ class InProcessRoute:
         return Verbs(self._open(), browser.DEFAULT_ENDPOINT, "in-process")
 
     def ask(self, request: Request) -> Reply:
-        return through_serve(request) or self._verbs.handle(request)
+        if forwarded := through_serve(request):
+            return forwarded
+        reply = self._verbs.handle(request)
+        if reply.ok and request.verb in ("import", "remove"):
+            reload_serve()
+        return reply
 
 
 def _keyring_route() -> Route:

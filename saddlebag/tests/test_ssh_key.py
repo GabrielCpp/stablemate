@@ -70,3 +70,16 @@ def test_an_ed25519_signature_verifies() -> None:
     signature = Reader(KeptKey.parse(text_of(private)).sign(b"login", 0))
     assert signature.string() == b"ssh-ed25519"
     private.public_key().verify(signature.string(), b"login")
+
+
+def test_generate_creates_an_ed25519_key_that_round_trips_and_signs() -> None:
+    first = KeptKey.generate()
+    second = KeptKey.generate()
+    assert first.blob() != second.blob()
+    public = first.public_line("agents@saddlebag")
+    assert public.startswith("ssh-ed25519 ") and public.endswith(" agents@saddlebag")
+    parsed = KeptKey.parse(first.text())
+    assert parsed.blob() == first.blob()
+    signature = Reader(parsed.sign(b"login", 0))
+    assert signature.string() == b"ssh-ed25519"
+    assert len(signature.string()) == 64

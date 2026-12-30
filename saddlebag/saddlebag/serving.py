@@ -7,7 +7,7 @@ import os
 import signal
 import sys
 import threading
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 
 from saddlebag import custody, daemon, protocol, sockets, vault
 from saddlebag.console import error
@@ -82,7 +82,10 @@ def run(args: argparse.Namespace) -> int:
     path = sockets.fit_socket_path(args.socket) if args.socket else protocol.socket_path()
     stop = _until_told()
     try:
-        with _ssh_over(store) if args.store == "vault" else contextlib.nullcontext():
+        if args.store == "vault":
+            with _ssh_over(store) as on_change:
+                daemon.serve(store, socket_path=path, browser_endpoint=args.cdp, stop=stop, token_source=token.source, on_change=on_change)
+        else:
             daemon.serve(store, socket_path=path, browser_endpoint=args.cdp, stop=stop, token_source=token.source)
     except (OSError, VaultError) as exc:
         return error(str(exc), 1)
@@ -90,13 +93,14 @@ def run(args: argparse.Namespace) -> int:
 
 
 @contextlib.contextmanager
-def _ssh_over(store: vault.VaultStore) -> Generator[None]:
+def _ssh_over(store: vault.VaultStore) -> Generator[Callable[[], None]]:
     from saddlebag import lease
     from saddlebag.ssh.address import address
     from saddlebag.ssh.agent import Agent
     from saddlebag.ssh.listener import listening
 
-    with lease.held(store) as lasts, listening(Agent(store, trouble=store.trouble, changes=False), address()):
+    agent = Agent(store, trouble=store.trouble, changes=False)
+    with lease.held(store) as lasts, listening(agent, address()):
         print(lasts, file=sys.stderr)
         _ready("vault")
-        yield
+        yield agent.reload

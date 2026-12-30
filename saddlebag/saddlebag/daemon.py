@@ -7,6 +7,7 @@ import os
 import selectors
 import socket
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from saddlebag import browser
@@ -38,7 +39,7 @@ def _bind(path: Path) -> socket.socket:
     return listener
 
 
-def _answer(daemon: Verbs, conn: socket.socket) -> None:
+def _answer(daemon: Verbs, conn: socket.socket, on_change: Callable[[], None] | None = None) -> None:
     conn.settimeout(CONNECTION_TIMEOUT)
     try:
         raw = read_message(conn, limit=REQUEST_LIMIT)
@@ -53,6 +54,8 @@ def _answer(daemon: Verbs, conn: socket.socket) -> None:
             pass
         return
     reply = daemon.handle(request)
+    if on_change is not None and reply.ok and request.verb in ("set", "unset", "remove", "import"):
+        on_change()
     conn.settimeout(None)
     try:
         write_message(conn, reply.to_json())
@@ -60,7 +63,12 @@ def _answer(daemon: Verbs, conn: socket.socket) -> None:
         logger.debug("reply not delivered: %s", exc)
 
 
-def _serve_with_stop(listener: socket.socket, daemon: Verbs, stop: threading.Event) -> None:
+def _serve_with_stop(
+    listener: socket.socket,
+    daemon: Verbs,
+    stop: threading.Event,
+    on_change: Callable[[], None] | None = None,
+) -> None:
     wake_r, wake_w = socket.socketpair()
     selector = selectors.DefaultSelector()
 
@@ -81,7 +89,7 @@ def _serve_with_stop(listener: socket.socket, daemon: Verbs, stop: threading.Eve
                 if key.fileobj is listener:
                     conn, _ = listener.accept()
                     with conn:
-                        _answer(daemon, conn)
+                        _answer(daemon, conn, on_change)
     finally:
         stop.set()
         watcher.join(timeout=1.0)
@@ -98,6 +106,7 @@ def serve(
     ready: threading.Event | None = None,
     stop: threading.Event | None = None,
     token_source: str | None = None,
+    on_change: Callable[[], None] | None = None,
 ) -> None:
     """Answer requests one at a time until ``stop`` is set."""
     listener = _bind(socket_path)
@@ -107,12 +116,12 @@ def serve(
         ready.set()
     try:
         if stop is not None:
-            _serve_with_stop(listener, daemon, stop)
+            _serve_with_stop(listener, daemon, stop, on_change)
         else:
             while True:
                 conn, _ = listener.accept()
                 with conn:
-                    _answer(daemon, conn)
+                    _answer(daemon, conn, on_change)
     finally:
         listener.close()
         socket_path.unlink(missing_ok=True)

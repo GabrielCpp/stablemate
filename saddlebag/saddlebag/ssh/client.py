@@ -49,6 +49,14 @@ def through_serve(request: Request) -> Reply | None:
     return ask(request)
 
 
+def reload_serve() -> None:
+    """Ask a running ``serve`` to refresh its in-memory vault after an import or removal."""
+    try:
+        ask(Request("reload"))
+    except Stranger:
+        pass
+
+
 def _message(read: Callable[[int], bytes]) -> bytes:
     def exactly(size: int) -> bytes:
         got = b""

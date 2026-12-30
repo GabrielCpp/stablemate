@@ -10,7 +10,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from saddlebag.devices.places import GITHUB
 from saddlebag.ssh import address
 
 INCLUDE = b"Include ~/.saddlebag/ssh/config"
@@ -111,10 +110,10 @@ def _without_include() -> bytes:
     return b"".join(line for line in text.splitlines(keepends=True) if line.strip() != INCLUDE)
 
 
-def write(network: Network, github: list[str]) -> None:
+def write(network: Network) -> None:
     """Write both files, and make the operator's SSH config read them first."""
-    blocks = [_block(GITHUB, {"User": "git"})]
-    known = [f"{GITHUB} {key}" for key in github]
+    blocks: list[str] = []
+    known: list[str] = []
     listed = [f"{LISTED}{json.dumps(device.record())}" for device in network.others]
     reached = [device for device in network.others if device.address and not device.gone]
     for device in reached:
@@ -124,7 +123,7 @@ def write(network: Network, github: list[str]) -> None:
     hops = {_hop_address(hop) for device in reached for hop in device.jump.split(",") if hop}
     blocks.extend(_block(hop, {"StrictHostKeyChecking": "accept-new"}) for hop in sorted(hops))
     _write(address.config(), "\n\n".join(["\n".join([HEADER, f"{MINE}{network.me}", *listed]), *blocks, ""]).encode())
-    _write(_known(), ("\n".join(known) + "\n").encode())
+    _write(_known(), ("\n".join(known) + "\n").encode() if known else b"")
     _write(_operators(), INCLUDE + b"\n" + _without_include())
     _windows_git(use=True)
 
@@ -149,7 +148,7 @@ def forget() -> None:
 
 
 def operators_config() -> bytes:
-    """The operator's SSH config without saddlebag's part, so a login with it uses 1Password and not the kept key."""
+    """The operator's SSH config without saddlebag's part, so a login with it uses their own keys and not the kept key."""
     return _without_include()
 
 

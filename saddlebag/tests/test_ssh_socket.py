@@ -1,7 +1,8 @@
-"""The SSH socket: what ``ssh`` and saddlebag ask it, and who holds the address."""
+"""The SSH socket: ephemeral in-memory vault, preferred key ordering, signing, and socket ownership."""
 
 from __future__ import annotations
 
+import json
 import socket
 import tempfile
 import threading
@@ -71,6 +72,11 @@ def signed(key: KeptKey) -> bytes:
     return talk(bytes([SIGN]) + string(key.blob()) + string(b"login") + u32(0))
 
 
+def reload_agent() -> None:
+    reply = client.ask(Request("reload"))
+    assert reply is not None and reply.ok
+
+
 @pytest.fixture
 def door() -> Door:
     return Door()
@@ -80,13 +86,15 @@ def door() -> Door:
 def store(door: Door, catalogue: Catalogue, monkeypatch: pytest.MonkeyPatch) -> KeyringStore:
     monkeypatch.setenv("SADDLEBAG_BACKEND", "keyring")
     monkeypatch.setattr(Catalogue, "default", classmethod(lambda cls: catalogue))
+    monkeypatch.setattr("saddlebag.route.open_door", lambda: door)
     return KeyringStore(catalogue, door)
 
 
 @pytest.fixture
-def serving(store: KeyringStore, door: Door) -> Iterator[None]:
-    with listening(Agent(store, trouble=lambda: "locked" if door.locked else None, changes=True), address()):
-        yield
+def serving(store: KeyringStore, door: Door) -> Iterator[Agent]:
+    agent = Agent(store, trouble=lambda: "locked" if door.locked else None, changes=True)
+    with listening(agent, address()):
+        yield agent
 
 
 def keep(store: KeyringStore, name: str) -> KeptKey:
@@ -96,65 +104,98 @@ def keep(store: KeyringStore, name: str) -> KeptKey:
     return key
 
 
-def test_keys_are_listed_by_name_and_sign(store: KeyringStore, serving: None) -> None:
+def test_keys_are_listed_with_agents_first_and_sign(store: KeyringStore) -> None:
     keep(store, "b")
     key = keep(store, "a")
-    assert listed() == ["a@keyring", "b@keyring"]
-    answer = Reader(signed(key))
-    assert answer.take(1) == SIGN_ANSWER
-    assert answer.string() == key.sign(b"login", 0)
+    preferred = keep(store, "agents")
+    with listening(Agent(store, trouble=lambda: None, changes=True), address()):
+        assert listed() == ["agents@keyring", "a@keyring", "b@keyring"]
+        for candidate in (preferred, key):
+            answer = Reader(signed(candidate))
+            assert answer.take(1) == SIGN_ANSWER
+            assert answer.string() == candidate.sign(b"login", 0)
 
 
-def test_a_removed_key_is_gone_at_once(store: KeyringStore, serving: None) -> None:
+def test_a_removed_key_is_gone_at_once(store: KeyringStore, serving: Agent) -> None:
     key = keep(store, "a")
+    reload_agent()
+    assert listed() == ["a@keyring"]
     store.unset_value("a", SSH_KEY)
+    reload_agent()
     assert listed() == []
     assert signed(key) == FAILURE
 
 
-def test_an_unreadable_key_leaves_the_others(store: KeyringStore, door: Door, serving: None) -> None:
+def test_an_unreadable_key_leaves_the_others(store: KeyringStore, door: Door) -> None:
     bad = keep(store, "a")
     keep(store, "b")
     door.unreadable = "a/"
-    assert listed() == ["b@keyring"]
-    assert signed(bad) == FAILURE
-    reply = client.ask(Request("status"))
-    assert reply is not None
-    assert [(key["name"], key["reason"]) for key in reply.result["keys"]] == [("a", "the keyring is locked"), ("b", None)]
+    with listening(Agent(store, trouble=lambda: None, changes=True), address()):
+        assert listed() == ["b@keyring"]
+        assert signed(bad) == FAILURE
+        reply = client.ask(Request("status"))
+        assert reply is not None
+        assert [(key["name"], key["reason"]) for key in reply.result["keys"]] == [("a", "the keyring is locked"), ("b", None)]
 
 
-def test_a_locked_keyring_refuses_and_an_unlocked_one_answers_again(store: KeyringStore, door: Door, serving: None) -> None:
+def test_loaded_keys_keep_signing_from_memory_after_the_keyring_locks(store: KeyringStore, door: Door) -> None:
+    key = keep(store, "agents")
+    with listening(Agent(store, trouble=lambda: "locked" if door.locked else None, changes=True), address()):
+        door.locked = True
+        assert listed() == ["agents@keyring"]
+        answer = Reader(signed(key))
+        assert answer.take(1) == SIGN_ANSWER
+        assert answer.string() == key.sign(b"login", 0)
+
+
+def test_a_keyring_locked_at_startup_recovers_when_unlocked(store: KeyringStore, door: Door) -> None:
     key = keep(store, "a")
     door.locked = True
-    assert listed() == []
-    assert signed(key) == FAILURE
-    door.locked = False
-    assert listed() == ["a@keyring"]
+    with listening(Agent(store, trouble=lambda: "locked" if door.locked else None, changes=True), address()):
+        assert listed() == []
+        assert signed(key) == FAILURE
+        door.locked = False
+        assert listed() == ["a@keyring"]
+        answer = Reader(signed(key))
+        assert answer.take(1) == SIGN_ANSWER
+        assert answer.string() == key.sign(b"login", 0)
+
+
+def test_stopping_serve_discards_keys_from_memory(store: KeyringStore) -> None:
+    keep(store, "agents")
+    agent = Agent(store, trouble=lambda: None, changes=True)
+    with listening(agent, address()):
+        assert listed() == ["agents@keyring"]
+    assert agent._vault.held() == []
 
 
 @pytest.mark.parametrize("message", [b"\x11rest", b"\x13", b"\x16pass", b"\x1b" + string(b"other@example.com"), b"\x0d\xff", b"\x1b"])
-def test_anything_else_is_refused_and_changes_nothing(store: KeyringStore, serving: None, message: bytes) -> None:
+def test_anything_else_is_refused_and_changes_nothing(store: KeyringStore, message: bytes) -> None:
     keep(store, "a")
-    assert talk(message) == FAILURE
-    assert listed() == ["a@keyring"]
+    with listening(Agent(store, trouble=lambda: None, changes=True), address()):
+        assert talk(message) == FAILURE
+        assert listed() == ["a@keyring"]
 
 
-def test_a_held_read_holds_nobody_else_up(store: KeyringStore, door: Door, serving: None) -> None:
+def test_a_held_read_holds_nobody_else_up(store: KeyringStore, door: Door) -> None:
     keep(store, "a")
-    door.held.clear()
-    answers: list[list[str]] = []
-    slow = threading.Thread(target=lambda: answers.append(listed()))
-    slow.start()
-    try:
-        assert talk(b"\x13") == FAILURE
-        assert answers == []
-    finally:
-        door.held.set()
-        slow.join(DEADLINE)
-    assert answers == [["a@keyring"]]
+    door.locked = True
+    with listening(Agent(store, trouble=lambda: "locked" if door.locked else None, changes=True), address()):
+        door.locked = False
+        door.held.clear()
+        answers: list[list[str]] = []
+        slow = threading.Thread(target=lambda: answers.append(listed()))
+        slow.start()
+        try:
+            assert talk(b"\x13") == FAILURE
+            assert answers == []
+        finally:
+            door.held.set()
+            slow.join(DEADLINE)
+        assert answers == [["a@keyring"]]
 
 
-def test_a_command_that_cannot_reach_the_keyring_keeps_a_key_through_serve(run: Run, store: KeyringStore, serving: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_command_that_cannot_reach_the_keyring_keeps_a_key_through_serve(run: Run, store: KeyringStore, serving: Agent, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     def closed() -> FakeBackend:
         raise StoreUnavailable("closed to a remote login")
 
@@ -168,13 +209,43 @@ def test_a_command_that_cannot_reach_the_keyring_keeps_a_key_through_serve(run: 
     assert listed() == []
 
 
+def test_import_and_remove_update_a_running_serve_at_once(run: Run, store: KeyringStore, serving: Agent, tmp_path: Path) -> None:
+    key = KeptKey.generate()
+    bundle = tmp_path / "keys.saddlebag.json"
+    bundle.write_text(
+        json.dumps(
+            {
+                "format": "saddlebag-export",
+                "version": 1,
+                "secrets": [
+                    {
+                        "name": "agents",
+                        "username": None,
+                        "description": "SSH for agents",
+                        "var": None,
+                        "tags": [],
+                        "metadata": {},
+                        "values": {"password": "", "totp": "", "ssh-key": key.text()},
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert run("import", str(bundle)) == 0
+    assert listed() == ["agents@keyring"]
+    assert run("secret", "remove", "agents") == 0
+    assert listed() == []
+
+
 @pytest.mark.parametrize("request_", [Request("export"), Request("remove", {"name": "a"}), Request("set", {"name": "a", "field": "password", "value": "x"}), Request("exec-env", {"env": []})])
-def test_the_socket_gives_no_value_and_changes_nothing_else(store: KeyringStore, serving: None, request_: Request) -> None:
+def test_the_socket_gives_no_value_and_changes_nothing_else(store: KeyringStore, request_: Request) -> None:
     key = keep(store, "a")
-    reply = client.ask(request_)
-    assert reply is not None and not reply.ok
-    assert key.text() not in reply.to_json()
-    assert listed() == ["a@keyring"]
+    with listening(Agent(store, trouble=lambda: None, changes=True), address()):
+        reply = client.ask(request_)
+        assert reply is not None and not reply.ok
+        assert key.text() not in reply.to_json()
+        assert listed() == ["a@keyring"]
 
 
 def test_a_vault_serve_changes_no_key(vault: FakeVault) -> None:
@@ -186,11 +257,12 @@ def test_a_vault_serve_changes_no_key(vault: FakeVault) -> None:
         assert listed() == ["a@vault"]
 
 
-def test_a_second_serve_names_the_first_and_leaves_it_answering(store: KeyringStore, serving: None, vault: FakeVault) -> None:
+def test_a_second_serve_names_the_first_and_leaves_it_answering(store: KeyringStore, vault: FakeVault) -> None:
     keep(store, "a")
-    with pytest.raises(SocketTaken, match="over the keyring already answers .* kill "), listening(Agent(vault, trouble=lambda: None, changes=False), address()):
-        pass
-    assert listed() == ["a@keyring"]
+    with listening(Agent(store, trouble=lambda: None, changes=True), address()):
+        with pytest.raises(SocketTaken, match="over the keyring already answers .* kill "), listening(Agent(vault, trouble=lambda: None, changes=False), address()):
+            pass
+        assert listed() == ["a@keyring"]
 
 
 def test_a_leftover_socket_does_not_stop_a_start(store: KeyringStore) -> None:

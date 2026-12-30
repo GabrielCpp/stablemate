@@ -159,3 +159,4 @@ def listening(agent: Agent, where: str) -> Generator[None]:
         finally:
             loop.stop()
             thread.join()
+            agent.close()

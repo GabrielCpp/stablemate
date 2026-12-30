@@ -15,6 +15,7 @@ from saddlebag.ssh.wire import mpint, string
 RSA_BITS = range(2048, 4097)
 RSA_EXPONENT = 65537
 FLAG_RSA_SHA2_512 = 4
+PREFERRED = "agents"
 
 NOT_A_KEY = "the value is not a private SSH key: saddlebag keeps Ed25519 keys and RSA keys of 2048 to 4096 bits"
 PASSPHRASE = "the private key is locked by a passphrase: give it without one"
@@ -29,6 +30,11 @@ class KeptKey:
     """A private key of one of the two kinds saddlebag keeps."""
 
     private: ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey
+
+    @classmethod
+    def generate(cls) -> KeptKey:
+        """A fresh Ed25519 private key."""
+        return cls(ed25519.Ed25519PrivateKey.generate())
 
     @classmethod
     def parse(cls, text: str) -> KeptKey:

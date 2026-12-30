@@ -4,18 +4,52 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from saddlebag.devices import onepassword, replacing
+from saddlebag.catalogue import Catalogue
+from saddlebag.devices import replacing
 from saddlebag.devices.fleet import Fleet, Member, say
 from saddlebag.devices.link import Logins, Unreachable
-from saddlebag.devices.places import DeviceError
+from saddlebag.devices.places import SECRET, DeviceError
+from saddlebag.keyring_store import KeyringStore, holds_key, open_door
+from saddlebag.models import SSH_KEY
+from saddlebag.ssh.key import KeptKey, KeyRefused
+from saddlebag.store import StoreUnavailable
 
 
-def add(where: str | None, source: str | None) -> None:
+def _local_keyring_key() -> KeptKey | None:
+    """Read the private key from this process's keyring when a manual ``import`` placed it there."""
+    try:
+        catalogue = Catalogue.default()
+        record = catalogue.get(SECRET)
+        if record is None or not holds_key(record):
+            return None
+        text = KeyringStore(catalogue, open_door()).value(SECRET, SSH_KEY)
+        return None if text is None else KeptKey.parse(text)
+    except (StoreUnavailable, KeyRefused):
+        return None
+
+
+def _resolve_key(fleet: Fleet) -> KeptKey:
+    """Reuse the key kept on this machine or an already-configured device, else generate a fresh Ed25519 key."""
+    for member in fleet.members:
+        if member.trouble:
+            continue
+        try:
+            raw = member.link.step("export_key")
+        except DeviceError:
+            raw = None
+        if raw:
+            return KeptKey.parse(raw)
+        if member is fleet.here and (local := _local_keyring_key()) is not None:
+            return local
+    say("generated a new SSH key")
+    return KeptKey.generate()
+
+
+def add(where: str | None) -> None:
     """Set up ``where``, and with it the present machine and every device that one of them knows.
 
     A key made to shut out a device shuts it out no more once that device gets it, so losing it again needs another key."""
     with Logins() as logins:
-        key = onepassword.read(source) if source else onepassword.private(onepassword.the_one())
         fleet = Fleet(logins)
         if where is not None:
             device = logins.find(where, fleet.others)
@@ -23,17 +57,19 @@ def add(where: str | None, source: str | None) -> None:
             target = Member(replace(device, identity=link.identity()), link)
             if set(target.device.identity) & set(fleet.here.device.identity):
                 raise DeviceError(f"{where} is this machine. Use --here")
-            say(f"{target.name}: logged in with 1Password")
+            say(f"{target.name}: logged in")
             fleet.reached.append(target)
             fleet.said.append(target.device)
         fleet.gather(installing=True)
-        for item in onepassword.items():
-            if item.lost in [member.name for member in fleet.members]:
-                onepassword.found(item)
-        fleet.keep(key)
+        replacing.found([member.name for member in fleet.members])
+        key = _resolve_key(fleet)
+        public = key.public_line(f"{SECRET}@saddlebag")
+        fleet.authorize(public)
+        fleet.keep(key.text())
         fleet.write(fleet.members)
         fleet.check()
         fleet.need_all()
+        say(f"public key: {public}")
 
 
 def _reached(fleet: Fleet, name: str) -> Member:

@@ -78,15 +78,20 @@ signs with it over a socket that speaks the protocol of OpenSSH's agent.
   `~/.saddlebag` to other accounts. The Windows pipe takes no request from them.
 - **A Docker volume opens it to every container that mounts it**, whatever user runs inside.
   Mount it read-only, so a container cannot delete the socket the others use.
-- **No key file is written on a device.** `device add` reads the key from 1Password after you
-  approve it, sends it over the SSH login on stdin, and the machine's own keyring keeps it.
-  The key never reaches a command line or a log.
-- **`serve` keeps no copy.** It reads the store for each signature, so a removed key stops
-  signing at once. When the store is locked, or would ask a person first, it refuses.
+- **No key file is written on a device.** `device add` generates an Ed25519 key (or reuses
+  the one already kept), installs its public key in each machine's SSH server, sends the
+  private key over the SSH login on stdin, and stores it in each machine's own keyring.
+  The private key never reaches a command line, a log, or a key file on disk.
+- **`serve` holds an ephemeral in-memory vault.** It reads the kept keys from the store
+  when it starts, keeps saddlebag's managed key (`agents`) first in memory for signing,
+  updates memory at once when keys change through saddlebag, and discards every key from
+  memory when `serve` stops. When the store is locked at startup, it refuses until
+  unlocked.
 - **One key serves all your machines.** A machine you lose can sign until its key is
-  replaced. `device remove HOST --lost` puts a new key on GitHub and on the machines you
-  kept, and deletes the old one there. It names each machine and server where the old key
-  still works.
+  replaced. `device remove HOST --lost` generates a new key, installs it on the machines
+  you kept, deletes the old key from their SSH servers and keyrings, and prints the new
+  public key so you can replace it on any external servers (such as GitHub) where you
+  added it. It names each machine where the old key still works.
 
 An SSH agent that you forward to a server with `ssh -A` lets that server use your keys while
 you are connected. Saddlebag turns no forwarding on.

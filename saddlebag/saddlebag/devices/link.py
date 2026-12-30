@@ -1,4 +1,4 @@
-"""Run something on a device: on this machine, or through an SSH login that the operator approves in 1Password."""
+"""Run something on a device: on this machine, or through an SSH login made with the operator's own SSH setup."""
 
 from __future__ import annotations
 
@@ -27,10 +27,6 @@ RESET = b"kex_exchange_identification"
 RESET_WAITS_S = (2, 5, 10)
 WINDOWS_NAMES = ("MINGW", "MSYS", "CYGWIN")
 QUIET = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'\n"
-ONE_PASSWORD = {
-    "linux": ".1password/agent.sock",
-    "darwin": "Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock",
-}
 
 
 class Unreachable(DeviceError):
@@ -132,7 +128,7 @@ class SshLink(Link):
         try:
             return subprocess.run(command, input=stdin, capture_output=True, timeout=timeout, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise Unreachable("the SSH login gave no answer. Approve it in 1Password, or see that the machine is on") from exc
+            raise Unreachable("the SSH login gave no answer. Approve any prompt from your SSH agent, or see that the machine is on") from exc
 
     def copy(self, data: bytes, to: str) -> None:
         where = f"[{self._where}]" if ":" in self._where else self._where
@@ -156,7 +152,7 @@ class SshLink(Link):
 
 
 class Logins:
-    """The SSH logins of one command, made with the operator's own config and 1Password."""
+    """The SSH logins of one command, made with the operator's own SSH config and keys."""
 
     def __init__(self) -> None:
         self._folder = tempfile.TemporaryDirectory(prefix="saddlebag-", ignore_cleanup_errors=True)
@@ -205,9 +201,6 @@ class Logins:
         options += ["-o", "UserKnownHostsFile=~/.ssh/known_hosts ~/.saddlebag/ssh/known-servers"]
         if device.jump and self._said(device.name).get("proxyjump", "none") == "none":
             options += ["-o", f"ProxyJump={device.jump}"]
-        agent = Path.home() / ONE_PASSWORD.get(sys.platform, "")
-        if agent.is_socket():
-            options += ["-o", f'IdentityAgent="{agent}"']
         if sys.platform != "win32":
             shared = Path.home() / ".saddlebag" / f"link-{secrets.token_hex(6)}"
             shared.parent.mkdir(mode=0o700, exist_ok=True)
