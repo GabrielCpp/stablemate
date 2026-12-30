@@ -541,7 +541,9 @@ function TreeLevel({ node, leaf, fold, trail = "" }) {
 function RowFigures({ figures, narrow }) {
   let cost;
   if (!figures.finished) cost = html`<span class="dim">no cost yet</span>`;
-  else if (!figures.reports_cost) cost = html`<span class="warn">no cost reported</span>`;
+  else if (!figures.reports_cost) cost = figures.est_usd != null
+    ? html`<span class="dim">est ${fmtUsd(figures.est_usd)}</span>`
+    : html`<span class="warn">no cost reported</span>`;
   else {
     cost = html`<span>${fmtUsd(figures.cost_usd)} <span class="dim">${figures.priced_turns}/${figures.turns}${narrow ? "" : " priced"}</span></span>`;
   }
@@ -977,7 +979,9 @@ function ItemsTile({ figures, ended, compare }) {
   if (figures.items_done > 0) {
     each = figures.reports_cost
       ? fmtUsd(figures.cost_usd / figures.items_done) + (stopped ? " per item" : " per finished item")
-      : "no cost per item without a price";
+      : figures.est_usd !== null
+        ? "est " + fmtUsd(figures.est_usd / figures.items_done) + (stopped ? " per item" : " per finished item")
+        : "no cost per item without a price";
   }
   return html`<${Tile} label="Work items" id="detail-items-tile" value=${figures.items_done + " of " + figures.items_total}>${each}<//>`;
 }

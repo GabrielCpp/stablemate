@@ -35,7 +35,8 @@ def tile(label: str, data: dict, running: dict | None = None, ended: dict | None
         ("Work items", {**ov.FIGURES, "items_total": None}, None, "— | no item count reported"),
         ("Work items", {**ov.FIGURES, "items_done": 0}, None, "0 of 8 | none finished yet"),
         ("Work items", {**ov.FIGURES, "items_done": 0}, ENDED, "0 of 8 | no item finished, so no cost per item"),
-        ("Work items", UNPRICED, None, "2 of 8 | no cost per item without a price"),
+        ("Work items", UNPRICED, None, "2 of 8 | est $4.50 per finished item"),
+        ("Work items", {**UNPRICED, "est_usd": None}, None, "2 of 8 | no cost per item without a price"),
     ],
 )
 def test_a_tile_says_what_the_figure_covers(label: str, figures: dict, ended: dict | None, said: str):

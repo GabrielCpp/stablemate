@@ -78,6 +78,8 @@ def _items(figures: Frame, ended: Frame | None, compare: Frame | None) -> Tile:
         note = "no item finished, so no cost per item" if stopped else "none finished yet"
     elif figures["reports_cost"]:
         note = usd(figures["cost_usd"] / done) + (" per item" if stopped else " per finished item")
+    elif figures.get("est_usd") is not None:
+        note = f"est {usd(figures['est_usd'] / done)}" + (" per item" if stopped else " per finished item")
     else:
         note = "no cost per item without a price"
     return "Work items", value, Text(note, style="dim")

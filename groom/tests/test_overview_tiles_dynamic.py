@@ -53,7 +53,7 @@ def test_a_live_backend_with_no_cost_shows_an_estimate_labelled_at_list_price():
             cost = page.locator("#detail-cost-tile")
             expect(cost).to_contain_text("reports no cost")
             expect(cost).to_contain_text(f"est ${estimate:.2f} at list price")
-            expect(page.locator("#detail-items-tile")).to_contain_text("no cost per item without a price")
+            expect(page.locator("#detail-items-tile")).to_contain_text(f"est ${estimate:.2f} per finished item")
             assert not _scan(page)
         finally:
             page.close()
