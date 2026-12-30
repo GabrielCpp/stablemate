@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from groom.store.connection import read_connection, reading
-from groom.store.costs import _charge, _charges, _cost, _output
+from groom.store.costs import _charge, _charges_and_deltas, _cost, _output
 from groom.flows import item_flows
 from groom.span_views import view
 from groom.store.progress import parse_progress
@@ -59,15 +59,18 @@ def _node_laps(
     rows = (
         read_connection()
         .execute(
-            f"{_charges(scope)}SELECT node, run_id,"  # noqa: S608 — clauses are literals; every value is bound
+            f"{_charges_and_deltas(scope)}SELECT node, run_id,"  # noqa: S608 — clauses are literals; every value is bound
             " json_extract(attrs_json, '$.work_id') AS work_id,"
-            f" {_charge} AS cost_usd, {_cost} = 0 AND COALESCE({_output}, 0) > 0 AS suspect_zero,"
+            f" {_charge} AS cost_usd,"
+            f" {_cost} = 0 AND COALESCE(token_deltas.delta_out, {_output}, 0) > 0 AS suspect_zero,"
             " est_cost_usd, start_ts,"
             " json_extract(attrs_json, '$.\"error.kind\"') IS NOT NULL AS retry,"
-            f" COALESCE({_output}, 0) AS output_tokens"
-            f" FROM spans LEFT JOIN charges USING (span_id) WHERE {' AND '.join(clauses)}"
+            f" COALESCE(token_deltas.delta_out, {_output}, 0) AS output_tokens"
+            " FROM spans LEFT JOIN charges USING (span_id)"
+            " LEFT JOIN token_deltas USING (span_id)"
+            f" WHERE {' AND '.join(clauses)}"
             " ORDER BY start_ts, end_ts, spans.rowid",
-            [*scope_params, *params],
+            [*scope_params, *scope_params, *params],
         )
         .fetchall()
     )

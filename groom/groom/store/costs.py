@@ -45,9 +45,13 @@ SESSION_TOTAL_TOKEN_BACKENDS = ("antigravity",)
 
 
 def _token_delta_cte(scope: str) -> str:
+    return f"WITH {_token_deltas_body(scope)} "
+
+
+def _token_deltas_body(scope: str) -> str:
     backends = ", ".join(f"'{backend}'" for backend in SESSION_TOTAL_TOKEN_BACKENDS)
     return (
-        "WITH token_deltas AS (SELECT span_id,"  # noqa: S608 — scope and backends are internal literals
+        "token_deltas AS (SELECT span_id,"  # noqa: S608 — scope and backends are internal literals
         " CASE WHEN prior_in IS NULL OR reported_in < prior_in THEN reported_in"
         " ELSE reported_in - prior_in END AS delta_in,"
         " CASE WHEN prior_out IS NULL OR reported_out < prior_out THEN reported_out"
@@ -73,14 +77,18 @@ def _token_delta_cte(scope: str) -> str:
         f" AND json_extract(attrs_json, '$.backend') IN ({backends})"
         " AND json_extract(attrs_json, '$.\"usage.scope\"') IS NULL"
         f" AND {scope})"
-        " WHERE session IS NOT NULL)) "
+        " WHERE session IS NOT NULL))"
     )
 
 
 def _charges(scope: str) -> str:
+    return f"WITH {_charges_body(scope)} "
+
+
+def _charges_body(scope: str) -> str:
     backends = ", ".join(f"'{backend}'" for backend in SESSION_TOTAL_BACKENDS)
     return (
-        "WITH charges AS (SELECT span_id,"  # noqa: S608 — scope is a literal clause
+        "charges AS (SELECT span_id,"  # noqa: S608 — scope is a literal clause
         " CASE WHEN prior IS NULL OR reported < prior THEN reported"
         " ELSE reported - prior END AS charge_usd FROM ("
         " SELECT span_id, reported, LAG(reported) OVER ("
@@ -89,8 +97,12 @@ def _charges(scope: str) -> str:
         " json_extract(attrs_json, '$.\"session.id\"') AS session FROM spans"
         " WHERE name = 'agent_turn'"
         f" AND json_extract(attrs_json, '$.backend') IN ({backends}) AND {scope})"
-        " WHERE session IS NOT NULL AND reported IS NOT NULL)) "
+        " WHERE session IS NOT NULL AND reported IS NOT NULL))"
     )
+
+
+def _charges_and_deltas(scope: str) -> str:
+    return f"WITH {_charges_body(scope)}, {_token_deltas_body(scope)} "
 
 
 _idle = (
@@ -249,20 +261,22 @@ def node_costs(run: str = "", limit: int = 100) -> list[dict[str, Any]]:
     scope = clauses[1] if run else "1=1"
     conn = read_connection()
     rows = conn.execute(
-        f"{_charges(scope)}SELECT node,"  # noqa: S608 — clauses are literals; every value is bound
+        f"{_charges_and_deltas(scope)}SELECT node,"  # noqa: S608 — clauses are literals; every value is bound
         " COUNT(*) AS turns,"
         " COUNT(DISTINCT json_extract(attrs_json, '$.work_id')) AS work_items,"
         f" SUM({_cost} IS NOT NULL) AS cost_turns,"
-        f" SUM({_cost} = 0 AND COALESCE({_output}, 0) > 0) AS zero_cost_turns,"
+        f" SUM({_cost} = 0 AND COALESCE(token_deltas.delta_out, {_output}, 0) > 0) AS zero_cost_turns,"
         " GROUP_CONCAT(DISTINCT json_extract(attrs_json, '$.backend')) AS backends,"
         f" SUM({_charge}) AS cost_usd,"
         " SUM(est_cost_usd) AS est_cost_usd,"
         " SUM(est_cost_usd IS NOT NULL) AS est_turns,"
         f" SUM({_duration}) / 60000.0 AS minutes,"
-        f" SUM({_output}) AS output_tokens"
-        f" FROM spans LEFT JOIN charges USING (span_id) WHERE {' AND '.join(clauses)}"
+        f" SUM(COALESCE(token_deltas.delta_out, {_output})) AS output_tokens"
+        " FROM spans LEFT JOIN charges USING (span_id)"
+        " LEFT JOIN token_deltas USING (span_id)"
+        f" WHERE {' AND '.join(clauses)}"
         " GROUP BY node ORDER BY cost_usd DESC NULLS LAST, minutes DESC LIMIT ?",
-        (*params, *params, max(1, min(int(limit), 1000))),
+        (*params, *params, *params, max(1, min(int(limit), 1000))),
     ).fetchall()
     total = sum(row["cost_usd"] or 0.0 for row in rows)
     return [

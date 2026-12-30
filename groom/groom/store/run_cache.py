@@ -17,6 +17,7 @@ from groom.store.costs import (
     _cache_write,
     _charge,
     _charges,
+    _charges_and_deltas,
     _duration,
     _input,
     _output,
@@ -63,12 +64,15 @@ END;
 register_table("span_rewrites", _REWRITES_DDL)
 
 _SELECT = (
-    f"{_charges('run_id = ?')}SELECT {_RUN_SPAN_COLUMNS}, {_duration} AS profile_duration_ms,"  # noqa: S608
-    f" {_charge} AS profile_cost_usd, {_output} AS profile_output_tokens,"
-    f" {_input} AS profile_input_tokens, {_cache_read} AS profile_cache_read_tokens,"
-    f" {_cache_write} AS profile_cache_write_tokens,"
+    f"{_charges_and_deltas('run_id = ?')}SELECT {_RUN_SPAN_COLUMNS}, {_duration} AS profile_duration_ms,"  # noqa: S608
+    f" {_charge} AS profile_cost_usd,"
+    f" COALESCE(token_deltas.delta_out, {_output}) AS profile_output_tokens,"
+    f" COALESCE(token_deltas.delta_in, {_input}) AS profile_input_tokens,"
+    f" COALESCE(token_deltas.delta_cr, {_cache_read}) AS profile_cache_read_tokens,"
+    f" COALESCE(token_deltas.delta_cw, {_cache_write}) AS profile_cache_write_tokens,"
     " est_cost_usd, spans.rowid AS row_id, resume_generation, charges.charge_usd AS session_charge"
     " FROM spans LEFT JOIN charges USING (span_id)"
+    " LEFT JOIN token_deltas USING (span_id)"
     " WHERE run_id = ?"
 )
 
@@ -108,7 +112,7 @@ def _mark(conn: sqlite3.Connection, run: str) -> _Mark:
 
 
 def _rows(conn: sqlite3.Connection, run: str, extra: str = "", params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-    return conn.execute(f"{_SELECT}{extra} ORDER BY start_ts, spans.rowid", (run, run, *params)).fetchall()
+    return conn.execute(f"{_SELECT}{extra} ORDER BY start_ts, spans.rowid", (run, run, run, *params)).fetchall()
 
 
 def _full(conn: sqlite3.Connection, run: str, mark: _Mark) -> _Entry:

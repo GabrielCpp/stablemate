@@ -422,6 +422,55 @@ def test_unpriceable_turns_returns_deltas_for_historical_antigravity_sessions():
         )
 
 
+def test_node_costs_and_run_spans_deduplicate_historical_antigravity_output_tokens():
+    t1 = _turn(
+        "6" * 16,
+        "gemini-4-neon",
+        {"input_tokens": 300_000, "output_tokens": 50_000, "cache_read_input_tokens": 4_000_000},
+        session="conv-3",
+    )
+    t1["start_ts"], t1["end_ts"] = 10.0, 20.0
+    t1["attrs"]["backend"] = "antigravity"
+    t1["attrs"]["work_id"] = "S1"
+    t2 = _turn(
+        "7" * 16,
+        "gemini-4-neon",
+        {"input_tokens": 800_000, "output_tokens": 150_000, "cache_read_input_tokens": 14_000_000},
+        session="conv-3",
+    )
+    t2["start_ts"], t2["end_ts"] = 30.0, 40.0
+    t2["attrs"]["backend"] = "antigravity"
+    t2["attrs"]["work_id"] = "S1"
+    t3 = _turn(
+        "8" * 16,
+        "gemini-4-neon",
+        {"input_tokens": 100_000, "output_tokens": 10_000, "cache_read_input_tokens": 1_000_000},
+        session="conv-3",
+    )
+    t3["start_ts"], t3["end_ts"] = 50.0, 60.0
+    t3["attrs"]["backend"] = "antigravity"
+    t3["attrs"]["usage.scope"] = "turn"
+    t3["attrs"]["work_id"] = "S1"
+    store.insert_spans([t1, t2, t3])
+
+    nodes = store.node_costs("R1")
+    assert nodes[0]["output_tokens"] == 160_000
+
+    from groom.store.run_cache import run_spans
+
+    spans = {s["span_id"]: s for s in run_spans("R1")}
+    assert spans["6" * 16]["profile_output_tokens"] == 50_000
+    assert spans["7" * 16]["profile_output_tokens"] == 100_000
+    assert spans["8" * 16]["profile_output_tokens"] == 10_000
+    assert spans["7" * 16]["profile_input_tokens"] == 500_000
+    assert spans["7" * 16]["profile_cache_read_tokens"] == 10_000_000
+
+    from groom.store.loops import _node_laps
+
+    laps = _node_laps("R1")[nodes[0]["node"]][("R1", "S1")]
+    assert [lap.output_tokens for lap in laps] == [50_000, 100_000, 10_000]
+
+
 def test_apply_estimates_marks_run_summary_pending_for_recalculation():
     overrides = '[models."gemini-4-neon"]\ninput = 3.0\noutput = 15.0\ncache_read = 0.15\ncache_write = 3.0\n'
     with _env(overrides):
