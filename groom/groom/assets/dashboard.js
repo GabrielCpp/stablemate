@@ -164,6 +164,7 @@ function applyState(msg) {
   const v = typeof msg.v === "number" ? msg.v : null;
   if (v !== null && v < store.get().fleetV) return;
   store.set({ runs: msg.runs || [], fleetV: v === null ? store.get().fleetV : v, ...sidecarTrack(msg.runs || []) });
+  settleRunOpen();
   applyMeta(msg);
 }
 
@@ -3281,9 +3282,15 @@ function openHistoryRun(id) {
 }
 
 let pendingHistoryOpen = "";
+let pendingHistoryPrefs = null;
+let pendingRunOpen = null;
+let applyingUrl = false;
+let lastUrlSearch = null;
+const BREAKDOWN_VIEWS = ["flow", "node", "item"];
 
-function openInHistory(runId) {
+function openInHistory(runId, prefs) {
   pendingHistoryOpen = runId;
+  pendingHistoryPrefs = prefs || null;
   if (store.get().mode === "history") loadHistory();
   else setMode("history");
 }
@@ -3292,14 +3299,115 @@ function settleHistoryOpen() {
   if (!pendingHistoryOpen) return;
   const { history } = store.get();
   const run = history.runs.find((one) => one.run_id === pendingHistoryOpen);
-  if (!run && history.older.some((one) => one.run_id === pendingHistoryOpen)) setHistoryFilters({ ...NO_HISTORY_FILTERS, days: EVERYTHING });
-  if (!run) return;
+  if (!run && history.older.some((one) => one.run_id === pendingHistoryOpen)) {
+    setHistoryFilters({ ...NO_HISTORY_FILTERS, days: EVERYTHING });
+    return;
+  }
+  if (!run) {
+    if (history.status === "ready") {
+      pendingHistoryOpen = "";
+      pendingHistoryPrefs = null;
+    }
+    return;
+  }
+  const prefs = pendingHistoryPrefs;
   pendingHistoryOpen = "";
+  pendingHistoryPrefs = null;
   if (!historyShown([run], history.filters).length) {
     const inRange = history.filters.days !== EVERYTHING && historyShown([run], NO_HISTORY_FILTERS).length;
     setHistoryFilters({ ...NO_HISTORY_FILTERS, days: inRange ? NO_HISTORY_FILTERS.days : EVERYTHING });
   }
   openHistoryRun(run.run_id);
+  if (prefs) {
+    const patch = {};
+    if (prefs.tab && ALL_TABS.some(([name]) => name === prefs.tab)) patch.tab = prefs.tab;
+    if (prefs.view && BREAKDOWN_VIEWS.includes(prefs.view)) patch.breakdown = { ...store.get().breakdown, view: prefs.view };
+    if (Object.keys(patch).length) store.set(patch);
+  }
+}
+
+function settleRunOpen() {
+  if (!pendingRunOpen) return;
+  const { runs, mode } = store.get();
+  if (mode !== "runs") return;
+  const target = pendingRunOpen.id;
+  const match = runs.find((r) => r.id === target || r.run_id === target);
+  if (!match) return;
+  const prefs = pendingRunOpen;
+  pendingRunOpen = null;
+  select(match.id);
+  const patch = {};
+  if (prefs.tab && ALL_TABS.some(([name]) => name === prefs.tab)) patch.tab = prefs.tab;
+  if (prefs.view && BREAKDOWN_VIEWS.includes(prefs.view)) patch.breakdown = { ...store.get().breakdown, view: prefs.view };
+  if (Object.keys(patch).length) store.set(patch);
+}
+
+function urlForState(snap) {
+  const params = new URLSearchParams();
+  if (snap.mode && snap.mode !== "runs") params.set("mode", snap.mode);
+  const runId = snap.mode === "history" ? snap.history.selected : (snap.mode === "runs" ? snap.selected : null);
+  if (runId) {
+    params.set("run", runId);
+    if (snap.tab && snap.tab !== "overview") params.set("tab", snap.tab);
+    else if (snap.breakdown && snap.breakdown.view && snap.breakdown.view !== "flow") params.set("view", snap.breakdown.view);
+  }
+  const q = params.toString();
+  return q ? "?" + q : "";
+}
+
+function syncUrl(snap) {
+  if (applyingUrl || pendingHistoryOpen || pendingRunOpen) return;
+  const next = urlForState(snap);
+  const current = window.location.search || "";
+  if (next === current) {
+    lastUrlSearch = next;
+    return;
+  }
+  const prevParams = new URLSearchParams(lastUrlSearch === null ? current : lastUrlSearch);
+  const nextParams = new URLSearchParams(next);
+  const structural = prevParams.get("mode") !== nextParams.get("mode") || prevParams.get("run") !== nextParams.get("run");
+  const target = window.location.pathname + next;
+  if (structural && lastUrlSearch !== null) window.history.pushState(null, "", target);
+  else window.history.replaceState(null, "", target);
+  lastUrlSearch = next;
+}
+
+function applyUrlLocation(search) {
+  const params = new URLSearchParams(search || "");
+  const rawMode = params.get("mode") || "runs";
+  const mode = document.getElementById(rawMode + "-pane") ? rawMode : "runs";
+  const run = params.get("run") || "";
+  const rawTab = params.get("tab") || "overview";
+  const tab = ALL_TABS.some(([name]) => name === rawTab) ? rawTab : "overview";
+  const rawView = params.get("view") || "flow";
+  const view = BREAKDOWN_VIEWS.includes(rawView) ? rawView : "flow";
+  applyingUrl = true;
+  try {
+    pendingRunOpen = null;
+    pendingHistoryOpen = "";
+    pendingHistoryPrefs = null;
+    if (mode === "history") {
+      if (run) {
+        openInHistory(run, { tab, view });
+      } else {
+        if (store.get().history.selected) setIn("history", { selected: null, detail: null });
+        setMode("history");
+      }
+    } else if (mode === "runs") {
+      setMode("runs");
+      if (run) {
+        pendingRunOpen = { id: run, tab, view };
+        settleRunOpen();
+      } else if (store.get().selected) {
+        closeDetail();
+      }
+    } else {
+      setMode(mode);
+    }
+    lastUrlSearch = window.location.search || "";
+  } finally {
+    applyingUrl = false;
+  }
 }
 
 function onSummary(msg) {
@@ -4759,7 +4867,11 @@ function setMode(mode) {
   });
   const leaving = store.get().mode;
   store.set(leaving !== mode && (leaving === "history" || mode === "history") ? { ...resetSlots(), mode: mode } : { mode: mode });
-  if (mode !== "history") pendingHistoryOpen = "";
+  if (mode !== "history") {
+    pendingHistoryOpen = "";
+    pendingHistoryPrefs = null;
+  }
+  if (mode !== "runs") pendingRunOpen = null;
   if (leaving === "history" || mode === "history") markHistorySeen();
   if (mode === "history") loadHistory();
   else if (mode === "attend") loadAttend();
@@ -5469,6 +5581,10 @@ paintDispatchControls(store.get());
 wireEvents();
 wireAnswerForm();
 wireDispatchEnqueueForm();
+store.subscribe(syncUrl);
+window.addEventListener("popstate", () => applyUrlLocation(window.location.search));
+if (window.location.search) applyUrlLocation(window.location.search);
+else lastUrlSearch = "";
 startConnection();
 
 // --------------------------------------------------------------------------- //
