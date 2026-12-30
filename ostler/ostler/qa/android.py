@@ -86,10 +86,13 @@ class ScreenRecording:
                 self.remote_segments.append((remote, path, start, self.clock()))
             for remote, path, start, end in self.remote_segments:
                 pull = subprocess.run([*adb(self.serial), "pull", remote, str(path)], capture_output=True, timeout=30)
-                subprocess.run([*adb(self.serial), "shell", "rm", remote], capture_output=True, timeout=10)
+                subprocess.run([*adb(self.serial), "shell", "rm", "-f", remote], capture_output=True, timeout=10)
                 if pull.returncode or not path.is_file() or not path.stat().st_size:
-                    raise RuntimeError("could not pull Android recording segment")
+                    path.unlink(missing_ok=True)
+                    continue
                 self.segments.append((path, start, end))
+            if self.remote_segments and not self.segments:
+                raise RuntimeError("could not pull Android recording segment")
         except Exception as exc:  # noqa: BLE001
             self.error = str(exc)
             self.started_event.set()
