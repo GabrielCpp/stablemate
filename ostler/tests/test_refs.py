@@ -215,3 +215,63 @@ def test_a_trailing_gloss_after_a_stamped_ref_is_still_dropped():
     value = "`web/app/Navbar.tsx::Navbar` @3f9a1c07b2e4 (inline JSX, not a named export)"
     assert refs.code_refs(value) == ["web/app/Navbar.tsx::Navbar@3f9a1c07b2e4"]
 
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # KMP / Gradle source sets & Kotlin/Java test filenames
+        "app/composeApp/src/commonTest/kotlin/com/acme/data/debug/DebugBridgeReviewTest.kt",
+        "app/composeApp/src/commonTest/kotlin/com/acme/FakeTransport.kt",
+        "app/composeApp/src/androidUnitTest/kotlin/com/acme/SessionHelper.kt",
+        "app/composeApp/src/androidInstrumentedTest/kotlin/com/acme/UiFlowTest.kt",
+        "app/composeApp/src/desktopTest/kotlin/com/acme/WindowFixture.kt",
+        "app/composeApp/src/jvmTest/kotlin/com/acme/JvmBridgeSpec.kt",
+        "app/composeApp/src/iosTest/kotlin/com/acme/KeychainFixture.kt",
+        "app/composeApp/src/iosX64Test/kotlin/com/acme/IosX64Fixture.kt",
+        "app/composeApp/src/iosArm64Test/kotlin/com/acme/IosArm64Fixture.kt",
+        "app/composeApp/src/iosSimulatorArm64Test/kotlin/com/acme/IosSimFixture.kt",
+        "app/composeApp/src/nativeTest/kotlin/com/acme/NativeFixture.kt",
+        "app/composeApp/src/appleTest/kotlin/com/acme/AppleFixture.kt",
+        "app/composeApp/src/wasmJsTest/kotlin/com/acme/WasmFixture.kt",
+        "composeApp/FooTests.kt",
+        "composeApp/FooSpec.kt",
+        "server/src/main/java/com/acme/OrderTest.java",
+        "server/src/main/java/com/acme/OrderTests.java",
+        # Swift / iOS XCTest
+        "iosApp/AcmeTests/SessionTests.swift",
+        "iosApp/AcmeUITests/LaunchHelper.swift",
+        "Sources/Acme/TokenTest.swift",
+        # Existing Python / TS / JS / Go / Dart / PHP patterns
+        "tests/test_app.py",
+        "pkg/foo_test.py",
+        "conftest.py",
+        "api/handler_test.go",
+        "web/app.test.ts",
+        "web/app.spec.tsx",
+        "web/app.test.js",
+        "web/app.spec.jsx",
+        "mobile/widget_test.dart",
+        "legacy/OrderTest.php",
+    ],
+)
+def test_is_test_source_recognizes_kmp_swift_and_existing_test_paths(path: str):
+    assert refs.is_test_source(path) is True
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "app/composeApp/src/commonMain/kotlin/com/acme/Foo.kt",
+        "app/composeApp/src/commonMain/kotlin/com/acme/data/debug/DebugBridge.kt",
+        "app/composeApp/src/commonMain/kotlin/com/acme/abTest/Experiment.kt",
+        "app/composeApp/src/androidMain/kotlin/com/acme/Latest.kt",
+        "app/composeApp/src/iosMain/kotlin/com/acme/Platform.kt",
+        "iosApp/Acme/ContentView.swift",
+        "src/main/java/com/acme/ContestService.java",
+        "api/app.py",
+        "web/src/components/Button.tsx",
+    ],
+)
+def test_is_test_source_rejects_production_files(path: str):
+    assert refs.is_test_source(path) is False
+

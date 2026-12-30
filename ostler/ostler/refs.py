@@ -59,10 +59,19 @@ def render_code_ref(ref: CodeRef) -> str:
 
 TEST_DIRS = frozenset({
     "__fixtures__", "__tests__", "e2e", "fixtures", "test", "test-support", "testing", "tests",
+    "Test", "Tests",
+    "commonTest", "androidUnitTest", "androidInstrumentedTest", "desktopTest", "jvmTest",
+    "iosTest", "iosX64Test", "iosArm64Test", "iosSimulatorArm64Test", "nativeTest", "appleTest",
 })
 TEST_DIR_WORDS = ("mock",)
+TEST_SRC_DIR_SUFFIXES = ("Test", "Tests")
 TEST_SUFFIXES = (
-    "_test.go", ".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx", "_test.py", "Test.php",
+    "_test.go", ".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx",
+    ".test.js", ".test.jsx", ".spec.js", ".spec.jsx",
+    "_test.py", "_test.dart", "Test.php",
+    "Test.kt", "Tests.kt", "Spec.kt",
+    "Test.java", "Tests.java",
+    "Test.swift", "Tests.swift",
 )
 TEST_PREFIXES = ("test_", "jest.", "playwright.", "vitest.")
 TEST_FILES = ("conftest.py",)
@@ -73,9 +82,20 @@ def is_test_source(path: str) -> bool:
     parts = path.replace("\\", "/").split("/")
     name = parts[-1]
     folders = parts[:-1]
-    return (bool(TEST_DIRS.intersection(folders))
-            or any(word in folder for folder in folders for word in TEST_DIR_WORDS)
-            or name.endswith(TEST_SUFFIXES) or name.startswith(TEST_PREFIXES) or name in TEST_FILES)
+    in_src_test = any(
+        folders[index - 1] == "src" and folders[index].endswith(TEST_SRC_DIR_SUFFIXES)
+        for index in range(1, len(folders))
+    )
+    in_swift_tests = any(folder.endswith("Tests") for folder in folders)
+    return (
+        bool(TEST_DIRS.intersection(folders))
+        or in_src_test
+        or in_swift_tests
+        or any(word in folder for folder in folders for word in TEST_DIR_WORDS)
+        or name.endswith(TEST_SUFFIXES)
+        or name.startswith(TEST_PREFIXES)
+        or name in TEST_FILES
+    )
 
 
 def normalize_ref(value: str) -> str:
