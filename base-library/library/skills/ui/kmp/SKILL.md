@@ -136,22 +136,29 @@ For automated health checks and live QA diagnostics, debug builds may expose a l
 
 ## 6. Standard Gradle check and build gates
 
+- **Non-interactive shells (`SIGTTOU` deadlock prevention):** set `org.gradle.console=plain` in
+  `gradle.properties` (or always pass `--console=plain` with `< /dev/null`) whenever invoking
+  `./gradlew` from non-interactive tools. Never wrap `./gradlew` in GNU `timeout` without
+  `--console=plain < /dev/null` — moving Gradle to a background process group causes its native
+  TTY probe to stop with `SIGTTOU` (`STAT=T`) and deadlock even past the timeout.
+
 Run the narrowest failing gate while iterating, and the target platform gates before finishing:
 
 ```bash
 # Common + unit tests and static checks
-./gradlew check
+./gradlew --console=plain check < /dev/null
 
 # Android debug APK
-./gradlew :{{ template.app_path | default("composeApp") }}:assembleDebug
+./gradlew --console=plain :{{ template.app_path | default("composeApp") }}:assembleDebug < /dev/null
 
 # iOS Simulator framework (macOS host)
-./gradlew :{{ template.app_path | default("composeApp") }}:linkDebugFrameworkIosSimulatorArm64
+./gradlew --console=plain :{{ template.app_path | default("composeApp") }}:linkDebugFrameworkIosSimulatorArm64 < /dev/null
 
 # Release build sanity check (verifies debug bridge compiles out cleanly)
-./gradlew :{{ template.app_path | default("composeApp") }}:assembleRelease
+./gradlew --console=plain :{{ template.app_path | default("composeApp") }}:assembleRelease < /dev/null
 ```
 
 When an Xcode wrapper project exists under `iosApp/`, also verify simulator compilation with
 `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator build`. When a
-Desktop JVM target is enabled, run `./gradlew :{{ template.app_path | default("composeApp") }}:desktopTest`.
+Desktop JVM target is enabled, run
+`./gradlew --console=plain :{{ template.app_path | default("composeApp") }}:desktopTest < /dev/null`.
