@@ -26,7 +26,7 @@ def journey(player: Player, of: type[words.Journey | words.Promise], kind: str) 
     """Plays a journey and reports it. A failed play whose page lost a file to the network says nothing of the app, so it is played again."""
     report, title = player.report, f"{of.__name__}  {of.sentence()}"
     recorder = getattr(player, "recorder", None)
-    scenario_id = recorder.start_journey(of.__name__) if recorder is not None else ""
+    scenario_id = recorder.start_journey(of.__name__, pages=player.pages) if recorder is not None else ""
     before = len(player.losses)
     tried, replays = attempt(player, of), REPLAYS
     while replays and tried.findings and len(player.losses) > before:

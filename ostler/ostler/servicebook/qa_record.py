@@ -34,11 +34,14 @@ class ServiceBookQaRecorder:
         pages.trace_dir = str(self.traces_dir)
         pages.screenshot_dir = str(self.screenshots_dir)
 
-    def start_journey(self, name: str) -> str:
+    def start_journey(self, name: str, *, pages: Any = None) -> str:
         scenario_id = f"{self.service}.{name}"
         self._current_scenario = scenario_id
         self._current_calls = []
         self._current_commands = []
+        start = getattr(pages, "start_scenario", None)
+        if callable(start):
+            start(safe_name(scenario_id))
         return scenario_id
 
     def record_call(self, payload: dict[str, Any]) -> None:
@@ -65,11 +68,13 @@ class ServiceBookQaRecorder:
         trace: Path | None = None
         if pages is not None and getattr(pages, "has_open_windows", False):
             shot, video, trace = pages.finish_scenario(safe)
-            target = "page"
+            target = str(getattr(pages, "surface_kind", "page") or "page")
         elif self._current_commands and not self._current_calls:
             target = "command"
         else:
             target = "call"
+        if pages is not None and not getattr(pages, "has_open_windows", False) and hasattr(pages, "_scenario_name"):
+            pages._scenario_name = None
 
         self.session.append({
             "kind": "scenario_start",
@@ -149,18 +154,18 @@ class ServiceBookQaRecorder:
                 target=target,
                 metadata={"step": step_id},
             )
-        elif target == "page":
+        elif target in ("page", "mobile", "desktop"):
             if video is not None and video.is_file():
                 try:
                     rel = video.resolve().relative_to(self.spec_dir.resolve()).as_posix()
                 except ValueError:
                     rel = str(video)
-                self.session.append({"kind": "video", "target": "page", "path": rel})
-                self.session.register_artifact(video, kind="video", scenario=scenario_id, target="page")
-            if trace is not None and trace.is_file():
-                self.session.register_artifact(trace, kind="playwright-trace", scenario=scenario_id, target="page")
+                self.session.append({"kind": "video", "target": target, "path": rel})
+                self.session.register_artifact(video, kind="video", scenario=scenario_id, target=target)
+            if target == "page" and trace is not None and trace.is_file():
+                self.session.register_artifact(trace, kind="playwright-trace", scenario=scenario_id, target=target)
             if shot is not None and shot.is_file():
-                self.session.register_artifact(shot, kind="screenshot", scenario=scenario_id, target="page")
+                self.session.register_artifact(shot, kind="screenshot", scenario=scenario_id, target=target)
             if self._current_calls:
                 trace_file = self.traces_dir / f"{safe}-{step_id}.http.json"
                 trace_file.write_text(

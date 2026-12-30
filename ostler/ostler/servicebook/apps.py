@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Iterator, Mapping
+from contextlib import suppress
+from pathlib import Path
 from typing import Any
 
 from ostler.book.labels import as_label
@@ -54,6 +56,51 @@ class Apps(Pages):
         super().__init__(player)
         self.book, self.app = book, app
         self.parts = [part for kind in (words.Frame, words.Screen) for of in book.of(kind) for part in of.parts().values()]
+        self._scenario_name: str | None = None
+
+    @property
+    def surface_kind(self) -> str:
+        return str(self.app.kind)
+
+    def _begin_recording(self, driver: Any, safe: str) -> None:
+        if not self.video_dir:
+            return
+        driver.video_dir = self.video_dir
+        begin = getattr(driver, "begin", None)
+        if callable(begin):
+            with suppress(Exception):
+                begin(safe)
+
+    def start_scenario(self, safe: str) -> None:
+        self._scenario_name = safe
+        window = self.open_for.get(0)
+        if window is not None and window.page is not None:
+            self._begin_recording(window.page, safe)
+
+    def finish_scenario(self, safe: str) -> tuple[Path | None, Path | None, Path | None]:
+        self._scenario_name = None
+        shot_path: Path | None = None
+        video_path: Path | None = None
+        window = self.open_for.get(0)
+        if window is None or window.page is None:
+            return None, None, None
+        if self.screenshot_dir:
+            candidate = Path(self.screenshot_dir) / f"{safe}-end.png"
+            with suppress(Exception):
+                png, _ = window.page.picture()
+                if png:
+                    candidate.write_bytes(png)
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                shot_path = candidate
+        finish = getattr(window.page, "finish", None)
+        if callable(finish):
+            with suppress(Exception):
+                raw_video = str(finish())
+                if raw_video:
+                    candidate_video = Path(raw_video)
+                    if candidate_video.is_file() and candidate_video.stat().st_size > 0:
+                        video_path = candidate_video
+        return shot_path, video_path, None
 
     @staticmethod
     def tries(window: Any, seconds: float) -> Iterator[None]:
@@ -61,7 +108,10 @@ class Apps(Pages):
 
     def window(self, account: Account | None) -> Open:
         if 0 not in self.open_for:
-            self.open_for[0] = Open(None, self._started())
+            driver = self._started()
+            self.open_for[0] = Open(None, driver)
+            if self._scenario_name is not None:
+                self._begin_recording(driver, self._scenario_name)
         return self.open_for[0]
 
     def _started(self) -> Any:
