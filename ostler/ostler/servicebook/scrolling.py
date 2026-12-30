@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from ostler.book.device import SWIPES, Device
-from ostler.book.nodes import Node
+from ostler.book.nodes import SYSTEM_OVERLAYS, Node
 from ostler.book.screen import Component
 from ostler.servicebook.naming import goes_by
 from ostler.servicebook.photos import forget_photos
@@ -40,9 +40,12 @@ def middle(area: Node | None, screen: list[Node]) -> tuple[int, int, int]:
 
 
 def of_app(screen: list[Node]) -> list[Node]:
-    """What the app shows, or the page it opened in the browser: neither the phone's status bar nor the browser's own bar."""
+    """What the app shows, or the page it opened in the browser: neither the phone's status bar, system overlays nor the browser's own bar."""
     bars = [node for node in screen if node.id.startswith(SYSTEM)]
-    shown = [node for node in screen if not any(node.inside(bar) for bar in bars)]
+    shown = [
+        node for node in screen
+        if not node.id.startswith(SYSTEM_OVERLAYS) and not any(node.inside(bar) for bar in bars)
+    ]
     pages = [node for node in shown if node.kind == "WebView"]
     if not pages or not any(node.id.startswith(f"{BROWSER}:") for node in shown):
         return shown

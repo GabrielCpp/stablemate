@@ -9,6 +9,12 @@ from dataclasses import dataclass, field
 
 BOUNDS = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 NAMES = ("accessibilityText", "text", "hintText")
+SYSTEM_OVERLAYS = (
+    "android:id/autofill",
+    "android:id/floating_popup_",
+    "android:id/floating_toolbar",
+    "com.google.android.gms:id/autofill",
+)
 
 
 @dataclass(frozen=True)
@@ -46,8 +52,11 @@ def nodes_of(raw: str) -> list[Node]:
     stack = [json.loads(raw[raw.find("{"):])]
     while stack:
         node = stack.pop()
-        stack.extend(reversed(node.get("children") or []))
         attributes = node.get("attributes") or {}
+        resource_id = str(attributes.get("resource-id") or "")
+        if resource_id.startswith(SYSTEM_OVERLAYS):
+            continue
+        stack.extend(reversed(node.get("children") or []))
         found = BOUNDS.match(attributes.get("bounds") or "")
         if found is None:
             continue
@@ -59,7 +68,7 @@ def nodes_of(raw: str) -> list[Node]:
             text = ""
         names = tuple(value for key in NAMES if (value := str(attributes.get(key) or "").strip()))
         kind = (attributes.get("class") or "").rsplit(".", 1)[-1]
-        out.append(Node(str(attributes.get("resource-id") or ""), names, kind, (x, y, x2, y2),
+        out.append(Node(resource_id, names, kind, (x, y, x2, y2),
                         str(attributes.get("enabled", "true")).lower() != "false", text,
                         scrolls=str(attributes.get("scrollable")).lower() == "true",
                         checked=str(attributes["checked"]).lower() == "true" if "checked" in attributes else None))

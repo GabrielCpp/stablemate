@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+
 from ostler.book.device import Device
-from ostler.book.nodes import Node
+from ostler.book.nodes import Node, nodes_of
 from ostler.book.screen import Component
+from ostler.servicebook.scrolling import of_app
 
 
 class _FakeDevice(Device):
@@ -172,3 +175,51 @@ def test_dismiss_keyboard_waits_for_ime_hide_so_dialog_is_not_closed_by_double_b
     assert phone.dialog_open is True
     phone.fill(_field("Password"), "secret-pass")
     assert phone.dialog_open is True
+
+
+def test_system_autofill_and_floating_toolbar_overlays_are_filtered_without_hiding_app_labels() -> None:
+    """Transient Android Autofill / floating toolbar overlays are dropped; overlapping or identically named app labels stay."""
+    hierarchy = {
+        "children": [
+            {
+                "attributes": {"bounds": "[0,0][1080,2400]", "class": "android.view.View"},
+                "children": [
+                    # App label sitting geometrically underneath the floating popup bounds
+                    {"attributes": {"text": "Display name", "bounds": "[420,520][680,580]", "class": "android.widget.TextView"}},
+                    # Real app label literally named "Autofill" (no system resource-id) must NOT be hidden
+                    {"attributes": {"text": "Autofill", "bounds": "[80,1400][400,1480]", "class": "android.widget.TextView", "resource-id": "com.acme.app:id/autofill_label"}},
+                ],
+            },
+            # Android floating text-action toolbar popup with child Autofill/Paste chips (one without resource-id)
+            {
+                "attributes": {"bounds": "[400,500][720,620]", "class": "android.widget.LinearLayout", "resource-id": "android:id/floating_popup_container"},
+                "children": [
+                    {"attributes": {"text": "Autofill", "bounds": "[410,510][560,610]", "class": "android.widget.TextView", "resource-id": "android:id/floating_toolbar_menu_item_text"}},
+                    {"attributes": {"text": "Paste", "bounds": "[560,510][710,610]", "class": "android.widget.TextView"}},
+                ],
+            },
+            # Android framework Autofill dataset picker
+            {
+                "attributes": {"bounds": "[100,700][980,900]", "class": "android.widget.FrameLayout", "resource-id": "android:id/autofill_dataset_picker"},
+                "children": [
+                    {"attributes": {"text": "Autofill with Google", "bounds": "[120,720][960,880]", "class": "android.widget.TextView"}},
+                ],
+            },
+            # GMS Autofill overlay
+            {
+                "attributes": {"text": "Save password?", "bounds": "[0,1800][1080,2300]", "class": "android.widget.LinearLayout", "resource-id": "com.google.android.gms:id/autofill_save"},
+            },
+        ]
+    }
+    parsed = nodes_of(json.dumps(hierarchy))
+    assert [name for node in parsed for name in node.names] == ["Display name", "Autofill"]
+
+    # Flat list passed to of_app also drops system overlay nodes while preserving underlying app views
+    flat = [
+        Node("", ("Display name",), "TextView", (420, 520, 680, 580), True, "Display name"),
+        Node("android:id/floating_popup_container", (), "LinearLayout", (400, 500, 720, 620), True, ""),
+        Node("android:id/floating_toolbar_menu_item_text", ("Autofill",), "TextView", (410, 510, 560, 610), True, "Autofill"),
+        Node("android:id/autofill_dataset_picker", ("Saved account",), "TextView", (100, 700, 980, 900), True, "Saved account"),
+        Node("com.acme.app:id/autofill_label", ("Autofill",), "TextView", (80, 1400, 400, 1480), True, "Autofill"),
+    ]
+    assert [name for node in of_app(flat) for name in node.names] == ["Display name", "Autofill"]
