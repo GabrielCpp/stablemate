@@ -177,3 +177,71 @@ def test_an_edit_carries_its_diff_and_a_failed_call_reads_as_failed() -> None:
 def test_a_call_seen_only_when_done_still_opens_before_it_closes() -> None:
     updates = _mapped([_step(3, "DONE", "read_file", {"Path": "/w/b"}, "2 lines")])
     assert [u["sessionUpdate"] for u in updates] == ["tool_call", "tool_call_update"]
+
+
+def test_resumed_antigravity_turns_subtract_prior_cumulative_tokens_without_touching_input(
+    tmp_path: Path,
+) -> None:
+    from workhorse.runner.usage import TurnUsage
+
+    sid_path = tmp_path / ".sid"
+    samples = [
+        TurnUsage(input_tokens=361161, output_tokens=48812, cache_read_input_tokens=4062470),
+        TurnUsage(input_tokens=855590, output_tokens=153237, cache_read_input_tokens=18922361),
+        TurnUsage(input_tokens=100000, output_tokens=20000, cache_read_input_tokens=500000),
+    ]
+    sessions = ["conv-a", "conv-a", "conv-b"]
+    recorded: list[TurnUsage] = []
+
+    def _run_one(sample: TurnUsage, session_id: str, reset_sid: bool = False) -> None:
+        if reset_sid and sid_path.exists():
+            sid_path.unlink()
+
+        def _fake(_cmd: list[str], *_args: object, **_extra: object) -> turn.TurnState:
+            return turn.TurnState(result_text="OK", session_id=session_id, usage=sample)
+
+        def _capture_finalize(
+            _name: str, _node: str, state: turn.TurnState, *_rest: object
+        ) -> str:
+            recorded.append(state.usage)
+            return state.result_text
+
+        import workhorse.runner.backends.jsonl as jsonl_mod
+
+        orig = jsonl_mod.finalize_turn
+        jsonl_mod.finalize_turn = _capture_finalize  # type: ignore[assignment]
+        try:
+            _ = AntigravityBackend(_fake).run_turn(
+                "P",
+                "n",
+                sid_path,
+                model="gemini-4-neon",
+                timeout=RESILIENCE.result_timeout_s,
+                resilience=RESILIENCE,
+                agent=AgentProfile(name="free"),
+            )
+        finally:
+            jsonl_mod.finalize_turn = orig
+        sid_path.write_text(session_id, encoding="utf-8")
+
+    _run_one(samples[0], sessions[0])
+    _run_one(samples[1], sessions[1])
+    _run_one(samples[2], sessions[2], reset_sid=True)
+
+    assert (recorded[0].input_tokens, recorded[0].output_tokens, recorded[0].cache_read_input_tokens) == (
+        361161,
+        48812,
+        4062470,
+    )
+    assert (recorded[1].input_tokens, recorded[1].output_tokens, recorded[1].cache_read_input_tokens) == (
+        855590 - 361161,
+        153237 - 48812,
+        18922361 - 4062470,
+    )
+    assert (recorded[2].input_tokens, recorded[2].output_tokens, recorded[2].cache_read_input_tokens) == (
+        100000,
+        20000,
+        500000,
+    )
+    assert all(getattr(usage, "scope", None) == "turn" for usage in recorded)
+

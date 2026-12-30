@@ -62,6 +62,7 @@ class TurnUsage:
     total_cost_usd: float | None = None
     duration_ms: int | None = None
     steps: int | None = None
+    scope: str | None = None
 
     def token_counts(self) -> dict[str, int]:
         """The token fields this turn actually reported, canonical name → count."""

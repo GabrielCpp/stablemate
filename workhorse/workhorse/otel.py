@@ -1274,6 +1274,8 @@ class OtelTelemetry(Telemetry):
                 turn.set_attribute("usage.steps", int(usage.steps))
             if usage.total_cost_usd is not None:
                 turn.set_attribute("total_cost_usd", float(usage.total_cost_usd))
+            if usage.scope is not None:
+                turn.set_attribute("usage.scope", usage.scope)
 
     @_failsoft(None)
     def set_labels(self, labels: dict[str, str]) -> None:

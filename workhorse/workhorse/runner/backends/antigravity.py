@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from workhorse.config_run import AgentResilience
 from workhorse.runner import acp
 from workhorse.runner.backends import TurnRequest
+from workhorse.runner.backends.codex import per_turn_usage
 from workhorse.runner.backends.jsonl import JsonlBackend
-from workhorse.runner.backends.turn import TurnState
+from workhorse.runner.backends.turn import TurnState, read_session_id
 from workhorse.runner.usage import TurnUsage
 
 
@@ -187,10 +189,24 @@ class AntigravityBackend(JsonlBackend):
         return AntigravityTranscript()
 
     def execute(self, turn: TurnRequest) -> str:
+        sid = read_session_id(turn.session_id_path)
+
+        def _after_stream(state: TurnState) -> None:
+            delta = per_turn_usage(
+                state.usage,
+                state.session_id or sid,
+                turn.session_id_path,
+                sid is not None,
+                input_includes_cached=False,
+            )
+            if not delta.is_empty:
+                state.usage = replace(delta, scope="turn")
+
         return self.execute_argv(
             turn,
             lambda argv_prompt, _attachment, sid: command(turn, argv_prompt, sid),
             event_reader(),
+            after_stream=_after_stream,
         )
 
     def compact(

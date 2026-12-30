@@ -116,10 +116,17 @@ def _read_cumulative(path: Path | None, session_id: str | None) -> dict[str, int
     return {name: stored[name] for name in _CUMULATIVE_FIELDS if isinstance(stored.get(name), int)}
 
 
-def per_turn_usage(usage: TurnUsage, session_id: str | None, session_id_path: Path | None, resumed: bool) -> TurnUsage:
+def per_turn_usage(
+    usage: TurnUsage,
+    session_id: str | None,
+    session_id_path: Path | None,
+    resumed: bool,
+    *,
+    input_includes_cached: bool = True,
+) -> TurnUsage:
     """What this turn alone consumed, with input counting only the uncached tokens.
 
-    Codex reports session-cumulative counts whose input includes the cached input, so a resumed session's earlier turns are subtracted first.
+    Cumulative backends report session-cumulative counts; resumed sessions subtract earlier turns first, and backends whose input includes cached input have cached subtracted too.
     """
     if usage.is_empty:
         return usage
@@ -136,10 +143,9 @@ def per_turn_usage(usage: TurnUsage, session_id: str | None, session_id_path: Pa
         name: None if count is None else max(count - before.get(name, 0), 0)
         for name, count in cumulative.items()
     }
-    cached = delta["cache_read_input_tokens"]
     fresh = delta["input_tokens"]
-    if fresh is not None:
-        fresh = max(fresh - (cached or 0), 0)
+    if input_includes_cached and fresh is not None:
+        fresh = max(fresh - (delta["cache_read_input_tokens"] or 0), 0)
     return replace(usage, **{**delta, "input_tokens": fresh})
 
 
