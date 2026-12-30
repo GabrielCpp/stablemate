@@ -174,7 +174,7 @@ class NodeDriver(ListReader):
         for _attempt in range(3):
             self.type_into(component, value, within)
             now = self.value(component, within)
-            if now == value:
+            if now == value or (value and len(now) == len(value) and set(now) <= {"\u2022", "\u25cf", "*"}):
                 return
             if now == kept and value.startswith(now):
                 self.type_into(component, before, within)

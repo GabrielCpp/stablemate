@@ -152,8 +152,49 @@ class Device(NodeDriver):
         if role == "textbox":
             return node.kind == "EditText"
         if role == "button":
-            return node.kind in ("Button", "ImageButton", "View")
+            return node.kind in ("Button", "ImageButton", "View", "TextView")
         return True
+
+    def match(self, screen: list[Node], component: Component) -> Node | None:
+        if component.id is not None:
+            return super().match(screen, component)
+        assert component.label is not None
+        name, role = component.label[self.lang], ROLES.get(component.kind)
+        if role == "button":
+            return self._match_button(screen, name)
+        if role == "textbox":
+            return self._match_textbox(screen, name)
+        return super().match(screen, component)
+
+    def _match_button(self, screen: list[Node], name: str) -> Node | None:
+        hits = [n for n in screen if self.called(n, name)]
+        native = next((n for n in hits if n.kind in ("Button", "ImageButton", "View")), None)
+        if native is not None:
+            return native
+        text_hits = [n for n in hits if n.kind == "TextView"]
+        wrapped = next(
+            (n for n in text_hits if any(o.kind in ("Button", "ImageButton") and n.inside(o) for o in screen)),
+            None,
+        )
+        return wrapped or (text_hits[0] if text_hits else None)
+
+    def _match_textbox(self, screen: list[Node], name: str) -> Node | None:
+        direct = next((n for n in screen if self.called(n, name) and n.kind == "EditText"), None)
+        if direct is not None:
+            return direct
+        edits = [n for n in screen if n.kind == "EditText"]
+        labels = [n for n in screen if n.kind == "TextView" and self.called(n, name)]
+        inside = [e for e in edits if any(lbl.inside(e) for lbl in labels)]
+        if inside:
+            return min(inside, key=lambda e: e.area)
+        overlap = [
+            e for e in edits
+            if any(
+                lbl.box[0] >= e.box[0] and lbl.box[2] <= e.box[2] and lbl.box[3] > e.box[1] and lbl.box[1] < e.box[3]
+                for lbl in labels
+            )
+        ]
+        return min(overlap, key=lambda e: e.area) if overlap else None
 
     def tap(self, node: Node) -> None:
         x, y = self.on_screen(node)
