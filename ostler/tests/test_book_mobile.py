@@ -213,7 +213,7 @@ def test_a_long_text_is_typed_in_chunks_so_the_device_keeps_every_key(calls: Cal
     with pytest.raises(BookError):
         page().fill(Profile.who, "x" * 90)
 
-    assert [len(argv[-1]) for argv in calls.argv if "text" in argv][:3] == [40, 40, 10]
+    assert [len(argv[-1]) for argv in calls.argv if "text" in argv][:8] == [12] * 7 + [6]
 
 
 def test_a_screen_read_that_fails_to_inspect_is_read_again(calls: Calls) -> None:

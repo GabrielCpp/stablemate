@@ -27,7 +27,8 @@ from ostler.qa.android import ScreenRecording
 from ostler.qa.harness_host import load_harness_module
 
 
-CHUNK = 40
+CHUNK = 12
+CHUNK_PAUSE_S = 0.08
 TAPPED = frozenset({"Button", "ImageButton", "EditText", "CheckBox", "Switch", "RadioButton"})
 SWIPES = 50
 READER_START = 120.0
@@ -236,8 +237,11 @@ class Device(NodeDriver):
         self.tap(self.locate(component, within))
         self.adb("shell", "input", "keycombination", "113", "29")
         self.adb("shell", "input", "keyevent", "67")
+        pause = min(self.timeout, CHUNK_PAUSE_S)
         for start in range(0, len(value), CHUNK):
             self.adb("shell", "input", "text", shlex.quote(value[start:start + CHUNK].replace(" ", "%s")))
+            if pause > 0:
+                time.sleep(pause)
         self.dismiss_keyboard()
 
     def dismiss_keyboard(self) -> None:

@@ -25,11 +25,16 @@ class _FakeDevice(Device):
         self.adb_calls.append(args)
         if args[:2] == ("shell", "dumpsys"):
             return "mInputShown=false"
+        if args == ("shell", "input", "keyevent", "67"):
+            self._nodes = [
+                Node(n.id, n.names, n.kind, n.box, n.enabled, "") if n.kind == "EditText" and n.id == self._focused else n
+                for n in self._nodes
+            ]
         if args[:3] == ("shell", "input", "text"):
-            # Simulate typed text landing in the focused EditText (masked for Password)
+            # Simulate typed text appending into the focused EditText (masked for Password)
             typed = args[3].strip("'").replace("%s", " ")
             self._nodes = [
-                Node(n.id, n.names, n.kind, n.box, n.enabled, "\u2022" * len(typed) if n.id == "pw" else typed)
+                Node(n.id, n.names, n.kind, n.box, n.enabled, n.text + ("\u2022" * len(typed) if n.id == "pw" else typed))
                 if n.kind == "EditText" and n.id == self._focused
                 else n
                 for n in self._nodes
@@ -87,11 +92,14 @@ def test_compose_outlined_text_field_matches_enclosing_edittext_and_fills_email_
     assert device.match(screen, _field("Password")) == pw_edit
 
     device.fill(_field("Email"), "member-123@example.com")
-    assert ("shell", "input", "text", "member-123@example.com") in device.adb_calls
+    email_chunks = [c[3] for c in device.adb_calls if c[:3] == ("shell", "input", "text")]
+    assert email_chunks == ["member-123@e", "xample.com"]
 
-    # Masked password field (bullet glyphs matching length) succeeds cleanly without false retry failure
-    device.fill(_field("Password"), "p@ss!word1")
-    assert ("shell", "input", "text", "'p@ss!word1'") in device.adb_calls
+    # Masked 32-char password splits into 12-char chunks and verifies cleanly without drops
+    device.adb_calls.clear()
+    device.fill(_field("Password"), "Aa1-7H7lvEjrNc5BfWA3KJymJnMV4z5d")
+    pw_chunks = [c[3] for c in device.adb_calls if c[:3] == ("shell", "input", "text")]
+    assert pw_chunks == ["Aa1-7H7lvEjr", "Nc5BfWA3KJym", "JnMV4z5d"]
 
 
 def test_dismiss_keyboard_waits_for_ime_hide_so_dialog_is_not_closed_by_double_back() -> None:
@@ -130,6 +138,12 @@ def test_dismiss_keyboard_waits_for_ime_hide_so_dialog_is_not_closed_by_double_b
                         self.ime_reads_left -= 1
                     return "mInputShown=true"
                 return "mInputShown=false"
+            if args == ("shell", "input", "keyevent", "67"):
+                self._nodes = [
+                    Node(n.id, n.names, n.kind, n.box, n.enabled, "") if n.kind == "EditText" and n.id == self._focused else n
+                    for n in self._nodes
+                ]
+                return ""
             if args == ("shell", "input", "keyevent", "4"):
                 self.back_count += 1
                 if self.ime_reads_left <= 0 or self.back_count > 1:
@@ -139,7 +153,7 @@ def test_dismiss_keyboard_waits_for_ime_hide_so_dialog_is_not_closed_by_double_b
             if args[:3] == ("shell", "input", "text"):
                 typed = args[3].strip("'").replace("%s", " ")
                 self._nodes = [
-                    Node(n.id, n.names, n.kind, n.box, n.enabled, "\u2022" * len(typed) if n.id == "pw" else typed)
+                    Node(n.id, n.names, n.kind, n.box, n.enabled, n.text + ("\u2022" * len(typed) if n.id == "pw" else typed))
                     if n.kind == "EditText" and n.id == self._focused
                     else n
                     for n in self._nodes
