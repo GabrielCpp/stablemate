@@ -94,7 +94,8 @@ def _grid(*names: str) -> Table:
 
 def _model_cost(row: Frame) -> str:
     if row["cost_usd"] is None:
-        return "not reported"
+        est = row.get("est_cost_usd")
+        return f"est {usd(est)}" if est is not None else "not reported"
     partial = f" ({row['cost_turns']} of {row['turns']} priced)" if row["cost_turns"] < row["turns"] else ""
     return usd(row["cost_usd"]) + partial
 

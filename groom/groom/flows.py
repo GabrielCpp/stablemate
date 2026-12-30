@@ -68,6 +68,7 @@ class _Flow:
 def _node_row(name: str, acc: _Node) -> dict[str, Any]:
     turns = acc.turns
     costs = [t["profile_cost_usd"] for t in turns if t["profile_cost_usd"] is not None]
+    estimates = [t["est_cost_usd"] for t in turns if t.get("est_cost_usd") is not None]
     groups = {(t["trace_id"], t["parent_id"] or t["span_id"]) for t in turns}
     orphan_groups = {
         group for group in groups if group[1] not in acc.span_ids
@@ -86,6 +87,7 @@ def _node_row(name: str, acc: _Node) -> dict[str, Any]:
         "turns": len(turns),
         "cost_turns": len(costs),
         "cost_usd": sum(costs) if costs else None,
+        "est_cost_usd": sum(estimates) if estimates else None,
         "output_tokens": sum(t["profile_output_tokens"] or 0 for t in turns),
         "retries": len(turns) - len(groups),
         "children": [],
@@ -94,6 +96,7 @@ def _node_row(name: str, acc: _Node) -> dict[str, Any]:
 
 def _sum(kind: str, name: str, visits: int | None, rows: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
     costs = [row["cost_usd"] for row in rows if row["cost_usd"] is not None]
+    estimates = [row["est_cost_usd"] for row in rows if row.get("est_cost_usd") is not None]
     rows = sorted(rows, key=lambda row: (-row["time_s"], row["name"]))
     return {
         "kind": kind,
@@ -103,6 +106,7 @@ def _sum(kind: str, name: str, visits: int | None, rows: list[dict[str, Any]], *
         "turns": sum(row["turns"] for row in rows),
         "cost_turns": sum(row["cost_turns"] for row in rows),
         "cost_usd": sum(costs) if costs else None,
+        "est_cost_usd": sum(estimates) if estimates else None,
         "output_tokens": sum(row["output_tokens"] for row in rows),
         "retries": sum(row["retries"] for row in rows),
         "children": rows,
@@ -284,10 +288,10 @@ def node_breakdown(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         found = merged.get(row["node"])
         if found is None:
             merged[row["node"]] = {
-                key: row[key]
+                key: row.get(key)
                 for key in (
                     "node", "visits", "time_s", "samples", "longest_s", "turns",
-                    "cost_turns", "cost_usd", "output_tokens", "retries",
+                    "cost_turns", "cost_usd", "est_cost_usd", "output_tokens", "retries",
                 )
             }
             return
@@ -301,6 +305,8 @@ def node_breakdown(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         found["retries"] += row["retries"]
         if row["cost_usd"] is not None:
             found["cost_usd"] = (found["cost_usd"] or 0.0) + row["cost_usd"]
+        if row.get("est_cost_usd") is not None:
+            found["est_cost_usd"] = (found["est_cost_usd"] or 0.0) + row["est_cost_usd"]
 
     for row in rows:
         walk(row)

@@ -62,7 +62,8 @@ def _figures(figures: Frame) -> Text:
     if not figures["finished"]:
         text = Text("no cost yet", style="dim")
     elif not figures["reports_cost"]:
-        text = Text("no cost reported", style="yellow")
+        est = figures.get("est_usd")
+        text = Text(f"est {usd(est)}", style="dim") if est is not None else Text("no cost reported", style="yellow")
     else:
         text = Text(usd(figures["cost_usd"]))
         text.append(f" {figures['priced_turns']}/{figures['turns']} priced", style="dim")

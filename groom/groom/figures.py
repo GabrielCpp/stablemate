@@ -45,6 +45,7 @@ def row_figures(costs: dict[str, Any], profile: dict[str, Any] | None, progress:
         "finished": bool(profile and profile["flows"]),
         "reports_cost": costs["reports_cost"],
         "cost_usd": costs["usd"],
+        "est_usd": costs["est_usd"],
         "turns": costs["turns"],
         "priced_turns": costs["priced_turns"],
         "active_s": store.active_seconds(profile["time_s"]) if profile else 0.0,
@@ -57,7 +58,6 @@ def tile_figures(costs: dict[str, Any], profile: dict[str, Any] | None, progress
     """The run row's figures plus what the Overview tiles add: the estimate, the wall time, the session count and the conversation count."""
     return {
         **row_figures(costs, profile, progress),
-        "est_usd": costs["est_usd"],
         "backends": costs["backends"],
         "wall_s": profile["time_s"]["wall"] if profile else 0.0,
         "sessions": profile["sessions"] if profile else 0,

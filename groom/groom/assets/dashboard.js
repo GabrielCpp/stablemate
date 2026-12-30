@@ -1053,24 +1053,38 @@ function flowKey(path, row) {
   return path + "/" + row.kind + ":" + row.name + ":" + (row.title || "");
 }
 
-function sortRows(rows, sort, reports) {
+function showsEstimate(cost) {
+  return !cost.reports_cost && cost.est_usd != null;
+}
+
+function moneyHeading(cost) {
+  return cost.reports_cost || showsEstimate(cost) ? "Cost" : "Output";
+}
+
+function sortRows(rows, sort, cost) {
+  const reports = cost.reports_cost;
+  const estimate = showsEstimate(cost);
   const weight = (row) => {
-    const value = reports ? row.cost_usd : row.output_tokens;
-    return value === null ? -1 : value;
+    const value = reports ? row.cost_usd : (estimate ? row.est_cost_usd : row.output_tokens);
+    return value == null ? -1 : value;
   };
   const rank = sort === "cost" ? weight : (row) => row.time_s;
   return [...rows].sort((a, b) => rank(b) - rank(a));
 }
 
 function moneyCell(row, data) {
-  const reports = data.cost.reports_cost;
-  if (!reports) return fmtTokens(row.output_tokens);
+  if (showsEstimate(data.cost)) {
+    return row.est_cost_usd != null ? html`<span class="dim">est ${fmtUsd(row.est_cost_usd)}</span>` : "—";
+  }
+  if (!data.cost.reports_cost) return fmtTokens(row.output_tokens);
   return row.cost_usd !== null ? fmtUsd(row.cost_usd) : "—";
 }
 
 function moneyShare(row, data) {
-  const reports = data.cost.reports_cost;
-  return reports && row.cost_usd !== null ? fmtPercent(row.cost_usd, data.cost.usd) : "—";
+  if (showsEstimate(data.cost)) {
+    return row.est_cost_usd != null ? fmtPercent(row.est_cost_usd, data.cost.est_usd) : "—";
+  }
+  return data.cost.reports_cost && row.cost_usd !== null ? fmtPercent(row.cost_usd, data.cost.usd) : "—";
 }
 
 function holdsRunning(row, depth, running) {
@@ -1084,7 +1098,7 @@ function runningLabel(running, depth) {
 }
 
 function FlowRows({ rows, depth, path, open, toggle, data, sort, running, cells }) {
-  return sortRows(rows, sort, data.cost.reports_cost).map((row) => {
+  return sortRows(rows, sort, data.cost).map((row) => {
     const key = flowKey(path, row);
     const holds = holdsRunning(row, depth, running);
     const has = row.children.length > 0 || holds;
@@ -1154,7 +1168,6 @@ function BreakdownHead({ view, sort, hasItems, finished }) {
 }
 
 function FlowTree({ data, running, finished, sort, open, toggle, head }) {
-  const reports = data.cost.reports_cost;
   const cells = { before: 1, after: finished ? 4 : 0 };
   return html`<section>
     ${head}
@@ -1165,7 +1178,7 @@ function FlowTree({ data, running, finished, sort, open, toggle, head }) {
         <th scope="col">Time</th>
         ${finished
           ? html`<th scope="col">Time %</th>
-              <th scope="col">${reports ? "Cost" : "Output"}</th>
+              <th scope="col">${moneyHeading(data.cost)}</th>
               <th scope="col">Cost %</th>
               <th scope="col">Retries</th>`
           : null}
@@ -1203,8 +1216,7 @@ function medianHeading(runs) {
 }
 
 function NodeTable({ data, running, sort }) {
-  const reports = data.cost.reports_cost;
-  const rows = sortRows(data.nodes, sort, reports);
+  const rows = sortRows(data.nodes, sort, data.cost);
   return html`<table class="tt" aria-label="Time and cost per node">
     <thead><tr>
       <th scope="col">Node</th>
@@ -1214,7 +1226,7 @@ function NodeTable({ data, running, sort }) {
       <th scope="col">Mean</th>
       <th scope="col" title=${data.compare ? "Mean visit against the same node across successful runs of this workflow" : null}>${data.compare && !isCompared(data.compare) ? "vs median" : medianHeading(data.norm_runs)}</th>
       <th scope="col">Longest</th>
-      <th scope="col">${reports ? "Cost" : "Output"}</th>
+      <th scope="col">${moneyHeading(data.cost)}</th>
       <th scope="col">Cost %</th>
       <th scope="col">Retries</th>
     </tr></thead>
@@ -1254,7 +1266,7 @@ function ItemRow({ name, dim, cls, passes, time_s, row, data, outcome, open, tog
   const key = "item:" + name;
   const steps = row.flows || [];
   const expanded = open.has(key);
-  const own = { ...data, time_s, cost: { ...data.cost, usd: row.cost_usd } };
+  const own = { ...data, time_s, cost: { ...data.cost, usd: row.cost_usd, est_usd: row.est_cost_usd } };
   const label = dim ? html`<span class="dim">${name}</span>` : name;
   return html`<tr class=${cls}>
       <td>${steps.length
@@ -1276,7 +1288,6 @@ function ItemRow({ name, dim, cls, passes, time_s, row, data, outcome, open, tog
 }
 
 function ItemTable({ data, running, open, toggle }) {
-  const reports = data.cost.reports_cost;
   const { rows, outside, total } = data.items;
   const none = html`<span class="none">—</span>`;
   const latest = running ? rows.reduce((best, row, i) => (row.last_ts > rows[best].last_ts ? i : best), 0) : -1;
@@ -1286,7 +1297,7 @@ function ItemTable({ data, running, open, toggle }) {
       <th scope="col">Passes</th>
       <th scope="col">Time</th>
       <th scope="col">Time %</th>
-      <th scope="col">${reports ? "Cost" : "Output"}</th>
+      <th scope="col">${moneyHeading(data.cost)}</th>
       <th scope="col">Cost %</th>
       <th scope="col">Retries</th>
       <th scope="col">Outcome</th>
@@ -1383,7 +1394,11 @@ function WallClock({ clock }) {
 }
 
 function ModelCost({ row }) {
-  if (row.cost_usd === null) return html`<span class="cov">not reported</span>`;
+  if (row.cost_usd === null) {
+    return row.est_cost_usd != null
+      ? html`<span class="dim">est ${fmtUsd(row.est_cost_usd)}</span>`
+      : html`<span class="cov">not reported</span>`;
+  }
   const partial = row.cost_turns < row.turns ? html`<span class="cov">${row.cost_turns} of ${row.turns} priced</span>` : null;
   return html`${fmtUsd(row.cost_usd)}${partial}`;
 }

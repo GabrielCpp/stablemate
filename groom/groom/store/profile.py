@@ -74,6 +74,7 @@ def _profile_models(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "turns": 0,
                 "cost_turns": 0,
                 "cost_usd": None,
+                "est_cost_usd": None,
                 "output_tokens": 0,
                 "input_tokens": 0,
                 "cache_read_tokens": 0,
@@ -84,6 +85,8 @@ def _profile_models(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if turn["profile_cost_usd"] is not None:
             row["cost_turns"] += 1
             row["cost_usd"] = (row["cost_usd"] or 0.0) + float(turn["profile_cost_usd"])
+        if turn.get("est_cost_usd") is not None:
+            row["est_cost_usd"] = (row["est_cost_usd"] or 0.0) + float(turn["est_cost_usd"])
         row["output_tokens"] += turn["profile_output_tokens"] or 0
         row["input_tokens"] += turn["profile_input_tokens"] or 0
         row["cache_read_tokens"] += turn["profile_cache_read_tokens"] or 0
@@ -98,8 +101,8 @@ def _profile_models(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(
         found.values(),
         key=lambda row: (
-            row["cost_usd"] is None,
-            -(row["cost_usd"] or 0.0),
+            row["cost_usd"] is None and row["est_cost_usd"] is None,
+            -((row["cost_usd"] if row["cost_usd"] is not None else row["est_cost_usd"]) or 0.0),
             -row["turns"],
             row["model"],
         ),

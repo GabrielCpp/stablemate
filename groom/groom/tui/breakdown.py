@@ -40,8 +40,12 @@ def shown_view(data: Frame, view: str) -> str:
     return view if view in [name for name, _ in offered_views(data)] else "flow"
 
 
+def _shows_estimate(data: Frame) -> bool:
+    return not data["cost"]["reports_cost"] and data["cost"].get("est_usd") is not None
+
+
 def headings(data: Frame, view: str, finished: bool) -> tuple[str, ...]:
-    money = "Cost" if data["cost"]["reports_cost"] else "Output"
+    money = "Cost" if data["cost"]["reports_cost"] or _shows_estimate(data) else "Output"
     if view == "node":
         runs = data.get("norm_runs") or 0
         median = f"vs med {runs}" if runs >= 5 else "vs med"
@@ -65,22 +69,28 @@ def item_note(data: Frame) -> str:
 
 
 def _ranked(rows: list[Frame], data: Frame, sort: str) -> list[Frame]:
-    money = "cost_usd" if data["cost"]["reports_cost"] else "output_tokens"
+    money = "cost_usd" if data["cost"]["reports_cost"] else ("est_cost_usd" if _shows_estimate(data) else "output_tokens")
 
     def rank(row: Frame) -> float:
-        value = row[money if sort == "cost" else "time_s"]
+        value = row.get(money if sort == "cost" else "time_s")
         return -1 if value is None else value
 
     return sorted(rows, key=rank, reverse=True)
 
 
 def _money(row: Frame, data: Frame) -> str:
+    if _shows_estimate(data):
+        est = row.get("est_cost_usd")
+        return NONE if est is None else f"est {usd(est)}"
     if not data["cost"]["reports_cost"]:
         return tokens(row["output_tokens"])
     return NONE if row["cost_usd"] is None else usd(row["cost_usd"])
 
 
 def _share(row: Frame, data: Frame) -> str:
+    if _shows_estimate(data):
+        est = row.get("est_cost_usd")
+        return NONE if est is None else percent(est, data["cost"]["est_usd"])
     if not data["cost"]["reports_cost"] or row["cost_usd"] is None:
         return NONE
     return percent(row["cost_usd"], data["cost"]["usd"])
@@ -169,7 +179,7 @@ def _item_line(key: str, name: str, passes: str, time_s: float, row: Frame, data
 
 
 def _step_rows(key: str, time_s: float, row: Frame, data: Frame, flipped: frozenset[str], now: float) -> list[Row]:
-    own = {**data, "time_s": time_s, "cost": {**data["cost"], "usd": row["cost_usd"]}}
+    own = {**data, "time_s": time_s, "cost": {**data["cost"], "usd": row["cost_usd"], "est_usd": row.get("est_cost_usd")}}
     steps = _flow_rows(row["flows"], own, "time", None, flipped, now, 1, key)
     return [replace(step, cells=(*step.cells, NONE)) for step in steps]
 

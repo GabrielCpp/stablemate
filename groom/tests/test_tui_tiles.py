@@ -98,7 +98,8 @@ ROW = {"status_label": "running", "name": "coder-acme", "node": "plan", "doing":
          ["failed at qa  ended 1m 0s ago"]),
         ({"question": "Which one?\nmore", "figures": ov.FIGURES},
          ["planning", "Which one?", "$12.50 4/5 priced  1h 0m active  2/8 items"]),
-        ({"figures": UNPRICED | {"items_total": None}}, ["planning", "no cost reported  1h 0m active"]),
+        ({"figures": UNPRICED | {"items_total": None}}, ["planning", "est $9.00  1h 0m active"]),
+        ({"figures": UNPRICED | {"est_usd": None, "items_total": None}}, ["planning", "no cost reported  1h 0m active"]),
         ({"figures": ov.FIGURES | {"finished": False, "items_total": None}}, ["planning", "no cost yet  1h 0m active"]),
     ],
 )

@@ -28,6 +28,12 @@ def _items(
     outside_cost = None
     if cost_usd is not None:
         outside_cost = max(0.0, cost_usd - (item_cost or 0.0))
+    estimated = [row["est_cost_usd"] for row in tree if row.get("est_cost_usd") is not None]
+    item_estimated = [row["est_cost_usd"] for row in rows if row.get("est_cost_usd") is not None]
+    est_cost_usd = sum(estimated) if estimated else None
+    outside_est = None
+    if est_cost_usd is not None:
+        outside_est = max(0.0, est_cost_usd - (sum(item_estimated) if item_estimated else 0.0))
     tokens = sum(row["output_tokens"] for row in tree)
     item_tokens = sum(row["output_tokens"] for row in rows)
     item_time = sum(row["seconds"] for row in rows)
@@ -36,10 +42,16 @@ def _items(
         "outside": {
             "time_s": max(0.0, time_s - item_time),
             "cost_usd": outside_cost,
+            "est_cost_usd": outside_est,
             "output_tokens": max(0, tokens - item_tokens),
             "flows": unowned,
         },
-        "total": {"time_s": time_s, "cost_usd": cost_usd, "output_tokens": tokens},
+        "total": {
+            "time_s": time_s,
+            "cost_usd": cost_usd,
+            "est_cost_usd": est_cost_usd,
+            "output_tokens": tokens,
+        },
     }
 
 

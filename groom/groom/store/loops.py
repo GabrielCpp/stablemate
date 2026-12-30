@@ -132,6 +132,7 @@ def _work_items(run: str, trees: dict[str, list[dict[str, Any]]]) -> list[dict[s
                     "turns": 0,
                     "output_tokens": 0,
                     "costs": [],
+                    "estimates": [],
                     "nodes": {},
                 },
             )
@@ -140,6 +141,7 @@ def _work_items(run: str, trees: dict[str, list[dict[str, Any]]]) -> list[dict[s
             item["turns"] += len(laps)
             item["output_tokens"] += sum(lap.output_tokens for lap in laps)
             item["costs"] += [lap.cost for lap in laps if lap.cost is not None]
+            item["estimates"] += [lap.est for lap in laps if lap.est is not None]
             item["nodes"][node] = len(laps)
     reported = read_connection().execute(
         "SELECT json_extract(attrs_json, '$.work_id') AS work_id,"
@@ -158,6 +160,7 @@ def _work_items(run: str, trees: dict[str, list[dict[str, Any]]]) -> list[dict[s
         items.values(), key=lambda row: (row["first_ts"], row["work_id"])
     ):
         costs = item.pop("costs")
+        estimates = item.pop("estimates")
         steps = trees.get(item["work_id"], [])
         rows.append(
             {
@@ -167,6 +170,7 @@ def _work_items(run: str, trees: dict[str, list[dict[str, Any]]]) -> list[dict[s
                 "passes": max(item["nodes"].values()),
                 "cost_turns": len(costs),
                 "cost_usd": sum(costs) if costs else None,
+                "est_cost_usd": sum(estimates) if estimates else None,
                 "done": done.get(item["work_id"]),
             }
         )
