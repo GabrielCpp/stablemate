@@ -10,6 +10,8 @@ from workhorse_workflows.coder.qa.value import BookPlay
 
 REQUIRED_BY_TARGET: dict[str, tuple[str, ...]] = {
     "page": ("screenshot", "video", "playwright-trace"),
+    "mobile": ("screenshot", "video"),
+    "desktop": ("screenshot", "video"),
     "call": ("http-trace",),
     "command": ("command-output",),
 }

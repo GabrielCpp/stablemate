@@ -101,3 +101,35 @@ def test_qa_play_routes_to_refix_when_layered_run_exits_0_without_proof(
     assert result.status == "refix", result
     assert any("qa proof" in p for p in result.problems), result.problems
 
+
+def test_mobile_and_desktop_targets_pass_with_screenshot_and_video_only(tmp_path: Path) -> None:
+    _write_evidence(tmp_path)
+    m_shot = _touch(tmp_path, "qa/screenshots/mobile-end.png")
+    m_video = _touch(tmp_path, "qa/videos/mobile.mp4")
+    d_shot = _touch(tmp_path, "qa/screenshots/desktop-end.png")
+    d_video = _touch(tmp_path, "qa/videos/desktop.mp4")
+    _write_ledger(tmp_path, [
+        {"kind": "scenario_start", "scenario": "svc:MobileSignIn", "target": "mobile"},
+        {"kind": "screenshot", "scenario": "svc:MobileSignIn", "path": m_shot},
+        {"kind": "video", "scenario": "svc:MobileSignIn", "path": m_video},
+        {"kind": "scenario_start", "scenario": "svc:DesktopOpen", "target": "desktop"},
+        {"kind": "screenshot", "scenario": "svc:DesktopOpen", "path": d_shot},
+        {"kind": "video", "scenario": "svc:DesktopOpen", "path": d_video},
+    ])
+    assert check_qa_proof(tmp_path) == []
+
+
+def test_mobile_and_desktop_targets_fail_when_screenshot_or_video_missing(tmp_path: Path) -> None:
+    _write_evidence(tmp_path)
+    m_shot = _touch(tmp_path, "qa/screenshots/mobile-end.png")
+    d_video = _touch(tmp_path, "qa/videos/desktop.mp4")
+    _write_ledger(tmp_path, [
+        {"kind": "scenario_start", "scenario": "svc:MobileSignIn", "target": "mobile"},
+        {"kind": "screenshot", "scenario": "svc:MobileSignIn", "path": m_shot},
+        {"kind": "scenario_start", "scenario": "svc:DesktopOpen", "target": "desktop"},
+        {"kind": "video", "scenario": "svc:DesktopOpen", "path": d_video},
+    ])
+    problems = "\n".join(check_qa_proof(tmp_path))
+    assert "svc:MobileSignIn (mobile): missing non-empty `video` proof" in problems
+    assert "svc:DesktopOpen (desktop): missing non-empty `screenshot` proof" in problems
+    assert "playwright-trace" not in problems
