@@ -256,16 +256,28 @@ class Device(NodeDriver):
         self.adb("shell", "input", "keyevent", "4")
 
 
+def _pick_largest(paths: list[Path]) -> Path:
+    non_empty = [path for path in paths if path.is_file() and path.stat().st_size > 0]
+    return max(non_empty, key=lambda path: path.stat().st_size) if non_empty else paths[-1]
+
+
 def joined(paths: list[Path], target: str) -> None:
     """One video out of the segments the device wrote, in order."""
     if len(paths) == 1:
         os.replace(paths[0], target)
         return
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        os.replace(_pick_largest(paths), target)
+        return
     listing = Path(target + ".list")
-    listing.write_text("".join(f"file {shlex.quote(str(path))}\n" for path in paths))
+    listing.write_text("".join(f"file {shlex.quote(str(path))}\n" for path in paths), encoding="utf-8")
     try:
-        done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", target],
+        done = subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", target],
                               capture_output=True, text=True, timeout=120, check=False)
+    except FileNotFoundError:
+        os.replace(_pick_largest(paths), target)
+        return
     finally:
         listing.unlink(missing_ok=True)
     if done.returncode:

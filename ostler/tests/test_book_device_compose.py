@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
-from ostler.book.device import Device
+import pytest
+
+from ostler.book import device as device_mod
+from ostler.book.device import Device, joined
 from ostler.book.nodes import Node, nodes_of
 from ostler.book.screen import Component
 from ostler.servicebook.scrolling import of_app
@@ -223,3 +228,72 @@ def test_system_autofill_and_floating_toolbar_overlays_are_filtered_without_hidi
         Node("com.acme.app:id/autofill_label", ("Autofill",), "TextView", (80, 1400, 400, 1480), True, "Autofill"),
     ]
     assert [name for node in of_app(flat) for name in node.names] == ["Display name", "Autofill"]
+
+
+def test_joined_moves_single_segment_directly(tmp_path: Path) -> None:
+    seg = tmp_path / "run-001.mp4"
+    seg.write_bytes(b"single-segment-mp4")
+    target = tmp_path / "run.mp4"
+
+    joined([seg], str(target))
+
+    assert target.read_bytes() == b"single-segment-mp4"
+    assert not seg.exists()
+
+
+def test_joined_concats_multiple_segments_when_ffmpeg_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seg1 = tmp_path / "run-001.mp4"
+    seg2 = tmp_path / "run-002.mp4"
+    seg1.write_bytes(b"part-one")
+    seg2.write_bytes(b"part-two-longer")
+    target = tmp_path / "run.mp4"
+    seen: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append(cmd)
+        Path(cmd[-1]).write_bytes(b"joined-mp4")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(device_mod.shutil, "which", lambda name: "/usr/local/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(device_mod.subprocess, "run", fake_run)
+
+    joined([seg1, seg2], str(target))
+
+    assert len(seen) == 1
+    assert seen[0][0] == "/usr/local/bin/ffmpeg"
+    assert "-f" in seen[0] and "concat" in seen[0]
+    assert target.read_bytes() == b"joined-mp4"
+    assert not (tmp_path / "run.mp4.list").exists()
+
+
+def test_joined_falls_back_to_largest_non_empty_segment_without_ffmpeg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    small = tmp_path / "run-001.mp4"
+    largest = tmp_path / "run-002.mp4"
+    empty = tmp_path / "run-003.mp4"
+    small.write_bytes(b"short")
+    largest.write_bytes(b"largest-real-recording-payload")
+    empty.write_bytes(b"")
+    target = tmp_path / "run.mp4"
+
+    monkeypatch.setattr(device_mod.shutil, "which", lambda _name: None)
+
+    joined([small, largest, empty], str(target))
+
+    assert target.read_bytes() == b"largest-real-recording-payload"
+    assert not largest.exists()
+
+    # All-empty edge case falls back to paths[-1] cleanly without error
+    e1 = tmp_path / "zero-001.mp4"
+    e2 = tmp_path / "zero-002.mp4"
+    e1.write_bytes(b"")
+    e2.write_bytes(b"")
+    zero_target = tmp_path / "zero.mp4"
+
+    joined([e1, e2], str(zero_target))
+
+    assert zero_target.is_file()
+    assert not e2.exists()

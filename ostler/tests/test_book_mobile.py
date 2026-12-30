@@ -345,6 +345,7 @@ def test_segments_are_joined_by_ffmpeg_in_order(tmp_path: Path, monkeypatch: pyt
         seen.append(Path(argv[argv.index("-i") + 1]).read_text())
         return subprocess.CompletedProcess(argv, 0, "", "")
 
+    monkeypatch.setattr("ostler.book.device.shutil.which", lambda _name: "/usr/bin/ffmpeg")
     monkeypatch.setattr(subprocess, "run", ffmpeg)
 
     joined([tmp_path / "a.mp4", tmp_path / "b.mp4"], str(tmp_path / "out.mp4"))
