@@ -172,24 +172,27 @@ When a login says permission denied:
    machine.
 3. Run the login again.
 
-The operator asks for a machine to be added or removed, and you run the command, from a
-machine where 1Password is open. They approve the 1Password prompt and do nothing else.
+The operator asks for a machine to be added or removed, and you run the command. Remote
+setup connects using the operator's own SSH configuration (their configured master key or
+SSH agent).
 
 ```bash
-saddlebag device add HOST             # an SSH name or user@address that accepts their 1Password key
+saddlebag device add HOST             # an SSH name or user@address reachable with their SSH config
 saddlebag device add --here           # the machine you run on
 saddlebag device remove HOST          # they still have it
-saddlebag device remove HOST --lost   # it is gone: replaces the key on GitHub and everywhere else
+saddlebag device remove HOST --lost   # it is gone: generates a new key and replaces the old one everywhere else
 ```
 
-- `add` ends with real logins and exits 0 only when they pass. Running it again is safe.
-- `add` stops when 1Password holds several SSH keys, and names them. Pass the one the
-  operator means with `--from op://VAULT/ITEM`.
-- Run `--lost` only when the operator says the machine is lost. GitHub asks them once in the
-  browser. Report every machine and server the command names, because the old key still
-  works there.
-- The private key stays between 1Password and the store. When you pipe it, pipe it straight:
-  `op read "KEY?ssh-format=openssh" | saddlebag secret set NAME --field ssh-key`.
+- `add` generates an Ed25519 key if no machine holds one yet (or reuses an existing or
+  imported key), installs its public key in each machine's SSH server, keeps the private
+  key in each store, starts `serve` (which keeps `agents` in memory as the first preferred
+  key), prints the public key for any external server such as GitHub, and ends with real
+  logins. Running it again is safe.
+- To set up a new machine without SSH setup access, the operator can `saddlebag export` the
+  store, `saddlebag import` it on the other machine, and run `saddlebag device add --here`.
+- Run `--lost` only when the operator says the machine is lost. Report every machine the
+  command names and remind them to replace the key on any external server where they added
+  it.
 
 saddlebag's README holds the setup for agents in containers, under "SSH for containers".
 
@@ -362,7 +365,6 @@ permanent, so ask the operator before you run it.
 | `warning: the catalogue lists a value for <name>/<field> that the keyring no longer holds` | The item was deleted in the keyring UI. Hand the operator the `secret set` line for that field. |
 | `<name> has no <field>. Store one with: ...` | Hand the operator the quoted `secret set` line. |
 | `<name> has another SSH key. Pass --replace ...` | The operator decides whether the new key takes its place. |
-| `1Password refused: ...` | 1Password is closed, its command line is off, or nobody approved. Ask the operator to approve, then run the command again. |
 | `no serve answers SSH here. ...` | Run `saddlebag device add` for that machine again, or have the operator sign in at it. |
 | `no such secret: <name>` | `saddlebag list` with the environment's tags, and pick by description. |
 | `no secret carries all of those tags` | `saddlebag tags` shows the pairs in use. Drop or correct a tag. |
