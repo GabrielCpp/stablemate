@@ -88,6 +88,40 @@ def waivers(repo: Path) -> dict[str, dict[str, str]]:
     }
 
 
+def _glob_matches(path: str, pattern: str) -> bool:
+    """Whether a repo-relative POSIX *path* matches an exact path or glob (*, ?, **)."""
+    norm_path = path.replace("\\", "/")
+    norm_pat = pattern.replace("\\", "/")
+    if norm_path == norm_pat:
+        return True
+    if not any(ch in norm_pat for ch in "*?"):
+        return False
+    parts: list[str] = ["^"]
+    index, length = 0, len(norm_pat)
+    while index < length:
+        if norm_pat[index:index + 3] == "**/":
+            parts.append("(?:.+/)?")
+            index += 3
+        elif norm_pat[index:index + 2] == "**":
+            parts.append(".*")
+            index += 2
+        elif norm_pat[index] == "*":
+            parts.append("[^/]*")
+            index += 1
+        elif norm_pat[index] == "?":
+            parts.append("[^/]")
+            index += 1
+        else:
+            parts.append(re.escape(norm_pat[index]))
+            index += 1
+    parts.append("$")
+    return re.match("".join(parts), norm_path) is not None
+
+
+def _waived(match: Match, waived: dict[str, dict[str, str]]) -> bool:
+    return any(_glob_matches(match.file, pattern) for pattern in waived.get(match.rule, ()))
+
+
 def _line(owner: str, match: Match) -> str:
     note = f" ({match.note})" if match.note else ""
     return f"  {match.file}:{match.line}: {match.message}{note} [{owner}: {match.rule}]"
@@ -115,7 +149,7 @@ def run_lint(args: argparse.Namespace) -> int:
                 lines.extend(
                     _line(owner, match)
                     for match in scan(tool, Path(rules), repo, files[start:start + BATCH])
-                    if _touches(match, changed) and match.file not in waived.get(match.rule, {})
+                    if _touches(match, changed) and not _waived(match, waived)
                 )
     except (ScanFailed, subprocess.TimeoutExpired, OSError, tomllib.TOMLDecodeError) as exc:
         print(f"farrier lint: could not judge this commit:\n{exc}", file=sys.stderr)

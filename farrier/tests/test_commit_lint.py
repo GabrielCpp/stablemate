@@ -172,6 +172,35 @@ def test_lint_passes_a_file_waived_for_that_rule_with_a_reason(library: Path, tm
     assert _lint(repo, library, "app/other.py") == 1
 
 
+def test_lint_waiver_globs_match_nested_and_single_segment_patterns(library: Path, tmp_path: Path):
+    repo = _repo(tmp_path)
+    _stage(repo, "app/src/desktopTest/TopTest.py", SWALLOW)
+    _stage(repo, "app/src/desktopTest/pkg/sub/DeepTest.py", SWALLOW)
+    _stage(repo, "app/src/commonMain/Prod.py", SWALLOW)
+    _stage(repo, "app/routes/[id]/page.py", SWALLOW)
+    _stage(repo, "app/one/a.py", SWALLOW)
+    _stage(repo, "app/one/nested/b.py", SWALLOW)
+    _stage(repo, "app/probe1.py", SWALLOW)
+    _stage(repo, "app/probe12.py", SWALLOW)
+    (repo / ".agent-checks.toml").write_text(
+        '[commit-lint.allow.no-swallowed-failure]\n'
+        '"app/src/desktopTest/**/*.py" = "legacy compose test API on 1.8"\n'
+        '"app/routes/[id]/page.py" = "exact path with brackets"\n'
+        '"app/one/*.py" = "single directory wildcard"\n'
+        '"app/probe?.py" = "single char wildcard"\n',
+        encoding="utf-8",
+    )
+
+    assert _lint(repo, library, "app/src/desktopTest/TopTest.py") == 0
+    assert _lint(repo, library, "app/src/desktopTest/pkg/sub/DeepTest.py") == 0
+    assert _lint(repo, library, "app/src/commonMain/Prod.py") == 1
+    assert _lint(repo, library, "app/routes/[id]/page.py") == 0
+    assert _lint(repo, library, "app/one/a.py") == 0
+    assert _lint(repo, library, "app/one/nested/b.py") == 1
+    assert _lint(repo, library, "app/probe1.py") == 0
+    assert _lint(repo, library, "app/probe12.py") == 1
+
+
 def test_lint_cannot_judge_without_the_engine(library: Path, tmp_path: Path, monkeypatch, capsys):
     repo = _repo(tmp_path)
     _stage(repo, "app/job.py", RAISE)
