@@ -49,6 +49,8 @@ ALWAYS_IGNORE = (
 
 GENERATED_MARKERS = ("Code generated", "DO NOT EDIT", "DO NOT MODIFY", "@generated")
 MARKER_LINES = 10
+_IMPORT_LINE = re.compile(r"^\s*(?:(?:@\w+\s+)*import\b|package\b|from\s+\S+\s+import\b)")
+_COMMENT_LINE = re.compile(r"^\s*(?://|#|/\*|\*|\*/)")
 
 
 @dataclass(frozen=True)
@@ -156,9 +158,7 @@ Runner = Callable[[Path, Threshold, str | None], Mapping]
 
 
 def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ("git", *args), cwd=root, capture_output=True, text=True, check=check
-    )
+    return subprocess.run(("git", *args), cwd=root, capture_output=True, text=True, check=check)
 
 
 def threshold(root: Path) -> Threshold:
@@ -313,18 +313,40 @@ def has_marker(path: Path, markers: Sequence[str]) -> bool:
     return any(marker.casefold() in line.casefold() for line in head for marker in markers)
 
 
+def is_import_block(path: Path, side: Side, min_lines: int) -> bool:
+    """Whether `side` is a package/import header leaving fewer than `min_lines` non-import code lines."""
+    try:
+        source = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    imports, code, depth = 0, 0, 0
+    for lineno, text in enumerate(source[: side.end], start=1):
+        if depth > 0:
+            is_imp = True
+            depth = max(0, depth + text.count("(") + text.count("{") - text.count(")") - text.count("}"))
+        elif _IMPORT_LINE.match(text):
+            is_imp = True
+            depth = max(0, text.count("(") + text.count("{") - text.count(")") - text.count("}"))
+        else:
+            is_imp = False
+        if lineno >= side.start:
+            if is_imp:
+                imports += 1
+            elif text.strip() and not _COMMENT_LINE.match(text):
+                code += 1
+    return imports > 0 and code < min_lines
+
+
 def pairs_from_report(report: Mapping, root: Path, limits: Threshold) -> list[CopyPair]:
-    """Copy pairs of a detector report, minus Markdown blocks and generated files."""
+    """Copy pairs of a detector report, minus Markdown blocks, generated files and import headers."""
     pairs = []
     for duplicate in report.get("duplicates", []):
         lines = int(duplicate["lines"])
-        sides = []
-        for key in ("firstFile", "secondFile"):
-            entry = duplicate[key]
-            start = int(entry["start"])
-            sides.append(Side(str(entry["name"]), start, start + lines - 1))
+        sides = [Side(str(duplicate[k]["name"]), int(duplicate[k]["start"]), int(duplicate[k]["start"]) + lines - 1) for k in ("firstFile", "secondFile")]
         if any(
-            not (root / side.path).is_file() or has_marker(root / side.path, limits.markers)
+            not (root / side.path).is_file()
+            or has_marker(root / side.path, limits.markers)
+            or is_import_block(root / side.path, side, limits.min_lines)
             for side in sides
         ):
             continue
@@ -442,35 +464,15 @@ def run_detector(root: Path, limits: Threshold, base: str | None = "HEAD") -> Ma
     binary = ensure_detector()
     baseline = ("--baseline-from-ref", base) if base else ()
     with tempfile.TemporaryDirectory() as out_dir:
-        result = subprocess.run(
-            (
-                str(binary),
-                ".",
-                *baseline,
-                "-r",
-                "json",
-                "-o",
-                out_dir,
-                "--min-tokens",
-                str(limits.min_tokens),
-                "--min-lines",
-                str(limits.min_lines),
-                "--ignore",
-                ",".join(limits.ignore_globs),
-                "--silent",
-                "--no-tips",
-                "--no-colors",
-            ),
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
+        cmd = (
+            str(binary), ".", *baseline, "-r", "json", "-o", out_dir,
+            "--min-tokens", str(limits.min_tokens), "--min-lines", str(limits.min_lines),
+            "--ignore", ",".join(limits.ignore_globs), "--silent", "--no-tips", "--no-colors",
         )
+        result = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
         report = Path(out_dir) / "jscpd-report.json"
         if result.returncode not in (0, 1) or not report.is_file():
-            raise DetectorMissing(
-                f"jscpd exited {result.returncode} without a report:\n{result.stderr.strip()}"
-            )
+            raise DetectorMissing(f"jscpd exited {result.returncode} without a report:\n{result.stderr.strip()}")
         return json.loads(report.read_text(encoding="utf-8"))
 
 
@@ -518,35 +520,14 @@ def _renders(root: Path, pairs: Sequence[CopyPair]) -> list[str]:
 
 
 def _side_json(root: Path, side: Side) -> dict:
-    return {
-        "path": side.path,
-        "start": side.start,
-        "end": side.end,
-        "unit": unit_text(root, side),
-        "build": build_of(root, side.path),
-    }
+    return {"path": side.path, "start": side.start, "end": side.end, "unit": unit_text(root, side), "build": build_of(root, side.path)}
 
 
-def _json_report(
-    root: Path,
-    problems: Sequence[str],
-    pairs: Sequence[CopyPair],
-    sides: tuple[str, str] = ("added", "existing"),
-) -> str:
-    return json.dumps(
-        {
-            "pairs": [
-                {
-                    sides[0]: _side_json(root, pair.first),
-                    sides[1]: _side_json(root, pair.second),
-                    "lines": pair.lines,
-                    "tests": between_tests(pair),
-                }
-                for pair in pairs
-            ],
-            "problems": list(problems),
-        }
-    )
+def _json_report(root: Path, problems: Sequence[str], pairs: Sequence[CopyPair], sides: tuple[str, str] = ("added", "existing")) -> str:
+    return json.dumps({
+        "pairs": [{sides[0]: _side_json(root, p.first), sides[1]: _side_json(root, p.second), "lines": p.lines, "tests": between_tests(p)} for p in pairs],
+        "problems": list(problems),
+    })
 
 
 def main(argv: Sequence[str] | None = None, runner: Runner = run_detector) -> int:
