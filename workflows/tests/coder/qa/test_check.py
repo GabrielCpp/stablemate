@@ -273,3 +273,42 @@ def test_an_accepted_test_file_is_not_flagged_again_until_it_changes_again(app: 
     (app / TEST).write_text(RED.replace("== 3", "== 2"), encoding="utf-8")
     _git(app, "commit", "-qam", "test: adjust total test again")
     assert hold_tests(LOG, accepted, StackTarget()).changed == [f"{app}/{TEST}"]
+
+
+@pytest.mark.parametrize(
+    "rel_test",
+    [
+        "app/composeApp/src/commonTest/kotlin/com/acme/data/debug/DebugBridgeReviewTest.kt",
+        "app/composeApp/src/iosX64Test/kotlin/com/acme/IosSessionHelper.kt",
+        "app/composeApp/src/androidUnitTest/kotlin/com/acme/RepoUnitTest.kt",
+        "app/composeApp/src/desktopTest/kotlin/com/acme/DesktopSmokeTest.kt",
+        "iosApp/AcmeTests/SessionTests.swift",
+    ],
+)
+def test_prove_tests_accepts_kmp_and_swift_test_files(app: Path, spec: Path, rel_test: str) -> None:
+    _open(app, spec)
+    target = app / rel_test
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("// failing review test\n", encoding="utf-8")
+    defect = _defect(
+        app,
+        test=f"{rel_test}::debugBridgeFails",
+        failure="Expected <200> actual <500>",
+        command="echo 'debugBridgeFails FAILED: Expected <200> actual <500>'; exit 1",
+    )
+
+    proof = _prove(app, spec, _result(defect))
+
+    assert not proof.refused, proof.refused
+    assert [d.test for d in proof.record.defects] == [f"{rel_test}::debugBridgeFails"]
+
+
+def test_prove_tests_rejects_kmp_common_main_production_file(app: Path, spec: Path) -> None:
+    _open(app, spec)
+    prod = "app/composeApp/src/commonMain/kotlin/com/acme/Foo.kt"
+    (app / prod).parent.mkdir(parents=True, exist_ok=True)
+    (app / prod).write_text("package com.acme\nclass Foo\n", encoding="utf-8")
+
+    proof = _prove(app, spec, _result())
+
+    assert f"{prod}` is not a test" in proof.refused
