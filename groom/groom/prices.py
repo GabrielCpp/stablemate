@@ -20,6 +20,8 @@ PRICES_FILE_ENV = "GROOM_PRICES"
 
 _DATE_SUFFIX = re.compile(r"-\d{8}$")
 _EFFORT_SUFFIX = re.compile(r"-(?:low|medium|high|xhigh|thinking)$")
+_PAREN_EFFORT = re.compile(r"\s*\((?:low|medium|high|xhigh|thinking)\)\s*$", re.IGNORECASE)
+_WHITESPACE = re.compile(r"\s+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +130,8 @@ def reset() -> None:
 
 
 def _normalize(model: str) -> str:
-    return _DATE_SUFFIX.sub("", model.strip().lstrip("@").lower())
+    cleaned = _PAREN_EFFORT.sub("", model.strip().lstrip("@"))
+    return _DATE_SUFFIX.sub("", _WHITESPACE.sub("-", cleaned.lower()))
 
 
 def price_for(model: str) -> Price | None:

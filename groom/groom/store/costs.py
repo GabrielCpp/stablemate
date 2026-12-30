@@ -41,6 +41,41 @@ _cache_write = _promoted_or_attr(
 
 SESSION_TOTAL_BACKENDS = ("claude",)
 
+SESSION_TOTAL_TOKEN_BACKENDS = ("antigravity",)
+
+
+def _token_delta_cte(scope: str) -> str:
+    backends = ", ".join(f"'{backend}'" for backend in SESSION_TOTAL_TOKEN_BACKENDS)
+    return (
+        "WITH token_deltas AS (SELECT span_id,"  # noqa: S608 — scope and backends are internal literals
+        " CASE WHEN prior_in IS NULL OR reported_in < prior_in THEN reported_in"
+        " ELSE reported_in - prior_in END AS delta_in,"
+        " CASE WHEN prior_out IS NULL OR reported_out < prior_out THEN reported_out"
+        " ELSE reported_out - prior_out END AS delta_out,"
+        " CASE WHEN prior_cr IS NULL OR reported_cr < prior_cr THEN reported_cr"
+        " ELSE reported_cr - prior_cr END AS delta_cr,"
+        " CASE WHEN prior_cw IS NULL OR reported_cw < prior_cw THEN reported_cw"
+        " ELSE reported_cw - prior_cw END AS delta_cw FROM ("
+        " SELECT span_id, reported_in, reported_out, reported_cr, reported_cw,"
+        " LAG(reported_in) OVER ("
+        " PARTITION BY run_id, session ORDER BY start_ts, end_ts, span_id) AS prior_in,"
+        " LAG(reported_out) OVER ("
+        " PARTITION BY run_id, session ORDER BY start_ts, end_ts, span_id) AS prior_out,"
+        " LAG(reported_cr) OVER ("
+        " PARTITION BY run_id, session ORDER BY start_ts, end_ts, span_id) AS prior_cr,"
+        " LAG(reported_cw) OVER ("
+        " PARTITION BY run_id, session ORDER BY start_ts, end_ts, span_id) AS prior_cw FROM ("
+        " SELECT span_id, run_id, start_ts, end_ts,"
+        f" {_input} AS reported_in, {_output} AS reported_out,"
+        f" {_cache_read} AS reported_cr, {_cache_write} AS reported_cw,"
+        " json_extract(attrs_json, '$.\"session.id\"') AS session FROM spans"
+        " WHERE name = 'agent_turn'"
+        f" AND json_extract(attrs_json, '$.backend') IN ({backends})"
+        " AND json_extract(attrs_json, '$.\"usage.scope\"') IS NULL"
+        f" AND {scope})"
+        " WHERE session IS NOT NULL)) "
+    )
+
 
 def _charges(scope: str) -> str:
     backends = ", ".join(f"'{backend}'" for backend in SESSION_TOTAL_BACKENDS)
@@ -125,7 +160,7 @@ def reprice(run: str = "", missing_only: bool = True) -> dict[str, Any]:
         params.append(run)
     if missing_only:
         clauses.append("est_cost_usd IS NULL")
-    rows = _estimable_turns(clauses, params)
+    rows = _estimable_turns(clauses, params, run=run)
     updates: list[tuple[float, str, str]] = []
     unpriced: Counter[str] = Counter()
     for row in rows:
@@ -145,19 +180,25 @@ def reprice(run: str = "", missing_only: bool = True) -> dict[str, Any]:
 
 
 @reading
-def _estimable_turns(clauses: list[str], params: list[Any]) -> list[sqlite3.Row]:
+def _estimable_turns(
+    clauses: list[str], params: list[Any], *, run: str = ""
+) -> list[sqlite3.Row]:
     """Turns matching `clauses`, with everything pricing one needs already coalesced."""
+    scope = "run_id = ?" if run else "1=1"
+    scope_params: tuple[Any, ...] = (run,) if run else ()
     return (
         read_connection()
         .execute(
-            "SELECT span_id, priced_model,"  # noqa: S608
-            " json_extract(attrs_json, '$.model') AS model,"
-            " json_extract(attrs_json, '$.backend') AS backend,"
-            " json_extract(attrs_json, '$.\"session.id\"') AS session_id,"
-            f" {_input} AS input_tokens, {_output} AS output_tokens,"
-            f" {_cache_read} AS cache_read_tokens, {_cache_write} AS cache_creation_tokens"
-            f" FROM spans WHERE {' AND '.join(clauses)}",
-            params,
+            f"{_token_delta_cte(scope)}SELECT spans.span_id, spans.priced_model,"  # noqa: S608 — scope and clauses are internal literals
+            " json_extract(spans.attrs_json, '$.model') AS model,"
+            " json_extract(spans.attrs_json, '$.backend') AS backend,"
+            " json_extract(spans.attrs_json, '$.\"session.id\"') AS session_id,"
+            f" COALESCE(token_deltas.delta_in, {_input}) AS input_tokens,"
+            f" COALESCE(token_deltas.delta_out, {_output}) AS output_tokens,"
+            f" COALESCE(token_deltas.delta_cr, {_cache_read}) AS cache_read_tokens,"
+            f" COALESCE(token_deltas.delta_cw, {_cache_write}) AS cache_creation_tokens"
+            f" FROM spans LEFT JOIN token_deltas USING (span_id) WHERE {' AND '.join(clauses)}",
+            (*scope_params, *params),
         )
         .fetchall()
     )
@@ -173,7 +214,7 @@ def unpriceable_turns(run: str = "") -> list[dict[str, Any]]:
         params.append(run)
     return [
         dict(row)
-        for row in _estimable_turns(clauses, params)
+        for row in _estimable_turns(clauses, params, run=run)
         if prices.price_for(str(row["model"] or "")) is None
     ]
 
@@ -186,6 +227,15 @@ def apply_estimates(updates: list[tuple[float, str, str]]) -> int:
             "UPDATE spans SET est_cost_usd = ?, priced_model = ? WHERE span_id = ?",
             updates,
         )
+        span_ids = [span_id for _value, _model, span_id in updates]
+        for start in range(0, len(span_ids), 900):
+            chunk = span_ids[start : start + 900]
+            placeholders = ", ".join("?" for _ in chunk)
+            conn.execute(
+                "UPDATE run_summary SET state = 'pending' WHERE run_id IN ("  # noqa: S608 — placeholders only
+                f"SELECT DISTINCT run_id FROM spans WHERE span_id IN ({placeholders}))",
+                chunk,
+            )
     return len(updates)
 
 
