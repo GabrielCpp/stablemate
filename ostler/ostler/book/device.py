@@ -190,7 +190,7 @@ class Device(NodeDriver):
         overlap = [
             e for e in edits
             if any(
-                lbl.box[0] >= e.box[0] and lbl.box[2] <= e.box[2] and lbl.box[3] > e.box[1] and lbl.box[1] < e.box[3]
+                lbl.box[0] >= e.box[0] and lbl.box[2] <= e.box[2] and lbl.box[3] >= e.box[1] and lbl.box[1] < e.box[3]
                 for lbl in labels
             )
         ]
@@ -241,8 +241,12 @@ class Device(NodeDriver):
         self.dismiss_keyboard()
 
     def dismiss_keyboard(self) -> None:
-        if "mInputShown=true" in self.adb("shell", "dumpsys", "input_method"):
-            self.adb("shell", "input", "keyevent", "4")
+        if "mInputShown=true" not in self.adb("shell", "dumpsys", "input_method"):
+            return
+        self.adb("shell", "input", "keyevent", "4")
+        deadline = time.monotonic() + min(self.timeout, 2.0)
+        while time.monotonic() < deadline and "mInputShown=true" in self.adb("shell", "dumpsys", "input_method"):
+            time.sleep(0.05)
 
     def back(self) -> None:
         self.adb("shell", "input", "keyevent", "4")

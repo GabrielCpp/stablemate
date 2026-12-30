@@ -92,3 +92,69 @@ def test_compose_outlined_text_field_matches_enclosing_edittext_and_fills_email_
     # Masked password field (bullet glyphs matching length) succeeds cleanly without false retry failure
     device.fill(_field("Password"), "p@ss!word1")
     assert ("shell", "input", "text", "'p@ss!word1'") in device.adb_calls
+
+
+def test_dismiss_keyboard_waits_for_ime_hide_so_dialog_is_not_closed_by_double_back() -> None:
+    """Filling Email then Password inside an AlertDialog must send only one KEYCODE_BACK per IME hide."""
+    from ostler.servicebook.scrolling import Phone
+
+    class _DialogPhone(Phone):
+        def __init__(self, screen: list[Node]) -> None:
+            self.app_id = "com.acme.app"
+            self.lang = ""
+            self.serial = "emulator-5554"
+            self.timeout = 0.5
+            self.down = 0
+            self.left = []
+            self.read = None
+            self._nodes = screen
+            self._focused = ""
+            self.dialog_open = True
+            self.ime_reads_left = 0
+            self.back_count = 0
+
+        def nodes(self) -> list[Node]:
+            return list(self._nodes) if self.dialog_open else [self._nodes[0]]
+
+        def tap(self, node: Node) -> None:
+            self._focused = node.id
+            super().tap(node)
+            if node.kind == "EditText":
+                # Opening the soft keyboard; after Back it takes 2 dumpsys polls to finish hiding
+                self.ime_reads_left = 2
+
+        def adb(self, *args: str, timeout: float = 120) -> str:
+            if args[:2] == ("shell", "dumpsys"):
+                if self.ime_reads_left > 0:
+                    if self.back_count > 0:
+                        self.ime_reads_left -= 1
+                    return "mInputShown=true"
+                return "mInputShown=false"
+            if args == ("shell", "input", "keyevent", "4"):
+                self.back_count += 1
+                if self.ime_reads_left <= 0 or self.back_count > 1:
+                    # A second Back while hiding (or Back when already hidden) dismisses the AlertDialog!
+                    self.dialog_open = False
+                return ""
+            if args[:3] == ("shell", "input", "text"):
+                typed = args[3].strip("'").replace("%s", " ")
+                self._nodes = [
+                    Node(n.id, n.names, n.kind, n.box, n.enabled, "\u2022" * len(typed) if n.id == "pw" else typed)
+                    if n.kind == "EditText" and n.id == self._focused
+                    else n
+                    for n in self._nodes
+                ]
+                self.back_count = 0
+            return ""
+
+    root = Node("", (), "View", (0, 0, 1080, 2400), True, "")
+    email_edit = Node("email", (), "EditText", (100, 400, 980, 540), True, "")
+    email_lbl = Node("", ("Email",), "TextView", (140, 430, 320, 490), True, "Email")
+    pw_edit = Node("pw", (), "EditText", (100, 600, 980, 740), True, "")
+    pw_lbl = Node("", ("Password",), "TextView", (140, 630, 360, 690), True, "Password")
+    phone = _DialogPhone([root, email_edit, email_lbl, pw_edit, pw_lbl])
+
+    phone.fill(_field("Email"), "member-123@example.com")
+    assert phone.dialog_open is True
+    phone.fill(_field("Password"), "secret-pass")
+    assert phone.dialog_open is True
