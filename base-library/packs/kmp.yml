@@ -1,7 +1,0 @@
-description: >
-  Kotlin Multiplatform (Compose Multiplatform for Android, iOS, and Desktop) skills:
-  Gradle source-set layout, unidirectional Compose state, Modifier.testTag accessibility
-  semantics, Ktor HTTP + kotlinx.serialization + 401 session-expiry clearing, dev-only
-  debug bridge, and Gradle build/check gates.
-skills:
-  - ui/kmp
