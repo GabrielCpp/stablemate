@@ -43,6 +43,17 @@ class OperatorResolution(CoderResult):
         "already paid for.",
     )
 
+    reload: Literal["none", "workflow", "core"] = Field(
+        default="none",
+        description="Whether this run must reload code at the next state boundary before "
+        "rerunning the blocked step. Use `none` when you did not edit ostler, "
+        "workhorse_workflows or workhorse. Use `workflow` when you edited editable "
+        "ostler or workhorse_workflows code so the run re-imports those packages from "
+        "disk and reruns the blocked step on your fix. Use `core` when you edited "
+        "workhorse engine code so the run re-execs its process before rerunning the "
+        "blocked step. Always `none` when you escalate.",
+    )
+
 
 class OperatorGate(CoderResult):
     """The escalation body a flow hands to `Await` — see `coder.shared.escalation`."""

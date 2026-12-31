@@ -2,23 +2,104 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from pathlib import Path
+import sysconfig
+from types import ModuleType
 from typing import Any, ClassVar
 
+import ostler
+import workhorse
+from workhorse import control, gates
 from workhorse.pyflow import AgentTimeout, Workflow
 from workhorse._vendor.stablemate_core import books
 
+import workhorse_workflows
 from workhorse_workflows.coder.role.turn_limit import cut_notes
-from workhorse_workflows.coder.resolve.value import OperatorResolution
+from workhorse_workflows.coder.resolve.value import OperatorAnswer, OperatorResolution
 from workhorse_workflows.kit.schema import schema_block
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.kit import find_book_package, find_book_root, find_repo_root
-import logging
-from workhorse import gates
-from workhorse_workflows.coder.resolve.value import OperatorAnswer
 
 
 RESOLVER_POWER = "max"
+
+_TOOL_MODULES: tuple[tuple[str, ModuleType], ...] = (
+    ("ostler", ostler),
+    ("workhorse_workflows", workhorse_workflows),
+    ("workhorse", workhorse),
+)
+
+
+def _env_dirs() -> tuple[Path, ...]:
+    paths = sysconfig.get_paths()
+    return tuple(
+        Path(p).resolve()
+        for key in ("purelib", "platlib", "stdlib", "platstdlib")
+        if (p := paths.get(key))
+    )
+
+
+def _git_root(start: Path) -> Path:
+    for candidate in (start, *start.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return start
+
+
+def editable_tool_repos() -> list[tuple[str, Path, Path]]:
+    """Editable checkouts as `(name, source_dir, repo_root)` for tooling imported outside stdlib and site-packages."""
+    env_dirs = _env_dirs()
+    found: list[tuple[str, Path, Path]] = []
+    for name, module in _TOOL_MODULES:
+        origin = getattr(module, "__file__", None)
+        if not origin:
+            continue
+        source = Path(origin).resolve().parent
+        if any(source.is_relative_to(directory) for directory in env_dirs):
+            continue
+        found.append((name, source, _git_root(source)))
+    return found
+
+
+def editable_tool_dirs() -> list[str]:
+    """Deduplicated repository roots for editable tooling packages this run imports."""
+    return list(dict.fromkeys(str(repo) for _, _, repo in editable_tool_repos()))
+
+
+def _tool_repos_text() -> str:
+    entries = editable_tool_repos()
+    if not entries:
+        return "(none — installed as non-editable packages)"
+    return "\n".join(
+        f"- `{name}`: `{source}` (repo: `{repo}`)"
+        for name, source, repo in entries
+    )
+
+
+def request_reload(flow: Workflow, result: OperatorResolution) -> None:
+    """Queue a boundary reload on the armed control channel when an answered resolution edited tooling or workflow code."""
+    if result.decision != "answered" or result.reload == "none":
+        return
+    channel = control.armed()
+    if channel is control.NULL_CHANNEL:
+        flow.logger.warning(
+            "resolver requested a %s reload, but no control channel is armed",
+            result.reload,
+        )
+        return
+    channel.arrive(
+        control.Request(
+            action=control.RELOAD,
+            at_boundary=True,
+            core=result.reload == "core",
+        )
+    )
+    flow.logger.info(
+        "queued a %s reload at the next state boundary so the blocked step reruns on the new code",
+        result.reload,
+        extra={"activity": True},
+    )
 
 
 @dataclass(frozen=True)
@@ -83,6 +164,7 @@ def resolver_args(
         "block_kind": block_kind,
         "block_notes": notes,
         "answers": answers,
+        "tool_repos": _tool_repos_text(),
         "result_schema": schema_block(OperatorResolution),
     }
 
@@ -138,7 +220,10 @@ __all__ = [
     "ResolverCut",
     "Resolving",
     "answered",
+    "editable_tool_dirs",
+    "editable_tool_repos",
     "product_dir",
-    "resolver_args",
     "read_gate",
+    "request_reload",
+    "resolver_args",
 ]

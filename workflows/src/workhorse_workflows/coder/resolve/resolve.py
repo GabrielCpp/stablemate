@@ -9,10 +9,16 @@ from typing import ClassVar, Literal
 from pydantic import PositiveInt
 from workhorse.pyflow import Await, Continue, Done
 from workhorse_workflows.coder.work_item import story_folder
-from workhorse_workflows.coder.resolve.resolution import read_gate
+from workhorse_workflows.coder.resolve.resolution import (
+    ResolverCut,
+    Resolving,
+    answered,
+    editable_tool_dirs,
+    read_gate,
+    request_reload,
+)
 from workhorse_workflows.coder.resolve.escalation import compose_escalation, escalation
 from workhorse_workflows.coder.role.turn_limit import HUMAN_MODES, TURN_MINUTES, turn_seconds
-from workhorse_workflows.coder.resolve.resolution import ResolverCut, Resolving, answered
 from workhorse_workflows.coder.resolve.value import OperatorResolution
 from workhorse_workflows.coder.work_item.value import StoryPaths
 from workhorse_workflows.coder.work_item.story import (
@@ -95,13 +101,14 @@ class Resolve(Resolving):
         result = self._resolver_turn(
             block_kind=BLOCK_KIND,
             notes=self._evidence,
-            add_dirs=workspace_dirs(self),
+            add_dirs=list(dict.fromkeys([*workspace_dirs(self), *editable_tool_dirs()])),
             story=self.ctx,
             answers=str(self._answers) if self._answers.exists() else "",
         )
         if isinstance(result, ResolverCut):
             return Continue(result, self.park, cut=result.notes)
         if answered(self, result, BLOCK_KIND):
+            request_reload(self, result)
             return Done(_decision_text(story_folder.story_context_path(self.ctx.story_path), result.summary))
         return Continue(result, self.park, resolution=result)
 

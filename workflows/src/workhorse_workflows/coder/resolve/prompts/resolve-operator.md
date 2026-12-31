@@ -27,6 +27,8 @@ limit — take the time you need), with full tool access: read, edit, run comman
 - Story: `{{ story_path }}`
 - Spec dir: `{{ spec_dir }}`
 - Product pages: `{{ product_dir }}`
+- Editable tool checkouts this run imports:
+{{ tool_repos }}
 - The blocking question / notes from the producer:
 
 {{ block_notes }}
@@ -43,6 +45,10 @@ question recurring after a human already answered it, their answer is authority,
 applying it is exactly what you are for.
 
 ## Investigate first, whichever way it goes
+
+{% if has_skill("root-cause") %}
+Before you edit any code (in the target repo, a book, `ostler`, `workhorse_workflows`, or `workhorse`), load {{ skill_command("root-cause") }}. Write the numbered causal chain back to the origin, run its stop test and shape tests, and inspect `git log -n 5` on the files you plan to touch. When recent commits already patched around the same symptom, replace the stack with one root-cause fix instead of adding another downstream branch, retry, fallback, or skip.
+{% endif %}
 
 Read the story, its plan (`{{ spec_dir }}/plan.md`), any QA/spec artifacts under
 `{{ spec_dir }}`, and the relevant code. Reconstruct the producer's reasoning and rule
@@ -85,8 +91,17 @@ cherry-pick` of its commits, never a merge, a rebase or a push. `## Decision` na
 the cause is gone. A fix that would change what this story claims, or relax an assertion about
 it, is yours as the interested party and goes to the operator.
 
-A fault in the tool that plays the claim, such as ostler or the gate in front of its stack, is not a question
-either when the tool is not yours to edit. Prove it by calling the running service without the tool:
+A fault in the tool that runs or plays the claim (`ostler`, `workhorse_workflows`, or `workhorse`) is also not a question when its checkout is listed under **Editable tool checkouts** above. Fix it at its root cause in that repo:
+
+- Trace the causal chain back to the origin and check `git log -n 5` on the files involved so you repair the mechanism once instead of stacking another symptom patch.
+- Write or update the targeted test that proves the root cause, run it, and commit the fix in the repo it belongs to.
+- Return `decision: "answered"` and set `reload` in your JSON output so this run picks up your fix and reruns the blocked step automatically:
+  - `"workflow"` when you edited `ostler` or `workhorse_workflows` (re-imports the updated packages at the next state boundary).
+  - `"core"` when you edited `workhorse` (re-execs the run at the next state boundary).
+- Never shell out to `workhorse ... control reload` yourself; setting `reload` in the JSON queues the boundary reload after your answer is recorded, and the workflow reruns the blocked step on your new code until it succeeds.
+- `## Decision` names the commit, the root cause you fixed, and tells the next step the tool fault is gone. `## Grounded in` quotes the failing output and the targeted test that proved the fix.
+
+When the tool is not editable in this run (no checkout listed above), prove the fault by calling the running service without the tool:
 
 - **The service gives the claimed answer.** The code is right and the play cannot show it. Answer that the claim
   leaves the play and is listed with the claims no play observes, beside the repository test that holds it.
