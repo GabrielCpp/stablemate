@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import os
+from pathlib import Path
 from typing import Any
 
 from ostler.book.arrange import Arrange
@@ -29,6 +30,14 @@ def root_of(module: str) -> str | None:
     return root if os.path.isdir(os.path.join(root, "services")) else None
 
 
+def _legacy_book(root: str, name: str) -> bool:
+    from ostler.layered.shelf import is_layered
+    from ostler.servicebook.loading import is_new_form
+
+    folder = Path(root).joinpath(*name.split("."))
+    return not is_layered(folder) and not is_new_form(folder / "service.py")
+
+
 def scoped(module: str, service: Service[Any], root: str | None) -> list[str]:
     """The books a book is read with: its own product's, and each owner it names with a `Foreign`."""
     from ostler.book.check import references
@@ -36,7 +45,7 @@ def scoped(module: str, service: Service[Any], root: str | None) -> list[str]:
     if root is None:
         return []
     parts = module.split(".")
-    every = services_of(root)
+    every = [name for name in services_of(root) if _legacy_book(root, name)]
     if len(parts) >= 3:
         names = [name for name in every if name.startswith(".".join(parts[:2]) + ".")]
     else:

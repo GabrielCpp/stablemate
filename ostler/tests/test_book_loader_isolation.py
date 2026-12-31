@@ -99,3 +99,10 @@ def test_a_record_a_sibling_book_of_the_same_repository_holds_is_still_noted(tre
     [found] = _boundary("services.acme.http")
     assert found.told and not found.blocks
     assert "services.acme.http" in found.problem and "services.acme.web" in found.problem and "Claim" in found.problem
+
+
+def test_layered_and_new_form_sibling_books_are_skipped_by_boundary_check(tree: Path):
+    _claims(tree, "acme/http")
+    _book(tree, "acme/workflows", "from ostler.words import *\n")
+    _book(tree, "acme/servicebook", 'about="a new-form servicebook"\n')
+    assert _boundary("services.acme.http") == []
