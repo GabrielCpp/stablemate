@@ -964,6 +964,22 @@ def test_opencode_attaches_a_large_prompt_instead_of_putting_it_in_argv(tmp_path
     assert prompt_path.read_text(encoding="utf-8") == prompt
 
 
+def test_prepare_argv_prompt_escapes_embedded_null_bytes(tmp_path: Path):
+    from workhorse.runner.backends import ARGV_PROMPT_LIMIT_BYTES, prepare_argv_prompt
+
+    short_msg, short_path = prepare_argv_prompt("a\x00b", None)
+    assert short_msg == "a\\x00b"
+    assert short_path is None
+
+    prompt_path = tmp_path / "prompt.md"
+    oversized = "x" * ARGV_PROMPT_LIMIT_BYTES + "\x00"
+    large_msg, large_path = prepare_argv_prompt(oversized, prompt_path)
+    assert large_path == prompt_path
+    assert "\x00" not in large_msg
+    assert "\x00" not in prompt_path.read_text(encoding="utf-8")
+    assert prompt_path.read_text(encoding="utf-8").endswith("\\x00")
+
+
 def test_opencode_effort_variant_mapping_and_omit(tmp_path: Path):
     sidp = tmp_path / ".s"
     cases = {"low": "minimal", "high": "high", "xhigh": "max", "max": "max"}

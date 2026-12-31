@@ -111,13 +111,14 @@ def git_worktree(directory: Path) -> Path | None:
 
 def prepare_argv_prompt(prompt: str, prompt_path: Path | None) -> tuple[str, Path | None]:
     """Return a bounded argv message and stage oversized content at ``prompt_path``."""
-    if len(prompt.encode("utf-8")) <= ARGV_PROMPT_LIMIT_BYTES:
-        return prompt, None
+    safe_prompt = prompt.replace("\x00", "\\x00")
+    if len(safe_prompt.encode("utf-8")) <= ARGV_PROMPT_LIMIT_BYTES:
+        return safe_prompt, None
     if prompt_path is None:
         raise BackendInvocationError(
             "an oversized prompt needs a prompt artifact path for file-backed delivery"
         )
-    prompt_path.write_text(prompt, encoding="utf-8")
+    prompt_path.write_text(safe_prompt, encoding="utf-8")
     message = (
         "The complete prompt for this turn is in the file at "
         f"{prompt_path}. Read it in full and follow it as the user request."
