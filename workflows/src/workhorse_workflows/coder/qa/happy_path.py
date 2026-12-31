@@ -134,9 +134,10 @@ def surface_plan(
             entries = list(dict.fromkeys([*new, *old, *plan.by_journey, *plan.direct_journeys]))
         if entries:
             plays[service] = SurfacePlay(service=service, entries=entries)
+    covered = covered_modules(services, repo_dir, workspace)
     for service in services:
         for dep in plans[service].dependents:
-            if dep.book_kind == "third_party" or not dep.only:
+            if dep.book_kind == "third_party" or not dep.only or dep.book in covered:
                 continue
             dep_service = dep.book.rsplit(".", 1)[-1]
             if dep_service in plays:

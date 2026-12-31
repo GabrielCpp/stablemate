@@ -164,3 +164,52 @@ def test_journey_qa_fails_to_refix_when_proof_is_missing(
     assert result.status == "refix", result
     assert any("qa proof" in item for item in result.problems), result.problems
 
+
+def test_multi_module_whole_play_skips_covered_dependent_and_appends_into_spec_dir(
+    lane: Path, git: Callable[..., Any], write: Callable[[Path, str], Path], book: Callable[..., _Book],
+    stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any],
+) -> None:
+    from coder.qa.test_flow import _two_surfaces
+
+    _two_surfaces(lane, git, write)
+    dep = {"book": "services.api.web", "book_kind": "product", "only": ["AnswerTheGate"], "elements": ["Runs"], "paths": []}
+    report = affected_report(plan="whole", only=["ReadFleet"], by_journey=[], direct_only=["ReadFleet"], direct_journeys=[], dependent_books=[dep])
+    scripted = book(plans={"services.api.http": report, "services.api.web": affected_report(plan="whole")}, on_run=_seed_proof)
+
+    result = drive_flow(_flow(), env(), _Agent(lane))
+
+    assert result.status == "passed", result
+    runs = scripted.argv["run"]
+    assert [_module_of(argv) for argv in runs] == ["services.api.http", "services.api.web"]
+    assert [argv[argv.index("--out") + 1] for argv in runs] == [str(_spec_dir()), str(_spec_dir())]
+    assert "--append-qa" not in runs[0]
+    assert "--append-qa" in runs[1]
+    assert all("--journey" not in argv for argv in runs)
+
+
+def test_non_layered_uncovered_dependent_book_plays_with_only_not_journey(
+    lane: Path, book: Callable[..., _Book], stack: _Stack, env: Callable[..., RunEnv], drive_flow: Callable[..., Any]
+) -> None:
+    held = _Agent(lane, built="")
+    held.build("services/api/service.py", "# journey book\n")
+    held.build("services/web/service.py", "# journey book\n")
+    dep = {"book": "services.web", "book_kind": "product", "only": ["ShowHome"], "elements": ["Home"], "paths": []}
+    report = affected_report(
+        plan="partial",
+        only=["CreateReport"],
+        by_journey=[JOURNEY],
+        direct_only=["CreateReport"],
+        direct_journeys=[JOURNEY],
+        dependent_books=[dep],
+    )
+    scripted = book(plans={"services.api": report}, on_run=_seed_proof)
+
+    result = drive_flow(_flow(), env(), _Agent(lane))
+
+    assert result.status == "passed", result
+    runs = scripted.argv["run"]
+    assert [_module_of(argv) for argv in runs] == ["services.api", "services.web"]
+    assert "--journey" not in runs[1]
+    assert runs[1][runs[1].index("--only") + 1] == "ShowHome"
+    assert "--append-qa" in runs[1]
+

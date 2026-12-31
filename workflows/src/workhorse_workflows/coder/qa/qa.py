@@ -222,13 +222,14 @@ class Qa(Workflow):
                 shown = ", ".join(entries) if entries else "whole book"
                 target_label = item.module or labels.get(item.service, item.service)
                 self.logger.info("playing %s of %s", shown, target_label, extra={"activity": True})
+                by_only = surfaces.layered or bool(item.module)
                 play = self.call(
                     book_run,
                     item.service,
-                    entries if surfaces.layered else [],
+                    entries if by_only else [],
                     target.copy_of(item.service).lease,
                     spec_out,
-                    [] if surfaces.layered else entries,
+                    [] if by_only else entries,
                     idx == 0,
                     module=item.module,
                     append_qa=idx > 0,

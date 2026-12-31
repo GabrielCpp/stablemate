@@ -546,16 +546,15 @@ def book_run(
         skip = wanted if direct and named_calls and journeys_green else []
         for module in modules:
             if len(modules) == 1:
-                named, target = named_calls, out_dir
+                named = named_calls
             else:
                 named = [call for call in named_calls if call in claims[module] or (module == next(iter(modules)) and not any(call in held for held in claims.values()))]
                 if named_calls and not named:
                     continue
-                target = str(Path(out_dir) / module)
             mine = [title for title in titles if title in claims[module]]
             if titles and not mine:
                 continue
-            argv = _run_argv(module, named, copy, target, journeys=mine, fresh=reload, skip=skip, append_qa=append_qa or not first_lap)
+            argv = _run_argv(module, named, copy, out_dir, journeys=mine, fresh=reload, skip=skip, append_qa=append_qa or not first_lap)
             first_lap = False
             reload = False
             play = play_tool(argv, where, held={**stack_env(root, lease=copy, repo_dir=repo_dir), "OSTLER_BOOK_FAIL_ON_SKIP": "1"})
