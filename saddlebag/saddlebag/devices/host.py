@@ -7,6 +7,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,28 +48,53 @@ def name() -> str:
     return platform.node().split(".")[0].lower()
 
 
+def _run_ssh(command: list[str], timeout: float) -> tuple[int, str, str]:
+    """Run an OpenSSH program capturing output in files, avoiding Windows OpenSSH pipe deadlocks."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout, check=False)
+        out.seek(0)
+        err.seek(0)
+        return done.returncode, out.read().decode("utf-8", "replace"), err.read().decode("utf-8", "replace")
+
+
 def way_back(identity: list[str]) -> str:
     """The address of the machine that logged in to this one, if its own SSH server answers there with ``identity``."""
     caller = os.environ.get("SSH_CONNECTION", "").split(" ")[0]
     if not caller:
         return ""
-    done = subprocess.run([ssh_program("ssh-keyscan"), "-T", "10", caller], capture_output=True, text=True, timeout=LOGIN_S, check=False)
-    found = {line.partition(" ")[2].strip() for line in done.stdout.splitlines()}
+    with tempfile.TemporaryDirectory(prefix="saddlebag-") as folder:
+        known = Path(folder) / "known"
+        known.write_text("", encoding="utf-8")
+        probe = [
+            ssh_program(),
+            "-F", "none",
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=10",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", f"UserKnownHostsFile={known}",
+            "-o", "PreferredAuthentications=none",
+            "-o", "IdentityAgent=none",
+            "-o", "IdentityFile=none",
+            caller,
+        ]
+        try:
+            _run_ssh(probe, timeout=LOGIN_S)
+        except subprocess.TimeoutExpired:
+            return ""
+        found = {_bare(line.partition(" ")[2]) for line in known.read_text(encoding="utf-8").splitlines() if " " in line}
     return caller if found & set(identity) else ""
 
 
 def _login(where: str, *options: str) -> str | None:
     quiet = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "IdentityFile=none", *options]
     try:
-        done = subprocess.run(
-            [ssh_program(), *quiet, where, "exit 0"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=LOGIN_S, check=False
-        )
+        code, _, stderr = _run_ssh([ssh_program(), *quiet, where, "exit 0"], timeout=LOGIN_S)
     except subprocess.TimeoutExpired:
         return "no answer in a minute"
-    if done.returncode == 0:
+    if code == 0:
         return None
-    said = done.stderr.strip().splitlines()
-    return said[-1] if said else f"ssh ended with {done.returncode}"
+    said = stderr.strip().splitlines()
+    return said[-1] if said else f"ssh ended with {code}"
 
 
 def logins(names: list[str]) -> dict[str, str | None]:
@@ -108,10 +134,13 @@ def authorize(public: str) -> None:
     lines = path.read_bytes().splitlines() if path.exists() else []
     if any(_body(public) in line.split() for line in lines):
         return
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if sys.platform == "win32":
+        path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fresh = not path.exists()
     path.write_bytes(b"\n".join([*lines, public.encode()]) + b"\n")
-    if fresh:
+    if fresh and sys.platform != "win32":
         path.chmod(0o600)
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -27,10 +28,13 @@ def _read_state() -> tuple[str, list[str]]:
 
 def _write_state(lost: str, old: list[str]) -> None:
     path = _state_path()
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if sys.platform == "win32":
+        path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fresh = not path.exists()
     path.write_text(json.dumps({"lost": lost, "old": old}), encoding="utf-8")
-    if fresh:
+    if fresh and sys.platform != "win32":
         path.chmod(0o600)
 
 

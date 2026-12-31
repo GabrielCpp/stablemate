@@ -294,6 +294,57 @@ def test_a_login_to_itself_fails_only_where_a_server_answers(home: Path, monkeyp
     assert host.login_to_itself() == why
 
 
+RECORD_HOST_KEY = """for arg; do
+  case "$arg" in
+    UserKnownHostsFile=*) echo "192.0.2.5 ssh-ed25519 AAAAcaller" > "${arg#UserKnownHostsFile=}" ;;
+  esac
+done
+exit 255"""
+
+
+def test_way_back_reads_the_callers_host_key_through_ssh(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    program(home, monkeypatch, "ssh", RECORD_HOST_KEY)
+    monkeypatch.setenv("SSH_CONNECTION", "192.0.2.5 50000 192.0.2.10 22")
+
+    assert host.way_back(["ssh-ed25519 AAAAcaller"]) == "192.0.2.5"
+    assert host.way_back(["ssh-ed25519 AAAAother"]) == ""
+
+
+def test_way_back_returns_empty_when_ssh_times_out(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SSH_CONNECTION", "192.0.2.5 50000 192.0.2.10 22")
+
+    def hang(*_: object, **__: object) -> tuple[int, str, str]:
+        raise subprocess.TimeoutExpired(["ssh"], 60)
+
+    monkeypatch.setattr(host, "_run_ssh", hang)
+
+    assert host.way_back(["ssh-ed25519 AAAAcaller"]) == ""
+
+
+def test_windows_write_avoids_0o700_mkdir_and_resets_saddlebag_ssh_acl(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+    mkdir_modes: list[int] = []
+    real_mkdir = Path.mkdir
+
+    def record_mkdir(self: Path, mode: int = 0o777, parents: bool = False, exist_ok: bool = False) -> None:
+        mkdir_modes.append(mode)
+        real_mkdir(self, mode=mode, parents=parents, exist_ok=exist_ok)
+
+    def record_run(cmd: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+    monkeypatch.setattr(network.sys, "platform", "win32")
+    monkeypatch.setattr(Path, "mkdir", record_mkdir)
+    monkeypatch.setattr(network.subprocess, "run", record_run)
+    monkeypatch.setattr(network, "_windows_git", lambda *, use: None)
+
+    network.write(Network("here", (LAPTOP,)))
+
+    assert 0o700 not in mkdir_modes
+    assert ["icacls", str(home / ".saddlebag" / "ssh"), "/reset", "/T"] in commands
+
+
 def program(home: Path, monkeypatch: pytest.MonkeyPatch, name: str, body: str) -> Path:
     """Put a stand-in for ``name`` first on the path. It writes each call to the returned file."""
     folder = home / "bin"

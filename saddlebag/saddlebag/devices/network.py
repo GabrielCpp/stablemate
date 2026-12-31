@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -97,10 +98,13 @@ def _operators() -> Path:
 
 
 def _write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if sys.platform == "win32":
+        path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fresh = not path.exists()
     path.write_bytes(data)
-    if fresh:
+    if fresh and sys.platform != "win32":
         path.chmod(0o600)
 
 
@@ -124,6 +128,9 @@ def write(network: Network) -> None:
     blocks.extend(_block(hop, {"StrictHostKeyChecking": "accept-new"}) for hop in sorted(hops))
     _write(address.config(), "\n\n".join(["\n".join([HEADER, f"{MINE}{network.me}", *listed]), *blocks, ""]).encode())
     _write(_known(), ("\n".join(known) + "\n").encode() if known else b"")
+    if sys.platform == "win32":
+        # Python 3.12+ mkdir(mode=0o700) adds OWNER RIGHTS (S-1-3-4), which Win32-OpenSSH rejects on config files.
+        subprocess.run(["icacls", str(address.config().parent), "/reset", "/T"], capture_output=True, timeout=60, check=False)
     _write(_operators(), INCLUDE + b"\n" + _without_include())
     _windows_git(use=True)
 
