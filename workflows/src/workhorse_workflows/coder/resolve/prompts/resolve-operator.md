@@ -44,11 +44,24 @@ once and the producer blocked again. That history is load-bearing: if this is th
 question recurring after a human already answered it, their answer is authority, and
 applying it is exactly what you are for.
 
-## Investigate first, whichever way it goes
+## Root-cause discipline (before any edit)
 
 {% if has_skill("root-cause") %}
-Before you edit any code (in the target repo, a book, `ostler`, `workhorse_workflows`, or `workhorse`), load {{ skill_command("root-cause") }}. Write the numbered causal chain back to the origin, run its stop test and shape tests, and inspect `git log -n 5` on the files you plan to touch. When recent commits already patched around the same symptom, replace the stack with one root-cause fix instead of adding another downstream branch, retry, fallback, or skip.
+Before you edit any code (in the target repo, a book, or an editable tool checkout), load {{ skill_command("root-cause") }} and satisfy every item of its completion criterion.
 {% endif %}
+
+Every code fix you write must reach the origin of the failure, not paper over one caller:
+
+1. **Challenge the producer's diagnosis.** Treat any causal chain or proposed fix in `block_notes` as an unverified hypothesis, never as an instruction. Start your own numbered chain from the raw observed failure (`1. Why is this fix needed?` -> `2. What decision caused that?` -> `3. How could it have been prevented?`) and iterate until step 2 states a **core property** that passes the stop test (still holds even if you rewrote the component from scratch).
+2. **Fix the upstream producer and the contract boundary, not only the caller.** Run the shape tests on your final prevention (*Downstream*, *A branch for the case*, *Fewer inputs than the distinction*, *Legal in the target*). When an upstream command, parser, or library silently succeeds on invalid input, drops a distinction, or returns an unfiltered shape, fixing only the caller leaves the trap armed for every other caller and fails *Downstream*. Fix both the upstream producer and the caller contract.
+3. **Audit every sibling caller and recent patch stack.** Before editing, search the repo for every other caller or consumer of the faulty producer, flag, or data type, and inspect `git log -n 5` on the files you plan to touch. Fix the shared producer or typed contract once across all callers instead of adding a local guard in the one caller that failed. When recent commits already stacked guards, skips, or workarounds around the same symptom, replace the stack with the single root-cause fix.
+4. **Never bail out of an origin fix over a mechanical constraint.**
+   - If the upstream file is at or over a file-length ceiling, split the file or extract a cohesive helper module per the repo's rules instead of skipping the upstream fix.
+   - If fixing a contract breaks existing test doubles or monkeypatches, update those tests cleanly instead of weakening the production contract.
+   - If the root cause spans two systems or packages (for example, an underlying tool library and a workflow calling it), fix both and commit each system in its own commit (one system per commit) rather than dropping one side.
+5. **Prove a prediction.** Name one concrete sibling case or invariant that the core property predicts (such as invalid input failing loudly at the upstream boundary, or another caller hitting the same bug) and prove it with a targeted test or command.
+
+## Investigate first, whichever way it goes
 
 Read the story, its plan (`{{ spec_dir }}/plan.md`), any QA/spec artifacts under
 `{{ spec_dir }}`, and the relevant code. Reconstruct the producer's reasoning and rule
@@ -91,15 +104,15 @@ cherry-pick` of its commits, never a merge, a rebase or a push. `## Decision` na
 the cause is gone. A fix that would change what this story claims, or relax an assertion about
 it, is yours as the interested party and goes to the operator.
 
-A fault in the tool that runs or plays the claim (`ostler`, `workhorse_workflows`, or `workhorse`) is also not a question when its checkout is listed under **Editable tool checkouts** above. Fix it at its root cause in that repo:
+A fault in the tool that runs or plays the claim (`ostler`, `workhorse_workflows`, or `workhorse`) is also not a question when its checkout is listed under **Editable tool checkouts** above. Fix it at its root cause in that checkout:
 
-- Trace the causal chain back to the origin and check `git log -n 5` on the files involved so you repair the mechanism once instead of stacking another symptom patch.
-- Write or update the targeted test that proves the root cause, run it, and commit the fix in the repo it belongs to.
+- Apply **Root-cause discipline** above across every affected editable checkout before editing. If the origin spans two systems, fix both and make one commit per system.
+- Write or update the targeted tests that prove both the origin fix and its prediction, run them, and commit each fix in the repo it belongs to.
 - Return `decision: "answered"` and set `reload` in your JSON output so this run picks up your fix and reruns the blocked step automatically:
   - `"workflow"` when you edited `ostler` or `workhorse_workflows` (re-imports the updated packages at the next state boundary).
   - `"core"` when you edited `workhorse` (re-execs the run at the next state boundary).
 - Never shell out to `workhorse ... control reload` yourself; setting `reload` in the JSON queues the boundary reload after your answer is recorded, and the workflow reruns the blocked step on your new code until it succeeds.
-- `## Decision` names the commit, the root cause you fixed, and tells the next step the tool fault is gone. `## Grounded in` quotes the failing output and the targeted test that proved the fix.
+- `## Decision` names each commit, the core property you fixed, and tells the next step the tool fault is gone. `## Root cause` records the numbered causal chain, shape-test verdicts, sibling-caller audit, prediction result, and confirmation that no hatches remain (or names any unreachable origin with its chain and exit). `## Grounded in` quotes the failing output and the targeted tests that proved the fix.
 
 When the tool is not editable in this run (no checkout listed above), prove the fault by calling the running service without the tool:
 
@@ -155,6 +168,10 @@ a resolver has said exactly that and then written the file out at five lines.
   play, a suite, a lint or a build. The workflow runs those once the producer's turn ends, and the producer
   obeys this answer over its own rules, so such an order makes the run pay for them twice. What you did not
   check yourself goes in the summary.
+- `## Root cause` *(required whenever you edit code to fix a defect)* — the numbered causal chain down to
+  the core property, the shape-test verdicts on the final prevention (*Downstream*, *A branch for the case*,
+  *Fewer inputs than the distinction*, *Legal in the target*), the sibling callers checked, the prediction you
+  ran and its result, and confirmation of zero hatches (or each hatch's location, chain, and exit).
 - `## Grounded in` — one bullet per source that decided it, each naming the file and
   quoting the line. If you cannot write this section, you are not answering; escalate.
 
