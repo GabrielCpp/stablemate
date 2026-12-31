@@ -166,3 +166,13 @@ def test_verified_under_a_story_waits_only_on_the_claims_the_story_changed(audit
     audited("stamp", "PutItem")
     code, out = audited("verified", "--story", "ACME-1")
     assert (code, out.startswith("not stamped")) == (0, True)
+
+
+def test_stale_under_a_story_honours_stamps_and_scopes_to_the_storys_files(audited, where):
+    change(where, "put.go", "return id", "return id + id", "feat: x\n\nStory: ACME-1")
+    change(where, "rules.go", "> 3", "> 5", "feat: y\n\nStory: ACME-2")
+    code, out = audited("stale", "--story", "ACME-1")
+    assert (code, "PutItem" in out, "RemoveItem" in out) == (1, True, False)
+    audited("stamp", "PutItem")
+    code, out = audited("stale", "--story", "ACME-1")
+    assert (code, "nothing stale" in out) == (0, True)

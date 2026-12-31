@@ -73,11 +73,18 @@ def show_stale(service: Service[Any], args: argparse.Namespace, package_dir: str
         print(f"story {found.story}: {len(found.commits)} commit(s) after {found.verified}, app at {found.head}")
     else:
         print(f"{'since' if since else 'verified at'} {found.verified}, app at {found.head}")
-    claims = None if since or found.story else claims_of(service, args.app, package_dir)
+    claims = claims_of(service, args.app, package_dir)
+    scoped_files: set[str] | None = None
     if claims is not None:
-        leave_unreached(found, claims, service, args.app)
+        window = story_window(args.app, found.story, since, service.app.roots) if found.story and service.app else None
+        if window is not None:
+            scoped_files = set(window.spans.keys())
+        elif since and service.app:
+            scoped_files = set(changed_since(service, args.app, since).keys())
+        leave_unreached(found, claims, service, args.app, window)
+    unread = [claim for claim in claims.unread if scoped_files is None or claim.files & scoped_files] if claims else []
     print("\n## Stale elements")
-    for claim in claims.unread if claims else ():
+    for claim in unread:
         print("\n".join(claim.lines()))
     for element, paths in found.stale.items() if claims is None else ():
         for path, commits in paths.items():
@@ -97,12 +104,15 @@ def show_stale(service: Service[Any], args: argparse.Namespace, package_dir: str
     for element, path in found.missing:
         print(f"- {element}: {path}")
     print("\n## Pointers to symbols that no longer exist")
-    gone = [pair for pair in claims.gone if (pair[0], file_of(pair[1])) not in found.missing] if claims else []
+    gone = [
+        pair for pair in claims.gone
+        if (pair[0], file_of(pair[1])) not in found.missing and (scoped_files is None or file_of(pair[1]) in scoped_files)
+    ] if claims else []
     for element, pointer in gone:
         print(f"- {element}: {pointer}")
     for pointer in found.untraced:
         print(f"not traced: {pointer}")
-    behind = [claim.element for claim in claims.unread] if claims else [*found.stale]
+    behind = [claim.element for claim in unread] if claims else [*found.stale]
     touched = [*behind, *(n for _, names in found.beside.values() for n in names)]
     print("\n## Decisions touching stale elements")
     for d in load_decisions(args.service):
