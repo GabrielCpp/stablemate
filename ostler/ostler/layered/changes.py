@@ -35,15 +35,20 @@ def opened(root: Path, args: argparse.Namespace) -> Code:
     return Code.at(checkout(args), sources.read(folder_of(root, args.service)))
 
 
-def moved_lines(code: Code) -> list[tuple[Line, str]]:
-    gone = [(line, f"{line.at}: {line.pointer} names no code") for line in code.gone()]
-    return gone + [(line, f"{line.at}: {line.pointer} {'changed' if line.mark else 'was never read'}") for line in code.moved()]
-
-
 def behind(code: Code, work: Work | None = None) -> list[str]:
-    """Each line whose code moved since it was read, and each file no line says. A work narrows both to the files it changed."""
-    said = [text for line, text in moved_lines(code) if work is None or code.reached(line).files & work.files]
-    return said + [f"{path} has no line in {sources.FILE}, and no line reaches it" for path in code.unnamed() if work is None or path in work.files]
+    """Each line whose code is gone or moved since it was read, and each file no line says. A work narrows moved lines and unnamed files to the files it changed."""
+    gone = [f"{line.at}: {line.pointer} names no code" for line in code.gone()]
+    moved = [
+        f"{line.at}: {line.pointer} {'changed' if line.mark else 'was never read'}"
+        for line in code.moved()
+        if work is None or code.reached(line).files & work.files
+    ]
+    unnamed = [
+        f"{path} has no line in {sources.FILE}, and no line reaches it"
+        for path in code.unnamed()
+        if work is None or path in work.files
+    ]
+    return gone + moved + unnamed
 
 
 def work_of(args: argparse.Namespace) -> Work | None:

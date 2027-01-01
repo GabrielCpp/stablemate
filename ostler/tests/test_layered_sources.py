@@ -269,3 +269,27 @@ def test_a_layered_book_plays_on_its_own_stack_only(desk, capsys):
 def test_a_command_of_the_older_books_is_refused_by_name(desk, capsys):
     assert main(["cases", "services.acme.small"]) == 2
     assert "has no `cases`" in capsys.readouterr().err
+
+
+def test_stale_under_a_story_reports_gone_pointers_and_ignores_unrelated_drift(desk, capsys):
+    assert desk.on_app("stamp") == 0
+    desk.edit("app/usage.py", "'usage'", "'usage drifted'", "prior drift")
+    commit_files(desk.app, {"app/extra.py": "def extra():\n    return 1\n"}, "prior unnamed")
+    desk.edit("app/show.py", "return rows()", "return rows()[:5]", "story change\n\nStory: ACME-1")
+    kept = desk.book / "SOURCES"
+    original = kept.read_text()
+    kept.write_text(original.replace("app/sign.py::sign", "app/sign.py::removed", 1))
+    capsys.readouterr()
+
+    assert desk.on_app("stale", "--story", "ACME-1") == 1
+    said = capsys.readouterr().out
+    assert "app/sign.py::removed names no code" in said
+    assert "app/show.py::show changed" in said
+    assert "app/usage.py" not in said
+    assert "app/extra.py" not in said
+
+    kept.write_text(original)
+    assert desk.on_app("stamp", "ListGuests", "Read") == 0
+    capsys.readouterr()
+    assert desk.on_app("stale", "--story", "ACME-1") == 0
+    assert "clean" in capsys.readouterr().out
