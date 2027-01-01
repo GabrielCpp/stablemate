@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from ostler import model, registry
-from ostler.model import Graph
+from ostler import registry
+
+if TYPE_CHECKING:
+    from ostler.model import Graph
 
 
 def doc_root_in(root: Path, kind: str, start: Path | None = None) -> Path:
     """The configured directory for doc kind *kind* (``epics``, ``services``, …) under *root*, milestones found from the code checkout *start*."""
+    from ostler import model
     return model.doc_roots(root, kinds=(), start=start)[kind]
 
 
@@ -97,6 +101,7 @@ def epic_dirs(graph: Graph) -> list[Path]:
 
 def _epic_names(epic_md: Path) -> tuple[str, str]:
     """The id and the slug an epic.md declares, the slug read off an old ``NNNN-slug`` folder when it declares none."""
+    from ostler import model
     fm = model.read_doc(epic_md).frontmatter or {}
     slug = str(fm.get("slug") or "").strip() or registry.epic_slug(epic_md.parent.name)
     return str(fm.get("id") or "").strip(), slug
@@ -134,6 +139,7 @@ def _story_id_under(epic_dir_path: Path, story: str) -> str:
     epic_md = epic_dir_path / "epic.md"
     if not epic_md.is_file():
         return story
+    from ostler import model
     section = model.read_doc(epic_md).find_section(registry.STORIES_HEADING)
     for sub in section.children if section is not None else []:
         if sub.title.strip() == story:
