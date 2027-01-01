@@ -16,19 +16,23 @@ class Resets:
     seconds: float = 0.0
     clean: bool = False
 
-    def reset(self, surface: Surface) -> None:
+    def reset(self, surface: Surface, *, for_recording: bool = False) -> None:
         began = time.time()
         self.clean = False
         try:
-            surface.reset()
+            restore = getattr(surface, "reset_for_recording", None)
+            if for_recording and callable(restore):
+                restore()
+            else:
+                surface.reset()
             self.clean = True
         finally:
             self.count += 1
             self.seconds += time.time() - began
 
-    def ensure(self, surface: Surface) -> None:
+    def ensure(self, surface: Surface, *, for_recording: bool = False) -> None:
         if not self.clean:
-            self.reset(surface)
+            self.reset(surface, for_recording=for_recording)
 
     def line(self) -> str:
         if not self.count:

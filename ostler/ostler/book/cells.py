@@ -66,12 +66,15 @@ def play(matrices: tuple[Any, ...], surface: Surface, fresh: Callable[[], Model]
     played = Played()
     record = getattr(surface, "record", None)
     finish = getattr(surface, "finish", None)
+    recording = False
 
     def close(made: list[CellRun]) -> None:
-        if callable(finish):
+        nonlocal recording
+        if recording and callable(finish):
             path = str(finish())
             for c in made:
                 c.video = path
+        recording = False
 
     for axes in matrices:
         for scene in axes.scenes:
@@ -79,13 +82,17 @@ def play(matrices: tuple[Any, ...], surface: Surface, fresh: Callable[[], Model]
             made: list[CellRun] = []
             for name, build in axes.actions.items():
                 if keep(axes, scene, name):
-                    if world is None:
+                    def begin(axes: Any = axes, scene: Any = scene) -> None:
+                        nonlocal recording
                         played.arrangements += 1
                         if callable(record):
                             record(f"cell-{axes.record}-{scene.name}-{played.arrangements}")
-                    cell, world = one(axes, scene, name, build, surface, fresh, world)
+                            recording = True
+
+                    cell, world = one(axes, scene, name, build, surface, fresh, world, begin=begin)
                     played.cells.append(cell)
-                    made.append(cell)
+                    if recording:
+                        made.append(cell)
                     if world is None:
                         close(made)
                         made = []
@@ -95,7 +102,8 @@ def play(matrices: tuple[Any, ...], surface: Surface, fresh: Callable[[], Model]
 
 
 def one(axes: Any, scene: Any, name: str, build: Callable[[Model], object], surface: Surface,
-        fresh: Callable[[], Model], world: Model | None = None) -> tuple[CellRun, Model | None]:
+        fresh: Callable[[], Model], world: Model | None = None,
+        begin: Callable[[], None] | None = None) -> tuple[CellRun, Model | None]:
     """Plays one cell, on `world` when the cell before left the scene arranged.
     Hands back the cell and the arrangement, or None once the cell changed it."""
     cell = CellRun(axes.record, scene.name, name, True)
@@ -106,6 +114,8 @@ def one(axes: Any, scene: Any, name: str, build: Callable[[Model], object], surf
         except CannotArrange as cannot:
             cell.skipped = cannot.reason
             return cell, None
+        if begin is not None:
+            begin()
         Owners.world(surface)
         for step in scene.reached_by(model.today):
             arranged = attempt(step, model, surface)

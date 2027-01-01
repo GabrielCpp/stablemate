@@ -579,13 +579,14 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             if recorder is not None:
                 recorder.close(ok=False, invalid=True)
             return 3
-        model, why = renewed(service, surface, resets, unused=True)
+        has_cells = not args.journey and bool(service.matrices)
+        model, why = renewed(service, surface, resets, unused=True, for_recording=bool(journeys) or has_cells)
         for at, journey in enumerate(journeys, 1):
             started = time.time()
             lap = progress.now()
             _speak(service, surface, journey.lang)
             if journey.alone or model is None:
-                model, why = renewed(service, surface, resets, unused=True)
+                model, why = renewed(service, surface, resets, unused=True, for_recording=True)
             resets.clean = False
             Signin.recording(surface, journey.title(), Owners.pending)
             scenario_id = recorder.start_journey(journey.title(), surface_target) if recorder is not None else ""
@@ -607,7 +608,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
                 print(stopped_line(len(journeys) - at))
                 break
             if journey.alone or not result.ok or result.skipped:
-                model, why = renewed(service, surface, resets, unused=True)
+                model, why = renewed(service, surface, resets, unused=True, for_recording=at < len(journeys) or has_cells)
         journeys_took = time.time() - began
         played = Played()
         parity = None
@@ -617,7 +618,7 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
             began = time.time()
             lap = progress.phase("cells")
             chosen_scenes = cells_to_play(wanted_scenes(args.cells)) if args.cells else None
-            played = play(service.matrices, surface, lambda: fresh(service, surface, resets),
+            played = play(service.matrices, surface, lambda: fresh(service, surface, resets, for_recording=True),
                           keep=chosen_scenes or (lambda axes, scene, name: not names or aims(service, axes, scene, name, names)))
             if args.parity and chosen_scenes is not None:
                 parity = play_parity(service, surface, lambda: fresh(service, surface, resets), wanted_flags(args.cells), chosen_scenes)
@@ -822,9 +823,9 @@ def unhealthy(service: Service[Any], surface: Surface, resets: Resets | None = N
 
 
 def renewed(service: Service[Any], surface: Surface, resets: Resets | None = None,
-            unused: bool = False) -> tuple[Model | None, str]:
+            unused: bool = False, for_recording: bool = False) -> tuple[Model | None, str]:
     try:
-        model = fresh(service, surface, resets, unused)
+        model = fresh(service, surface, resets, unused, for_recording=for_recording)
     except CannotArrange as cannot:
         return None, cannot.reason
     Owners.pending = True
@@ -907,13 +908,14 @@ def show_witness(service: Service[Any], seen: WitnessReport, out: str, fails: bo
         print(line)
 
 
-def fresh(service: Service[Any], surface: Surface, resets: Resets | None = None, unused: bool = False) -> Model:
+def fresh(service: Service[Any], surface: Surface, resets: Resets | None = None,
+          unused: bool = False, for_recording: bool = False) -> Model:
     """A reset surface and a new model of it, in step. With `resets`, a world no step has touched since
     its last reset is kept, and `unused` says the caller takes the model without touching the world yet."""
     if resets is None:
         surface.reset()
     else:
-        resets.ensure(surface)
+        resets.ensure(surface, for_recording=for_recording)
         resets.clean = unused
     return service.new_model(_today(surface))
 

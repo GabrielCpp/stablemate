@@ -91,6 +91,10 @@ class DesktopSurface(PageSurface):
         self.restore()
         self.open()
 
+    def reset_for_recording(self) -> None:
+        self.restore()
+        self.open()
+
     def set_lang(self, lang: str) -> None:
         changed = lang != self.lang
         self.lang = lang

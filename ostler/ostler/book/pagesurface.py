@@ -65,9 +65,12 @@ class PageSurface:
         """Records a video of each journey and cell arrangement into `directory`."""
         self.browser.video_dir = directory
 
+    def _will_record(self) -> bool:
+        return getattr(self.browser, "video_dir", None) is not None or getattr(self.browser, "trace_dir", None) is not None
+
     def record(self, name: str) -> None:
         """Starts the video named `name` and opens the first screen in it."""
-        if self.browser.video_dir is not None or getattr(self.browser, "trace_dir", None) is not None:
+        if self._will_record():
             self.browser.begin(name)
             self.open()
 
@@ -91,16 +94,25 @@ class PageSurface:
         """Answers every request `wanted` names in the browser, with this status and body, until the play ends."""
         self.fulfilling.add(self.browser.page, wanted, status, body)
 
-    def reset(self) -> None:
+    def _restore_state(self) -> None:
         unfired = self.fulfilling.release(self.browser.page)
         self.browser.set_offline(False)
         if self.browser.page is not None:
             self.browser.page.goto("about:blank")
             self.browser.resize(None)
         self.restore()
-        self.open()
         if unfired:
             raise BookError("; ".join(unfired))
+
+    def reset(self) -> None:
+        self._restore_state()
+        self.open()
+
+    def reset_for_recording(self) -> None:
+        """Restores backend state before a recording opens the first screen."""
+        self._restore_state()
+        if not self._will_record():
+            self.open()
 
     @property
     def viewport(self) -> Viewport | None:

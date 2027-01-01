@@ -69,6 +69,11 @@ class MobileSurface(PageSurface):
         self.restore()
         self.open()
 
+    def reset_for_recording(self) -> None:
+        self.restore()
+        if not self._will_record():
+            self.open()
+
     @property
     def viewport(self) -> Viewport | None:
         return None
