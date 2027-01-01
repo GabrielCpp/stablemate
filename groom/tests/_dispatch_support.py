@@ -11,7 +11,7 @@ import pytest
 from textual.widgets import OptionList, Static
 
 from groom import app as groom_app
-from groom import dispatch, dispatch_ledger
+from groom import dispatch, dispatch_ledger, procs
 from groom.tui.route import route
 from groom.tui.screens.dispatch import DispatchScreen
 
@@ -60,6 +60,7 @@ def isolate(
 ) -> None:
     at.isolate(tmp_path, monkeypatch)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(procs, "alive", lambda _pid: True)
     install(tmp_path, monkeypatch, [PLANS, REVIEWS] if entries is None else entries, caps)
 
 

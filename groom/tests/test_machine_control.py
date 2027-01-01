@@ -7,7 +7,7 @@ import io
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from litestar.testing import TestClient
@@ -101,7 +101,10 @@ def test_worker_obey_control_dispatches_to_control_channel(
 
     async def scenario() -> list[Reply]:
         sock = _FakeSocket()
-        session = _Session(worker, sock)  # type: ignore[arg-type]
+        session = _Session(worker, cast(Any, sock))
+        def answer_gate(req: control.Request) -> dict[str, object]:
+            answered.append(req)
+            return {"ok": True, "path": req.path}
         async with asyncio.TaskGroup() as group:
             await session._obey(group, Control(id=1, run_id="r1", request={"action": "status"}))
             await session._obey(
@@ -112,7 +115,7 @@ def test_worker_obey_control_dispatches_to_control_channel(
                     request={"action": "reload", "at_boundary": True, "params": {"pause": True}},
                 ),
             )
-            with channel.answering(lambda req: (answered.append(req), {"ok": True, "path": req.path})[1]):
+            with channel.answering(answer_gate):
                 await session._obey(
                     group,
                     Control(
@@ -121,7 +124,7 @@ def test_worker_obey_control_dispatches_to_control_channel(
                         request={"action": "answer", "path": "/remote/gate.md", "body": "yes"},
                     ),
                 )
-        return [FROM_WORKER.validate_json(raw) for raw in sock.sent]  # type: ignore[misc]
+        return [cast(Reply, FROM_WORKER.validate_json(raw)) for raw in sock.sent]
 
     try:
         replies = asyncio.run(scenario())
@@ -149,12 +152,12 @@ def test_worker_obey_control_handles_missing_run_bad_request_and_socket_errors(
 
     async def scenario() -> list[Reply]:
         sock = _FakeSocket()
-        session = _Session(worker, sock)  # type: ignore[arg-type]
+        session = _Session(worker, cast(Any, sock))
         async with asyncio.TaskGroup() as group:
             await session._obey(group, Control(id=1, run_id="missing", request={"action": "status"}))
             await session._obey(group, Control(id=2, run_id="r1", request={}))
             await session._obey(group, Control(id=3, run_id="r1", request={"action": "status"}))
-        return [FROM_WORKER.validate_json(raw) for raw in sock.sent]  # type: ignore[misc]
+        return [cast(Reply, FROM_WORKER.validate_json(raw)) for raw in sock.sent]
 
     try:
         replies = asyncio.run(scenario())

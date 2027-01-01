@@ -344,12 +344,10 @@ def _numbered(spans: list[dict[str, Any]]) -> tuple[dict[str, tuple[str, int, bo
     for (work, name), ids in seen_in.items():
         for number, container in enumerate(sorted(ids, key=lambda one: order[one]), start=1):
             rank[(work, container)] = number
-    found: dict[str, tuple[str, int, bool]] = {}
-    for original in spans:
-        key = original["span_id"]
-        if key in where:
-            work, container = where[key]
-            found[key] = (by_container[container]["node"], rank[(work, container)], False)
+    found = {
+        key: (by_container[container]["node"], rank[(work, container)], False)
+        for key, (work, container) in where.items()
+    }
     statuses = {
         (work, by_container[container]["node"], number): str(by_container[container].get("status") or "")
         for (work, container), number in rank.items()
