@@ -115,7 +115,11 @@ def test_the_book_near_the_run_is_the_only_one_brought_up(tmp_path: Path) -> Non
     assert leases.books_near(root, tmp_path) == []
 
 
-def test_a_copy_records_its_holder_from_birth(tmp_path: Path) -> None:
+def test_a_copy_records_its_holder_from_birth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(addresses.LEASE_ENV, raising=False)
+    monkeypatch.delenv(runtime.HOLDER_ENV, raising=False)
     root = _repo(tmp_path)
     up = commands.cmd_up(root, ["web"], copy_name="story-1", runner=FakeDocker())
     assert runtime.read_manifest(Path(up.data["directory"]))["holder"] == \
