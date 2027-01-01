@@ -39,16 +39,38 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  test-suite:
     runs-on: ubuntu-latest
-    # The suite runs in ~15 minutes — the paddock benchmark corpus compiles and previews
-    # real apps — so anything past this is a wedge, not slow tests. Without it a hung run
-    # holds a runner for GitHub's 6-hour default — which is what a workflow state machine
-    # does when a gate it can never satisfy sends it into an operator `await`: the driver
-    # polls a file no one will write, and the job is only ever ended by a human noticing.
-    # `pytest-timeout` fails the wedged test by name first; this is the backstop for a
-    # wedge outside pytest.
+    # Split `make test` into parallel shards so the full suite completes in ~15 minutes
+    # (bounded by ostler) instead of exceeding both this 30-minute backstop and the
+    # 20-minute CI poll window. `pytest-timeout` fails a wedged test by name first;
+    # this timeout is the backstop for a wedge outside pytest.
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint-and-fast
+            chromium: false
+            run: |
+              make lint
+              make -C core test
+              make -C workhorse test
+              make -C farrier test
+              make -C saddlebag test
+              make -C stablemate test
+          - name: workflows
+            chromium: false
+            run: make -C workflows test
+          - name: paddock
+            chromium: false
+            run: make -C paddock test
+          - name: ostler
+            chromium: true
+            run: make -C ostler test
+          - name: groom
+            chromium: true
+            run: make -C groom test
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,18 +91,20 @@ jobs:
         run: uv sync --all-packages --locked
 
       # The browser binary installs separately from the `playwright` package, and
-      # ostler's live CDP scan test launches one. Without this the package imports fine,
-      # the test gets past its `importorskip`, and it fails at launch. chromium only: it
-      # is the one browser any test here drives. `--with-deps` because a runner has none
-      # of the system libraries — unlike `make browsers`, which must not sudo on a
-      # developer's own machine.
+      # ostler/groom's live browser tests launch one. Without this the package imports
+      # fine, the test gets past its `importorskip`, and it fails at launch. chromium
+      # only: it is the one browser any test here drives. `--with-deps` because a
+      # runner has none of the system libraries — unlike `make browsers`, which must not
+      # sudo on a developer's own machine.
       - name: Install Chromium
+        if: matrix.chromium
         run: uv run playwright install --with-deps chromium
 
-      - name: Test
-        run: make test
+      - name: Test (${{ matrix.name }})
+        run: ${{ matrix.run }}
 
       - name: Scaffold a workflow with workhorse-new and dry-run it outside the checkout
+        if: matrix.name == 'lint-and-fast'
         run: |
           scratch="$(mktemp -d)"
           uv run --all-packages workhorse-new smoke --check "true" --into "$scratch"
@@ -88,6 +112,15 @@ jobs:
           cd "$scratch/repo"
           UV_TOOL_DIR="$scratch/tools" UV_TOOL_BIN_DIR="$scratch/bin" uv tool install "$scratch/smoke"
           "$scratch/bin/workhorse-smoke" run --dry-run
+
+  test:
+    needs: test-suite
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every test shard to pass
+        if: needs.test-suite.result != 'success'
+        run: exit 1
 
   guards:
     runs-on: ubuntu-latest
