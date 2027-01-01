@@ -10,6 +10,7 @@ from groom.models import (
 
 from groom.store import run_cache
 from groom.store.connection import STORE, read_connection, reading, resilient
+from groom.store.ingest import _PENDING_BEATS
 from groom.store.retention import _NEVER_ARCHIVED_METRICS, RecentRun, _chunked_delete
 from groom.store.testruns import _test_run_ids
 
@@ -265,6 +266,7 @@ _CLEAR_SQL: tuple[tuple[str, str], ...] = (
     ("run_summary", "DELETE FROM run_summary"),
     ("run_labels", "DELETE FROM run_labels"),
     ("turn_work", "DELETE FROM turn_work"),
+    ("turn_work_cursor", "DELETE FROM turn_work_cursor"),
     ("span_rewrites", "DELETE FROM span_rewrites"),
 )
 
@@ -281,6 +283,7 @@ def clear_runs() -> int:
         for table, sql in _CLEAR_SQL:
             if table in present:
                 removed += conn.execute(sql).rowcount
+    _PENDING_BEATS.clear()
     run_cache.forget()
     return removed
 
