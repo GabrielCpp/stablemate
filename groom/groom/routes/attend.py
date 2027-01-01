@@ -88,13 +88,12 @@ async def attend_settings_post(data: dict) -> dict | Response:
     else:
         chosen_profile = current.profile
 
-    if has_cli or has_profile:
-        try:
-            chosen_cli, chosen_profile = await asyncio.to_thread(
-                validate_attend_choice, chosen_cli, chosen_profile
-            )
-        except InvalidAttendSettings as refused:
-            return _refusal(str(refused), 422)
+    try:
+        chosen_cli, chosen_profile = await asyncio.to_thread(
+            validate_attend_choice, chosen_cli, chosen_profile
+        )
+    except InvalidAttendSettings as refused:
+        return _refusal(str(refused), 422)
 
     updated = AttendSettings(
         mode=wanted_mode,

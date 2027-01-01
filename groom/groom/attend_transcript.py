@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -36,9 +37,9 @@ def resume_command(cli: str, session_id: str, workspace: str = "") -> str:
     if not session_id:
         return ""
     harness = Path(cli).name.strip().lower() if cli else "claude"
-    template = _RESUME_TEMPLATES.get(harness, f"{harness} --resume {{sid}}")
-    cmd = template.format(sid=session_id)
-    return f"cd {workspace} && {cmd}" if workspace else cmd
+    template = _RESUME_TEMPLATES.get(harness, f"{shlex.quote(harness)} --resume {{sid}}")
+    cmd = template.format(sid=shlex.quote(session_id))
+    return f"cd {shlex.quote(workspace)} && {cmd}" if workspace else cmd
 
 
 def attend_root() -> Path:
