@@ -11,6 +11,7 @@ from workhorse.runner import transcript as wh_transcript
 
 from groom import app as groom_app
 from groom import attend, attend_ledger, attend_runner, attend_transcript, state, store
+from groom.models import RunTelemetry
 
 PROFILES_TOML = """\
 config_version = 2
@@ -152,15 +153,15 @@ def test_headless_launch_uses_workhorse_backend_captures_transcript_and_shows_re
     run_dir.mkdir()
     workspace = tmp_path / "repo"
     workspace.mkdir()
-    state.RUNS["run-1"] = {
-        "run_id": "run-1",
-        "workflow": "okf-builder",
-        "run_dir": str(run_dir),
-        "workspace": str(workspace),
-        "status": "running",
-        "state": "blocked",
-        "blocked": {"reason": "test gate", "gate_path": "docs/gate.md"},
-    }
+    state.RUNS["run-1"] = RunTelemetry(
+        run_id="run-1",
+        workflow="okf-builder",
+        run_dir=str(run_dir),
+        workspace=str(workspace),
+        wait_kind="gate",
+        wait_gate_path="docs/gate.md",
+        wait_gate_question="test gate",
+    )
 
     job = attend.attend_gate(
         run_id="run-1",
