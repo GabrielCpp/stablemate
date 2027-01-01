@@ -367,7 +367,7 @@ def test_a_failing_journey_turns_red_keeps_its_video_and_the_report_names_it_wit
         _stop(stack)
     assert done.returncode == 1, done.stdout + done.stderr
     assert "FAIL  EditKeepsWhatWasTyped" in done.stdout
-    videos = tmp_path / "out" / "videos"
+    videos = tmp_path / "out" / "qa" / "videos"
     assert [v.name for v in videos.iterdir()] == ["EditKeepsWhatWasTyped.webm"]
     assert (videos / "EditKeepsWhatWasTyped.webm").stat().st_size > 0
     assert re.search(r"video: \S+EditKeepsWhatWasTyped\.webm at \d+:\d\d\.\d", done.stdout), done.stdout
@@ -378,7 +378,7 @@ def test_a_failing_journey_turns_red_keeps_its_video_and_the_report_names_it_wit
 @full_run_group
 def test_a_passing_journey_keeps_its_video(full_run: FullRun):
     assert full_run.done.returncode == 0, full_run.done.stdout + full_run.done.stderr
-    assert (full_run.out / "videos" / "ClearTheList.webm").is_file()
+    assert (full_run.out / "qa" / "videos" / "ClearTheList.webm").is_file()
 
 
 def _todo_base():
