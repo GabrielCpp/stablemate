@@ -165,11 +165,6 @@ class Spawner(Protocol):
     def __call__(self, job: AttendJob) -> None: ...
 
 
-def _mints_session(cli: str) -> bool:
-    """Whether this CLI takes ``--session-id``."""
-    return Path(cli).name.startswith("claude")
-
-
 def _launch(job: AttendJob, session_id: str) -> Any:
     """Run the job through workhorse's shared agent backend on the job's harness and profile."""
     cfg = None if job.cli else settings()
@@ -242,14 +237,13 @@ def spawn_headless(job: AttendJob) -> None:
     """Dispatch a fresh attendant at this job and record the attempt as it starts."""
     cfg = settings()
     job = replace(job, cli=cfg.cli, profile=cfg.profile)
-    session_id = str(uuid.uuid4()) if _mints_session(job.cli) else ""
     attend_ledger.attend_start(
         job.job_id, run_id=job.run_id, workflow=job.workflow, run_dir=job.run_dir,
         workspace=job.workspace, kind=job.kind, reason=job.reason(), node=job.node, gate_path=job.gate_path,
-        session_id=session_id, pid=None, started_at=job.created_at, cli=job.cli, profile=job.profile,
+        session_id="", pid=None, started_at=job.created_at, cli=job.cli, profile=job.profile,
     )
     try:
-        proc = _launch(job, session_id)
+        proc = _launch(job, "")
     except Exception:
         attend_ledger.attend_finish(job.job_id, exit_code=None, released_state="failed")
         live.mark_fleet_threadsafe()
@@ -257,7 +251,7 @@ def spawn_headless(job: AttendJob) -> None:
     if proc.pid is not None:
         attend_ledger.attend_set_pid(job.job_id, proc.pid)
     live.mark_fleet_threadsafe()
-    _own(job, proc, session_id, cli=job.cli)
+    _own(job, proc, "", cli=job.cli)
 
 
 def stop(job_id: str) -> bool:
@@ -291,18 +285,19 @@ def recover_orphans() -> int:
         row_cli = str(row.get("cli") or "")
         cli, profile = (row_cli, str(row.get("profile") or "")) if row_cli else (cfg.cli, cfg.profile)
         job = replace(_job_from_row(row), cli=cli, profile=profile)
-        session_id = str(uuid.uuid4()) if _mints_session(cli) else ""
+        attend_ledger.attend_append_session(job_id, "", pid=None)
         try:
-            proc = _launch(job, session_id)
+            proc = _launch(job, "")
         except Exception:
             logger.exception("attend: could not restart the attendant for %s", job.run_id)
             attend_ledger.attend_finish(job_id, exit_code=None, released_state="lost")
             live.mark_fleet_threadsafe()
             continue
-        attend_ledger.attend_append_session(job_id, session_id, pid=proc.pid)
+        if proc.pid is not None:
+            attend_ledger.attend_set_pid(job_id, proc.pid)
         live.mark_fleet_threadsafe()
         _LEDGER.by_run[job.run_id] = job_id
-        _own(job, proc, session_id, cli=cli)
+        _own(job, proc, "", cli=cli)
         restarted += 1
     return restarted
 

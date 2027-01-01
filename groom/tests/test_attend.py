@@ -320,13 +320,13 @@ def test_the_log_is_newest_first_and_nothing_is_pruned(attending: Configure):
 def test_the_row_is_written_before_the_first_byte_and_flipped_at_exit(
     attending: Configure, monkeypatch: pytest.MonkeyPatch,
 ):
-    """The session id is minted, not scraped, so the row can exist from the spawn."""
+    """The row exists from the spawn and carries no session id until the backend emits one."""
     attending()
     proc = _FakeProc(code=0)
-    minted: list[str] = []
+    seen: list[str] = []
 
     def _launch(job: attend.AttendJob, session_id: str) -> Any:
-        minted.append(session_id)
+        seen.append(session_id)
         return proc
 
     monkeypatch.setattr(attend, "_launch", _launch)
@@ -335,7 +335,7 @@ def test_the_row_is_written_before_the_first_byte_and_flipped_at_exit(
     row = attend_ledger.attend_get(job.job_id)
     assert row is not None
     assert (row["status"], row["pid"]) == (attend_ledger.ATTEND_RUNNING, proc.pid)
-    assert row["session_ids"] == minted != [""]
+    assert row["session_ids"] == [] and seen == [""]
 
     proc.done.set()
     _await(
@@ -395,7 +395,7 @@ def test_boot_recovery_restarts_a_dead_pid_into_the_same_row(
 
     row = attend_ledger.attend_get("j1")
     assert row is not None
-    assert len(row["session_ids"]) == 2 and row["session_ids"][0] == "s1"
+    assert row["session_ids"] == ["s1"]
     assert (row["status"], row["pid"]) == (attend_ledger.ATTEND_RUNNING, 777)
     assert len(attend_ledger.attend_recent()) == 2
     proc.done.set()
