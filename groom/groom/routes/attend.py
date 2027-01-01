@@ -15,7 +15,12 @@ from groom import (
     live,
     settings,
 )
-from groom.settings import AttendSettings, write_attend_settings
+from groom.settings import (
+    AttendSettings,
+    InvalidAttendSettings,
+    validate_attend_choice,
+    write_attend_settings,
+)
 from workhorse._vendor.stablemate_core.config import ConfigError
 
 
@@ -36,11 +41,11 @@ async def attend_sessions() -> dict:
 async def attend_session(session_id: Annotated[str, PathParameter()]) -> dict:
     """One attendance, rendered as a conversation — not as JSON."""
     row = await asyncio.to_thread(attend_ledger.attend_by_session, session_id)
-    await asyncio.to_thread(attend_transcript.ensure_body, session_id)
+    cli = str((row or {}).get("cli") or "")
+    await asyncio.to_thread(attend_transcript.ensure_body, session_id, cli)
     rendered = await asyncio.to_thread(attend_transcript.render_session, session_id)
     workspace = str((row or {}).get("workspace") or "")
-    resume = f"claude --resume {session_id}"
-    rendered["resume"] = f"cd {workspace} && {resume}" if workspace else resume
+    rendered["resume"] = attend_transcript.resume_command(cli, session_id, workspace)
     rendered["record"] = row
     rendered["attempts"] = list((row or {}).get("session_ids") or [])
     return rendered
@@ -61,15 +66,41 @@ async def attend_settings_get() -> dict:
 
 
 @post("/api/settings/attend", include_in_schema=False)
-async def attend_settings_post(data: dict) -> dict:
-    """Turn the attendant on or off, persisted to the unified home config."""
+async def attend_settings_post(data: dict) -> dict | Response:
+    """Update attendant mode, harness, and optional profile, persisted to the unified home config."""
     current = await asyncio.to_thread(attend.settings)
-    enabled = bool(data.get("enabled"))
-    wanted = (current.last_mode or attend.HEADLESS) if enabled else attend.OFF
+    if "enabled" in data:
+        enabled = bool(data.get("enabled"))
+        wanted_mode = (current.last_mode or attend.HEADLESS) if enabled else attend.OFF
+        wanted_last = current.last_mode if wanted_mode == attend.OFF else wanted_mode
+    else:
+        wanted_mode = current.mode
+        wanted_last = current.last_mode
+
+    has_cli = "cli" in data
+    has_profile = "profile" in data
+    chosen_cli = str(data.get("cli") or "").strip().lower() if has_cli else current.cli
+    if has_profile:
+        chosen_profile = str(data.get("profile") or "").strip()
+    elif has_cli and chosen_cli != current.cli:
+        allowed_for_cli = current.profiles.get(chosen_cli, ())
+        chosen_profile = current.profile if current.profile in allowed_for_cli else ""
+    else:
+        chosen_profile = current.profile
+
+    if has_cli or has_profile:
+        try:
+            chosen_cli, chosen_profile = await asyncio.to_thread(
+                validate_attend_choice, chosen_cli, chosen_profile
+            )
+        except InvalidAttendSettings as refused:
+            return _refusal(str(refused), 422)
+
     updated = AttendSettings(
-        mode=wanted,
-        last_mode=current.last_mode if wanted == attend.OFF else wanted,
-        cli=current.cli,
+        mode=wanted_mode,
+        last_mode=wanted_last,
+        cli=chosen_cli,
+        profile=chosen_profile,
         deny=current.deny,
     )
     await asyncio.to_thread(write_attend_settings, updated)

@@ -23,6 +23,8 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str = "") -> 
     monkeypatch.setenv("STABLEMATE_CONFIG", str(tmp_path / "config.toml"))
     monkeypatch.delenv("WORKHORSE_CONFIG", raising=False)
     monkeypatch.delenv("GROOM_ATTEND_DENY", raising=False)
+    monkeypatch.delenv("GROOM_ATTEND_CLI", raising=False)
+    monkeypatch.delenv("GROOM_ATTEND_PROFILE", raising=False)
     if mode:
         monkeypatch.setenv("GROOM_ATTEND", mode)
     else:
@@ -98,10 +100,18 @@ async def serve_session(link: support.FakeLink, session_id: str) -> Frame:
 
 
 async def serve_settings(link: support.FakeLink) -> None:
+    from litestar import Response
+
+    from groom.tui.link import LinkError
+
     link.get_replies[SETTINGS] = await groom_app.attend_settings_get.fn()
 
     async def save(body: Frame | None) -> Frame:
-        return await groom_app.attend_settings_post.fn(data=body or {})
+        reply = await groom_app.attend_settings_post.fn(data=body or {})
+        if isinstance(reply, Response):
+            detail = reply.content.get("error", "") if isinstance(reply.content, dict) else str(reply.content)
+            raise LinkError(f"POST {SETTINGS}: HTTP {reply.status_code}: {detail}")
+        return reply
 
     link.post_handlers[SETTINGS] = save
 

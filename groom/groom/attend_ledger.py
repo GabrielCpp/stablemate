@@ -26,13 +26,20 @@ CREATE TABLE IF NOT EXISTS attend_sessions (
     exit_code      INTEGER,
     started_at     REAL NOT NULL DEFAULT 0,
     ended_at       REAL,
-    released_state TEXT NOT NULL DEFAULT ''
+    released_state TEXT NOT NULL DEFAULT '',
+    cli            TEXT NOT NULL DEFAULT '',
+    profile        TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS attend_recent ON attend_sessions(started_at DESC);
 CREATE INDEX IF NOT EXISTS attend_run ON attend_sessions(run_id, status);
 """
 
-register_table("attend_sessions", _ATTEND_DDL)
+_ATTEND_ADDED = (
+    ("cli", "TEXT NOT NULL DEFAULT ''"),
+    ("profile", "TEXT NOT NULL DEFAULT ''"),
+)
+
+register_table("attend_sessions", _ATTEND_DDL, _ATTEND_ADDED)
 
 ATTEND_RUNNING, ATTEND_COMPLETED = "running", "completed"
 
@@ -66,14 +73,16 @@ def attend_start(
     session_id: str = "",
     pid: int | None = None,
     started_at: float | None = None,
+    cli: str = "",
+    profile: str = "",
 ) -> None:
     """Record a dispatch as ``running``, before the attendant's first byte of output."""
     with STORE.writing() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO attend_sessions (job_id, run_id, workflow, run_dir,"
             " workspace, kind, reason, node, gate_path, status, session_ids, pid,"
-            " exit_code, started_at, ended_at, released_state)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, '')",
+            " exit_code, started_at, ended_at, released_state, cli, profile)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, '', ?, ?)",
             (
                 job_id,
                 run_id,
@@ -88,8 +97,45 @@ def attend_start(
                 json.dumps([session_id] if session_id else []),
                 pid,
                 float(started_at if started_at is not None else time.time()),
+                cli,
+                profile,
             ),
         )
+
+
+@resilient
+def attend_set_pid(job_id: str, pid: int | None) -> None:
+    """Record the live child pid once the runner spawns it."""
+    with STORE.writing() as conn:
+        conn.execute(
+            "UPDATE attend_sessions SET pid = ? WHERE job_id = ?",
+            (pid, job_id),
+        )
+
+
+@resilient
+def attend_record_session(job_id: str, session_id: str) -> None:
+    """Add a discovered session id to an active attendance without duplicating it."""
+    if not session_id:
+        return
+    with STORE.writing() as conn:
+        row = conn.execute(
+            "SELECT session_ids FROM attend_sessions WHERE job_id = ?", (job_id,)
+        ).fetchone()
+        if row is None:
+            return
+        try:
+            existing = json.loads(row["session_ids"] or "[]")
+        except ValueError:
+            existing = []
+        if not isinstance(existing, list):
+            existing = []
+        if session_id not in existing:
+            existing.append(session_id)
+            conn.execute(
+                "UPDATE attend_sessions SET session_ids = ? WHERE job_id = ?",
+                (json.dumps(existing), job_id),
+            )
 
 
 @resilient

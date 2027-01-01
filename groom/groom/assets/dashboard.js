@@ -3762,7 +3762,32 @@ function AttendSetting() {
   const value = settings.attend;
   if (!value) return html`<div class="setting-loading">Loading settings…</div>`;
   const on = value.mode !== "off";
-  const source = (value.sources || {}).mode || "default";
+  const sources = value.sources || {};
+  const modeSource = sources.mode || "default";
+  const cliSource = sources.cli || "default";
+  const profileSource = sources.profile || "default";
+  const selectedCli = value.cli || "claude";
+  const selectedProfile = value.profile || "";
+  const clis = Array.isArray(value.clis) && value.clis.length ? value.clis : [selectedCli];
+  const cliOptions = clis.includes(selectedCli) ? clis : [selectedCli, ...clis];
+  const profilesByCli = value.profiles || {};
+  const cliProfiles = Array.isArray(profilesByCli[selectedCli]) ? profilesByCli[selectedCli] : [];
+  const profileOptions =
+    selectedProfile && !cliProfiles.includes(selectedProfile)
+      ? [selectedProfile, ...cliProfiles]
+      : cliProfiles;
+
+  function onCliChange(e) {
+    const nextCli = e.target.value;
+    const allowed = Array.isArray(profilesByCli[nextCli]) ? profilesByCli[nextCli] : [];
+    const nextProfile = selectedProfile && allowed.includes(selectedProfile) ? selectedProfile : "";
+    saveAttendSettings({ cli: nextCli, profile: nextProfile });
+  }
+
+  function onProfileChange(e) {
+    saveAttendSettings({ cli: selectedCli, profile: e.target.value });
+  }
+
   return html`
     <div class="setting-head">
       <label class="switch">
@@ -3770,7 +3795,7 @@ function AttendSetting() {
           type="checkbox"
           checked=${on}
           disabled=${settings.saving}
-          onChange=${(e) => saveAttendEnabled(e.target.checked)}
+          onChange=${(e) => saveAttendSettings({ enabled: e.target.checked })}
         />
         <span class="switch-label">Attend parked and dead runs</span>
       </label>
@@ -3778,33 +3803,82 @@ function AttendSetting() {
     </div>
     <p class="setting-why">
       When a run parks on an operator gate or dies, groom sends an agent at it —${" "}
-      <code>headless</code> spawns <code>${value.cli}</code> and owns the process;${" "}
+      <code>headless</code> spawns <code>${selectedCli}</code>${selectedProfile ? html` (profile <code>${selectedProfile}</code>)` : ""} and owns the process;${" "}
       <code>session</code> only publishes the job for a terminal you already have open.
       Turning this off leaves every stopped run for you.
     </p>
-    <p class="setting-source">value from ${source}${source === "environment" ? " — the config is not carrying this key" : ""}</p>
+    <p class="setting-source">value from ${modeSource}${modeSource === "environment" ? " — the config is not carrying this key" : ""}</p>
+    <div class="setting-controls">
+      <div class="setting-field">
+        <label class="setting-field-label" for="attend-cli">Harness</label>
+        <select
+          id="attend-cli"
+          aria-label="Attendant harness"
+          value=${selectedCli}
+          disabled=${settings.saving}
+          onChange=${onCliChange}
+        >
+          ${cliOptions.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+        </select>
+        <span class="setting-field-source" data-source-for="cli">
+          harness from ${cliSource}${cliSource === "environment" ? " — overridden by environment" : ""}
+        </span>
+      </div>
+      <div class="setting-field">
+        <label class="setting-field-label" for="attend-profile">Profile</label>
+        <select
+          id="attend-profile"
+          aria-label="Attendant profile"
+          value=${selectedProfile}
+          disabled=${settings.saving}
+          onChange=${onProfileChange}
+        >
+          <option value="">Default</option>
+          ${profileOptions.map((p) => html`<option key=${p} value=${p}>${p}</option>`)}
+        </select>
+        <span class="setting-field-source" data-source-for="profile">
+          profile from ${profileSource}${profileSource === "environment" ? " — overridden by environment" : ""}
+        </span>
+      </div>
+    </div>
+    ${settings.error ? html`<p class="setting-error" role="alert">${settings.error}</p>` : null}
   `;
 }
 
 function loadAttendSettings() {
   fetch("/api/settings/attend")
-    .then((r) => r.json())
-    .then((body) => setIn("settings", { status: "ready", attend: body }))
+    .then((r) => readJsonResponse(r))
+    .then((res) => {
+      if (!res.ok) {
+        setIn("settings", { status: "error", error: (res.body && res.body.error) || "Could not load settings." });
+        return;
+      }
+      setIn("settings", { status: "ready", attend: res.body, error: "" });
+    })
     .catch(() => setIn("settings", { status: "error" }));
 }
 
-function saveAttendEnabled(enabled) {
-  setIn("settings", { saving: true });
+function saveAttendSettings(payload) {
+  setIn("settings", { saving: true, error: "" });
   fetch("/api/settings/attend", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ enabled: !!enabled }),
+    body: JSON.stringify(payload),
   })
-    .then((r) => r.json())
-    .then((body) => setIn("settings", { saving: false, attend: body }))
+    .then((r) => readJsonResponse(r))
+    .then((res) => {
+      if (!res.ok) {
+        const msg = (res.body && res.body.error) || "groom did not accept the setting.";
+        setIn("settings", { saving: false, error: msg });
+        pushToast("blocked", "✗ not saved", msg, 7000);
+        return;
+      }
+      setIn("settings", { saving: false, error: "", attend: res.body });
+    })
     .catch(() => {
-      setIn("settings", { saving: false });
-      pushToast("blocked", "✗ not saved", "groom did not accept the setting.", 7000);
+      const msg = "groom did not accept the setting.";
+      setIn("settings", { saving: false, error: msg });
+      pushToast("blocked", "✗ not saved", msg, 7000);
     });
 }
 

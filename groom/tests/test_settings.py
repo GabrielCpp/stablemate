@@ -30,7 +30,12 @@ def cfg_file(tmp_path, monkeypatch):
     path = tmp_path / "config.toml"
     monkeypatch.setenv(cfgmod.CONFIG_PATH_ENV, str(path))
     monkeypatch.delenv(cfgmod.LEGACY_CONFIG_PATH_ENV, raising=False)
-    for name in (groom_settings.ATTEND_MODE_ENV, groom_settings.ATTEND_CLI_ENV, groom_settings.ATTEND_DENY_ENV):
+    for name in (
+        groom_settings.ATTEND_MODE_ENV,
+        groom_settings.ATTEND_CLI_ENV,
+        groom_settings.ATTEND_PROFILE_ENV,
+        groom_settings.ATTEND_DENY_ENV,
+    ):
         monkeypatch.delenv(name, raising=False)
     return path
 
@@ -122,3 +127,52 @@ def test_last_mode_round_trips_through_a_save(cfg_file):
     off = groom_settings.resolve_attend_settings()
     assert off.mode == groom_settings.ATTEND_OFF
     assert off.last_mode == "session"
+
+
+def test_profile_resolves_from_config_over_env_over_default(cfg_file, monkeypatch):
+    cfg_file.write_text(_NEIGHBOURS + '\n[profiles.codex-fast]\ncli = "codex"\n')
+
+    defaulted = groom_settings.resolve_attend_settings()
+    assert defaulted.profile == ""
+    assert defaulted.sources["profile"] == groom_settings.DEFAULT_SOURCE
+    assert defaulted.profiles["claude"] == ("claude", "fast")
+    assert defaulted.profiles["codex"] == ("codex-fast",)
+    assert set(defaulted.clis) >= {"antigravity", "claude", "codex", "copilot", "opencode", "pi"}
+
+    monkeypatch.setenv(groom_settings.ATTEND_PROFILE_ENV, "fast")
+    from_env = groom_settings.resolve_attend_settings()
+    assert from_env.profile == "fast"
+    assert from_env.sources["profile"] == groom_settings.ENV_SOURCE
+
+    groom_settings.write_attend_settings(
+        groom_settings.AttendSettings(mode="headless", last_mode="headless", cli="codex", profile="codex-fast")
+    )
+    from_cfg = groom_settings.resolve_attend_settings()
+    assert from_cfg.cli == "codex"
+    assert from_cfg.profile == "codex-fast"
+    assert from_cfg.sources["cli"] == groom_settings.CONFIG_SOURCE
+    assert from_cfg.sources["profile"] == groom_settings.CONFIG_SOURCE
+
+
+@pytest.mark.parametrize(
+    ("cli", "profile", "error_match"),
+    [
+        ("bogus-cli", "", "Unsupported harness"),
+        ("claude", "codex-fast", "belongs to harness 'codex'"),
+        ("claude", "no-such-profile", "Unknown profile"),
+        ("", "", "Unsupported harness"),
+    ],
+)
+def test_validate_attend_choice_rejects_invalid_harness_or_profile(cfg_file, cli, profile, error_match):
+    cfg_file.write_text(_NEIGHBOURS + '\n[profiles.codex-fast]\ncli = "codex"\n')
+
+    with pytest.raises(groom_settings.InvalidAttendSettings, match=error_match):
+        groom_settings.validate_attend_choice(cli, profile)
+
+
+def test_validate_attend_choice_accepts_default_and_matching_profile(cfg_file):
+    cfg_file.write_text(_NEIGHBOURS + '\n[profiles.codex-fast]\ncli = "codex"\n')
+
+    assert groom_settings.validate_attend_choice("codex", "") == ("codex", "")
+    assert groom_settings.validate_attend_choice("codex", "codex-fast") == ("codex", "codex-fast")
+    assert groom_settings.validate_attend_choice("claude", "fast") == ("claude", "fast")

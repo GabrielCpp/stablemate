@@ -4,7 +4,7 @@ import _attend_support as at
 import _tui_support as support
 import _pane_support as tr
 import pytest
-from textual.widgets import Static, Switch
+from textual.widgets import Select, Static, Switch
 
 from groom import app as groom_app
 from groom import state
@@ -162,5 +162,72 @@ def test_hostile_settings_strings_reach_the_widgets_without_control_bytes():
             shown = at.screen_text(screen)
             assert "eviltext" in shown
             assert not any(ch in shown for ch in at.CONTROLS)
+
+    tr.run(scenario)
+
+
+def test_harness_and_profile_controls_filter_reset_and_persist(tmp_path):
+    (tmp_path / "config.toml").write_text(
+        'config_version = 2\n\n'
+        '[profiles.claude-hi]\ncli = "claude"\n\n'
+        '[profiles.codex-fast]\ncli = "codex"\n'
+    )
+
+    async def scenario() -> None:
+        link = support.FakeLink()
+        await at.serve_settings(link)
+        async with tr.booted(link) as (app, pilot):
+            screen = await open_settings(app, pilot, link)
+            await support.until(lambda: screen.query_one(Switch).has_focus)
+
+            cli_select = screen.query_one("#settings-cli", Select)
+            profile_select = screen.query_one("#settings-profile", Select)
+            assert cli_select.value == "claude"
+            assert profile_select.value == ""
+            assert [val for _, val in profile_select._options] == ["", "claude-hi"]
+
+            profile_select.value = "claude-hi"
+            await support.until(lambda: text(screen, "profile-source") == "profile from config")
+            assert link.post_log[-1] == (at.SETTINGS, {"cli": "claude", "profile": "claude-hi"})
+
+            cli_select.value = "codex"
+            await support.until(lambda: "headless mode spawns codex" in text(screen, "why"))
+            assert link.post_log[-1] == (at.SETTINGS, {"cli": "codex", "profile": ""})
+            assert profile_select.value == ""
+            assert [val for _, val in profile_select._options] == ["", "codex-fast"]
+            assert text(screen, "cli-source") == "harness from config"
+
+            profile_select.value = "codex-fast"
+            await support.until(lambda: "profile codex-fast" in text(screen, "why"))
+            saved = await groom_app.attend_settings_get.fn()
+            assert saved["cli"] == "codex"
+            assert saved["profile"] == "codex-fast"
+            assert saved["sources"]["cli"] == "config"
+            assert saved["sources"]["profile"] == "config"
+
+    tr.run(scenario)
+
+
+def test_refused_harness_save_toasts_and_restores_previous_selection(tmp_path):
+    (tmp_path / "config.toml").write_text(
+        'config_version = 2\n\n'
+        '[profiles.claude-hi]\ncli = "claude"\n\n'
+        '[profiles.codex-fast]\ncli = "codex"\n'
+    )
+
+    async def scenario() -> None:
+        link = support.FakeLink()
+        await at.serve_settings(link)
+        link.post_handlers.pop(at.SETTINGS)
+        link.post_replies[at.SETTINGS] = LinkError("POST /api/settings/attend: HTTP 422: Unsupported attendant harness")
+        async with tr.booted(link) as (app, pilot):
+            screen = await open_settings(app, pilot, link)
+            await support.until(lambda: screen.query_one(Switch).has_focus)
+            cli_select = screen.query_one("#settings-cli", Select)
+            cli_select.value = "codex"
+            await support.until(lambda: app._notifications)
+            assert "Unsupported attendant harness" in list(app._notifications)[0].message
+            await support.until(lambda: not cli_select.disabled)
+            assert cli_select.value == "claude"
 
     tr.run(scenario)

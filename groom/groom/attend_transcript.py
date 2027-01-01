@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,25 @@ MAX_SESSION_BYTES = turns.MAX_RECORD_BYTES
 
 MAX_DETAIL_CHARS = 4000
 
+_RESUME_TEMPLATES: dict[str, str] = {
+    "claude": "claude --resume {sid}",
+    "codex": "codex resume {sid}",
+    "antigravity": "antigravity --conversation {sid}",
+    "copilot": "copilot --session-id {sid}",
+    "opencode": "opencode --session {sid}",
+    "pi": "pi --session-id {sid}",
+}
+
+
+def resume_command(cli: str, session_id: str, workspace: str = "") -> str:
+    """Interactive command to resume ``session_id`` on ``cli``, prefixed with ``cd`` when ``workspace`` is set."""
+    if not session_id:
+        return ""
+    harness = Path(cli).name.strip().lower() if cli else "claude"
+    template = _RESUME_TEMPLATES.get(harness, f"{harness} --resume {{sid}}")
+    cmd = template.format(sid=session_id)
+    return f"cd {workspace} && {cmd}" if workspace else cmd
+
 
 def attend_root() -> Path:
     """``<groom data dir>/transcripts/attend`` — the sibling of the run-major tree."""
@@ -30,45 +50,66 @@ def session_dir(session_id: str) -> Path:
     return attend_root() / session_id
 
 
-def copy_session(session_id: str) -> int:
-    """Copy this session out of the CLI's store into groom's; bytes written."""
+def copy_session(session_id: str, cli: str = "") -> int:
+    """Copy or export this session out of the CLI's store into groom's; bytes written."""
     if not session_id:
         return 0
+    harness = Path(cli).name.strip().lower() if cli else ""
     try:
-        sources = capture._claude_store(session_id)  # noqa: SLF001 - the one resolver
-    except Exception:
-        logger.exception("attend: could not resolve the store for %s", session_id)
-        return 0
-    if not sources:
-        return 0
+        sources = capture.store_files(harness, session_id) if harness else capture.probe_stores(session_id)[1]
+    except (OSError, ValueError):
+        logger.warning("attend: could not resolve the store for %s", session_id)
+        sources = []
 
     target = session_dir(session_id)
-    written = 0
+    if sources:
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            for source in sources:
+                if source.is_dir():
+                    dest = target / source.name
+                    shutil.rmtree(dest, ignore_errors=True)
+                    shutil.copytree(source, dest, dirs_exist_ok=True)
+                else:
+                    shutil.copyfile(source, target / source.name)
+            return sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
+        except OSError as exc:
+            logger.warning("attend: transcript copy for %s incomplete: %s", session_id, exc)
+            return 0
+
+    try:
+        exported = (
+            capture.export_session(harness, session_id)
+            if harness
+            else capture.probe_exporters(session_id)[1]
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        logger.warning("attend: could not export transcript for %s", session_id)
+        exported = None
+    if not exported:
+        return 0
     try:
         target.mkdir(parents=True, exist_ok=True)
-        for source in sources:
-            if source.is_dir():
-                dest = target / source.name
-                shutil.rmtree(dest, ignore_errors=True)
-                shutil.copytree(source, dest, dirs_exist_ok=True)
-            else:
-                shutil.copyfile(source, target / source.name)
-        written = sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
+        dest = target / f"{session_id}.export.json"
+        dest.write_bytes(exported)
+        return dest.stat().st_size
     except OSError as exc:
-        logger.warning("attend: transcript copy for %s incomplete: %s", session_id, exc)
-    return written
+        logger.warning("attend: transcript export write for %s failed: %s", session_id, exc)
+        return 0
 
 
 def has_body(session_id: str) -> bool:
     directory = session_dir(session_id)
-    return bool(session_id) and directory.is_dir() and any(directory.rglob("*.jsonl"))
+    return bool(session_id) and directory.is_dir() and (
+        any(directory.rglob("*.jsonl")) or any(directory.rglob("*.json"))
+    )
 
 
-def ensure_body(session_id: str) -> bool:
+def ensure_body(session_id: str, cli: str = "") -> bool:
     """Copy on first read when the exit-time copy did not happen (or groom was killed)."""
     if has_body(session_id):
         return True
-    copy_session(session_id)
+    copy_session(session_id, cli=cli)
     return has_body(session_id)
 
 
@@ -218,13 +259,40 @@ def _entries(path: Path, sidechain: bool = False) -> list[dict[str, Any]]:
     return entries
 
 
+def _parse_any_jsonl(path: Path) -> list[dict[str, Any]]:
+    """Render one JSONL transcript from any supported harness."""
+    entries = _entries(path)
+    if entries:
+        return entries
+    from groom import transcript_parse
+
+    parsed = transcript_parse.read_files({"transcript.jsonl": path})
+    if parsed:
+        return [{**entry, "sidechain": bool(entry.get("sidechain", False))} for entry in parsed]
+    return []
+
+
 def render_session(session_id: str) -> dict[str, Any]:
     """The whole session as a conversation, subagent sidechains folded in after it."""
     directory = session_dir(session_id)
     main = directory / f"{session_id}.jsonl"
     entries: list[dict[str, Any]] = []
     if main.is_file():
-        entries.extend(_entries(main))
+        entries.extend(_parse_any_jsonl(main))
+    elif directory.is_dir():
+        jsonl_files = sorted(p for p in directory.iterdir() if p.is_file() and p.suffix == ".jsonl")
+        if jsonl_files:
+            for path in jsonl_files:
+                entries.extend(_parse_any_jsonl(path))
+        else:
+            json_files = sorted(p for p in directory.iterdir() if p.is_file() and p.suffix == ".json")
+            if json_files:
+                from groom import transcript_parse
+
+                for path in json_files:
+                    parsed = transcript_parse.read_files({"transcript.json": path})
+                    if parsed:
+                        entries.extend({**entry, "sidechain": False} for entry in parsed)
     sidechains = directory / session_id
     if sidechains.is_dir():
         for path in sorted(sidechains.rglob("*.jsonl")):

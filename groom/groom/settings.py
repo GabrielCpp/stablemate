@@ -19,6 +19,7 @@ from workhorse._vendor.stablemate_core.config import (
     write_config_value,
 )
 from workhorse._vendor.stablemate_core.schema import HomeConfig
+from workhorse.runner.backends.registry import backend_names
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +30,63 @@ _ATTEND_MODES = (ATTEND_OFF, ATTEND_SESSION, ATTEND_HEADLESS)
 
 ATTEND_MODE_ENV = "GROOM_ATTEND"
 ATTEND_CLI_ENV = "GROOM_ATTEND_CLI"
+ATTEND_PROFILE_ENV = "GROOM_ATTEND_PROFILE"
 ATTEND_DENY_ENV = "GROOM_ATTEND_DENY"
 
 BUILTIN_ATTEND_CLI = "claude"
 
 CONFIG_SOURCE, ENV_SOURCE, DEFAULT_SOURCE = "config", "environment", "default"
+
+
+class InvalidAttendSettings(ValueError):
+    """An attendant harness or profile choice the config cannot hold."""
+
+
+def supported_attend_clis() -> tuple[str, ...]:
+    """Every supported agent harness in stable order."""
+    return tuple(backend_names())
+
+
+def available_attend_profiles(home: HomeConfig | None = None) -> dict[str, tuple[str, ...]]:
+    """Configured profiles grouped by the supported harness each one belongs to."""
+    document = home if home is not None else load_home_config()
+    grouped: dict[str, list[str]] = {cli: [] for cli in supported_attend_clis()}
+    for name, entry in sorted(document.profiles.items()):
+        cli = entry.cli_name()
+        if cli in grouped:
+            grouped[cli].append(name)
+    return {cli: tuple(names) for cli, names in grouped.items()}
+
+
+def validate_attend_choice(
+    cli: str,
+    profile: str = "",
+    home: HomeConfig | None = None,
+) -> tuple[str, str]:
+    """Validate an attendant harness and optional profile against supported harnesses and config."""
+    supported = supported_attend_clis()
+    chosen_cli = str(cli).strip().lower()
+    if chosen_cli not in supported:
+        raise InvalidAttendSettings(
+            f"Unsupported harness {chosen_cli!r}. Choose one of: {', '.join(supported)}."
+        )
+    chosen_profile = str(profile).strip()
+    if not chosen_profile:
+        return chosen_cli, ""
+    document = home if home is not None else load_home_config()
+    entry = document.profiles.get(chosen_profile)
+    if entry is None:
+        raise InvalidAttendSettings(
+            f"Unknown profile {chosen_profile!r} for harness {chosen_cli!r}. "
+            f"Choose a configured {chosen_cli} profile or leave profile as default."
+        )
+    owner = entry.cli_name()
+    if owner != chosen_cli:
+        raise InvalidAttendSettings(
+            f"Profile {chosen_profile!r} belongs to harness {owner!r}, not {chosen_cli!r}. "
+            f"Choose a {chosen_cli} profile or reset profile to default."
+        )
+    return chosen_cli, chosen_profile
 
 
 @dataclass(frozen=True)
@@ -43,16 +96,22 @@ class AttendSettings:
     mode: str = ATTEND_OFF
     last_mode: str = ATTEND_HEADLESS
     cli: str = BUILTIN_ATTEND_CLI
+    profile: str = ""
     deny: tuple[str, ...] = ()
     sources: dict[str, str] = field(default_factory=dict)
+    clis: tuple[str, ...] = ()
+    profiles: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "mode": self.mode,
             "last_mode": self.last_mode,
             "cli": self.cli,
+            "profile": self.profile,
             "deny": list(self.deny),
             "sources": dict(self.sources),
+            "clis": list(self.clis),
+            "profiles": {cli: list(names) for cli, names in self.profiles.items()},
         }
 
 
@@ -103,6 +162,17 @@ def resolve_attend_settings(home: HomeConfig | None = None) -> AttendSettings:
         cli = BUILTIN_ATTEND_CLI
         sources["cli"] = DEFAULT_SOURCE
 
+    env_profile = os.environ.get(ATTEND_PROFILE_ENV)
+    if section is not None and "profile" in given:
+        profile = section.profile.strip()
+        sources["profile"] = CONFIG_SOURCE
+    elif env_profile is not None and env_profile.strip():
+        profile = env_profile.strip()
+        sources["profile"] = ENV_SOURCE
+    else:
+        profile = ""
+        sources["profile"] = DEFAULT_SOURCE
+
     if section is not None and "deny" in given:
         deny = tuple(item.strip().lower() for item in section.deny if item.strip())
         sources["deny"] = CONFIG_SOURCE
@@ -115,7 +185,14 @@ def resolve_attend_settings(home: HomeConfig | None = None) -> AttendSettings:
         sources["deny"] = DEFAULT_SOURCE
 
     return AttendSettings(
-        mode=mode, last_mode=last_mode, cli=cli, deny=deny, sources=sources
+        mode=mode,
+        last_mode=last_mode,
+        cli=cli,
+        profile=profile,
+        deny=deny,
+        sources=sources,
+        clis=supported_attend_clis(),
+        profiles=available_attend_profiles(document),
     )
 
 
@@ -127,6 +204,7 @@ def write_attend_settings(settings: AttendSettings) -> None:
             "mode": settings.mode,
             "last_mode": settings.last_mode,
             "cli": settings.cli,
+            "profile": settings.profile,
             "deny": list(settings.deny),
         },
     )

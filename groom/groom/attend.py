@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import subprocess
 import threading
 import time
 import uuid
@@ -18,10 +17,8 @@ from workhorse import inbox
 from workhorse._vendor.stablemate_core import config as core_config
 from workhorse._vendor.stablemate_core import skill_refs
 from workhorse._vendor.stablemate_core.config import ConfigError
-from workhorse.config_run import AgentResilience
-from workhorse.runner.process import ProcessSupervisor
 
-from groom import attend_ledger, attend_transcript, gates, live, procs
+from groom import attend_ledger, attend_runner, attend_transcript, gates, live, procs
 from groom.settings import AttendSettings, resolve_attend_settings
 
 logger = logging.getLogger(__name__)
@@ -171,30 +168,22 @@ def _mints_session(cli: str) -> bool:
     return Path(cli).name.startswith("claude")
 
 
-def _launch(job: AttendJob, session_id: str) -> subprocess.Popen[str]:
-    """``claude -p`` on the job, in the run's workspace, as its own process group."""
-    cli = settings().cli
-    cmd = [cli, "-p", "--dangerously-skip-permissions",
-           "--output-format", "stream-json", "--verbose"]
-    if session_id:
-        cmd += ["--session-id", session_id]
-    cwd = job.cwd()
-    supervisor = ProcessSupervisor()
-    proc = supervisor.spawn(
-        cmd,
-        f"attend:{job.run_id}",
-        resilience=AgentResilience(),
-        cwd=cwd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        text=True,
+def _launch(job: AttendJob, session_id: str) -> Any:
+    """Run the job through workhorse's shared agent backend on the configured harness and profile."""
+    cfg = settings()
+
+    def _on_pid(pid: int) -> None:
+        attend_ledger.attend_set_pid(job.job_id, pid)
+        live.mark_fleet_threadsafe()
+
+    def _on_sid(sid: str) -> None:
+        attend_ledger.attend_record_session(job.job_id, sid)
+        live.mark_fleet_threadsafe()
+
+    return attend_runner.start_attendant(
+        job.prompt(), job_id=job.job_id, cli=cfg.cli, profile=cfg.profile,
+        cwd=job.cwd(), initial_session_id=session_id, on_pid=_on_pid, on_session_id=_on_sid,
     )
-    if proc.stdin is not None:
-        proc.stdin.write(job.prompt())
-        proc.stdin.close()
-    return proc
 
 
 def _first_status(path: str) -> str:
@@ -224,7 +213,7 @@ def _released_state(job: AttendJob) -> str:
     return ""
 
 
-def _own(job: AttendJob, proc: subprocess.Popen[str], session_id: str) -> None:
+def _own(job: AttendJob, proc: Any, session_id: str, cli: str = "") -> None:
     """Wait on the attendant, bring its transcript home, and flip its row."""
 
     def _wait() -> None:
@@ -233,11 +222,15 @@ def _own(job: AttendJob, proc: subprocess.Popen[str], session_id: str) -> None:
             code = proc.wait()
         except Exception:
             logger.exception("attend: lost the attendant for %s", job.run_id)
-        if session_id:
-            attend_transcript.copy_session(session_id)
-        attend_ledger.attend_finish(
-            job.job_id, exit_code=code, released_state=_released_state(job)
-        )
+        final_sid = str(getattr(proc, "session_id", "") or session_id)
+        if final_sid:
+            attend_ledger.attend_record_session(job.job_id, final_sid)
+            attend_transcript.copy_session(final_sid, cli=cli)
+        row = attend_ledger.attend_get(job.job_id)
+        if row is None or row.get("status") == attend_ledger.ATTEND_RUNNING:
+            attend_ledger.attend_finish(
+                job.job_id, exit_code=code, released_state=_released_state(job)
+            )
         live.mark_fleet_threadsafe()
         release(job.run_id)
 
@@ -246,24 +239,17 @@ def _own(job: AttendJob, proc: subprocess.Popen[str], session_id: str) -> None:
 
 def spawn_headless(job: AttendJob) -> None:
     """Dispatch a fresh attendant at this job and record the attempt as it starts."""
-    session_id = str(uuid.uuid4()) if _mints_session(settings().cli) else ""
+    cfg = settings()
+    session_id = str(uuid.uuid4()) if _mints_session(cfg.cli) else ""
     proc = _launch(job, session_id)
     attend_ledger.attend_start(
-        job.job_id,
-        run_id=job.run_id,
-        workflow=job.workflow,
-        run_dir=job.run_dir,
-        workspace=job.workspace,
-        kind=job.kind,
-        reason=job.reason(),
-        node=job.node,
-        gate_path=job.gate_path,
-        session_id=session_id,
-        pid=proc.pid,
-        started_at=job.created_at,
+        job.job_id, run_id=job.run_id, workflow=job.workflow, run_dir=job.run_dir,
+        workspace=job.workspace, kind=job.kind, reason=job.reason(), node=job.node,
+        gate_path=job.gate_path, session_id=session_id, pid=proc.pid,
+        started_at=job.created_at, cli=cfg.cli, profile=cfg.profile,
     )
     live.mark_fleet_threadsafe()
-    _own(job, proc, session_id)
+    _own(job, proc, session_id, cli=cfg.cli)
 
 
 def stop(job_id: str) -> bool:
@@ -272,8 +258,9 @@ def stop(job_id: str) -> bool:
     if row is None or row.get("status") != attend_ledger.ATTEND_RUNNING:
         return False
     procs.kill_group(row.get("pid"))
+    cli = str(row.get("cli") or "")
     for session_id in row.get("session_ids") or []:
-        attend_transcript.copy_session(str(session_id))
+        attend_transcript.copy_session(str(session_id), cli=cli)
     attend_ledger.attend_finish(job_id, exit_code=None, released_state="stopped")
     live.mark_fleet_threadsafe()
     release(str(row.get("run_id") or ""))
@@ -282,7 +269,8 @@ def stop(job_id: str) -> bool:
 
 def recover_orphans() -> int:
     """Restart every attendant groom was holding when it died."""
-    spawning = mode() == HEADLESS
+    cfg = settings()
+    spawning = cfg.mode == HEADLESS
     restarted = 0
     for row in attend_ledger.attend_orphans():
         job_id = str(row.get("job_id") or "")
@@ -293,7 +281,7 @@ def recover_orphans() -> int:
             live.mark_fleet_threadsafe()
             continue
         job = _job_from_row(row)
-        session_id = str(uuid.uuid4()) if _mints_session(settings().cli) else ""
+        session_id = str(uuid.uuid4()) if _mints_session(cfg.cli) else ""
         try:
             proc = _launch(job, session_id)
         except Exception:
@@ -304,7 +292,7 @@ def recover_orphans() -> int:
         attend_ledger.attend_append_session(job_id, session_id, pid=proc.pid)
         live.mark_fleet_threadsafe()
         _LEDGER.by_run[job.run_id] = job_id
-        _own(job, proc, session_id)
+        _own(job, proc, session_id, cli=cfg.cli)
         restarted += 1
     return restarted
 
