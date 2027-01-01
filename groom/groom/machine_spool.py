@@ -109,9 +109,6 @@ class HeldRun:
         if not self.over():
             procs.interrupt_group(self.record.pid)
 
-    def keep_telemetry(self, signal: Signal, body: bytes) -> None:
-        _write_atomic(self.folder / _TELEMETRY / f"{time.time_ns():020d}.{signal}", body)
-
     def telemetry(self) -> list[Path]:
         """The exports not handed over yet, oldest first."""
         return sorted(path for path in (self.folder / _TELEMETRY).iterdir() if not path.name.startswith("."))
@@ -168,10 +165,12 @@ class Spool:
         self._port_file = root / "port"
         self._runs.mkdir(parents=True, exist_ok=True)
         self.held: dict[str, HeldRun] = {}
+        self._sinks: dict[str, Path] = {}
         for folder in sorted(self._runs.iterdir()):
             record = _read_record(folder)
             if record is not None:
                 self.held[record.run_id] = HeldRun(folder, record)
+                self._sinks[record.run_id] = folder / _TELEMETRY
 
     @property
     def port(self) -> int:
@@ -190,8 +189,10 @@ class Spool:
         """Start the run in its own session, writing its record before and after so a crash between leaves a trace."""
         folder = self._runs / record.run_id
         shutil.rmtree(folder, ignore_errors=True)
-        (folder / _TELEMETRY).mkdir(parents=True)
+        sink = folder / _TELEMETRY
+        sink.mkdir(parents=True)
         _write_record(folder, record)
+        self._sinks[record.run_id] = sink
         try:
             with (folder / CONSOLE).open("wb") as console:
                 process = launch_run(
@@ -205,6 +206,7 @@ class Spool:
                     env={**os.environ, "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint},
                 )
         except Exception:
+            self._sinks.pop(record.run_id, None)
             shutil.rmtree(folder, ignore_errors=True)
             raise
         started = replace(record, pid=process.pid, start_token=pid_start_token(process.pid))
@@ -213,10 +215,19 @@ class Spool:
         self.held[record.run_id] = run
         return run
 
+    def keep_telemetry(self, run_id: str, signal: Signal, body: bytes) -> bool:
+        """Keep one OTLP export for a run whose spool is open, returning False when the run is unknown."""
+        sink = self._sinks.get(run_id)
+        if sink is None:
+            return False
+        _write_atomic(sink / f"{time.time_ns():020d}.{signal}", body)
+        return True
+
     def forget(self, run: HeldRun) -> None:
         """Drop a run groom has all of, or no longer follows."""
         if self.held.get(run.record.run_id) is run:
             del self.held[run.record.run_id]
+            self._sinks.pop(run.record.run_id, None)
             shutil.rmtree(run.folder, ignore_errors=True)
 
 

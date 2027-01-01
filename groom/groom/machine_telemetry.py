@@ -21,17 +21,16 @@ def _handler_for(spool: Spool) -> type[http.server.BaseHTTPRequestHandler]:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             run_id, _, told = self.path.strip("/").partition("/v1/")
             signal = SIGNAL_OF.get(told)
-            run = spool.held.get(run_id)
-            if run is None or signal is None:
+            if signal is None:
                 self._answer(404)
                 return
             try:
-                run.keep_telemetry(signal, body)
+                kept = spool.keep_telemetry(run_id, signal, body)
             except OSError:
                 logger.exception("worker: could not keep %s of %s", signal, run_id)
                 self._answer(503)
                 return
-            self._answer(200)
+            self._answer(200 if kept else 404)
 
         def _answer(self, status: int) -> None:
             self.send_response(status)

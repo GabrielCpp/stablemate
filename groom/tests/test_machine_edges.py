@@ -2,17 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+import urllib.request
 from pathlib import Path
+from typing import Any
 
 import pytest
 from _machine_support import MACHINE, Bench
 from litestar.testing import TestClient
 
-from groom import dispatch, machine_link, machine_mirror, machines, state
+from groom import dispatch, machine_link, machine_mirror, machine_spool, machines, state
 from groom.app import create_app
 from groom.dispatch_refusals import NotOnMachine, UnknownMachine
-from groom.models import WorkflowContainer
+from groom.machine_spool import RunRecord, Spool
+from groom.machine_telemetry import TelemetryEndpoint
 from groom.machine_worker import Worker, WorkerRefused
+from groom.models import WorkflowContainer
 
 
 def test_a_wrong_token_is_refused_and_the_worker_stops_trying(bench: Bench) -> None:
@@ -81,3 +85,40 @@ def test_a_message_to_a_machines_run_is_refused_by_name(bench: Bench) -> None:
         answer = client.post("/api/run/x4/inbox", json={"body": "look at this"}).json()
     assert answer["ok"] is False
     assert MACHINE in answer["message"]
+
+
+def test_telemetry_arriving_before_start_returns_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spool = Spool(tmp_path / "worker")
+    telemetry = TelemetryEndpoint(spool)
+    seen_statuses: list[int] = []
+
+    class _FakeProcess:
+        pid = 12345
+
+    def fake_launch(*_args: Any, **kwargs: Any) -> _FakeProcess:
+        endpoint = kwargs["env"]["OTEL_EXPORTER_OTLP_ENDPOINT"] + "/v1/traces"
+        request = urllib.request.Request(endpoint, b"early-trace", {"Content-Type": "application/x-protobuf"})
+        with urllib.request.urlopen(request) as response:
+            seen_statuses.append(response.status)
+        return _FakeProcess()
+
+    monkeypatch.setattr(machine_spool, "launch_run", fake_launch)
+    monkeypatch.setattr(machine_spool, "pid_start_token", lambda _pid: "tok")
+    try:
+        run = spool.start(
+            RunRecord("early-1", "hello", str(tmp_path), 1.0),
+            "workhorse-hello",
+            "default",
+            {},
+            telemetry.url_for("early-1"),
+        )
+    finally:
+        telemetry.close()
+
+    assert seen_statuses == [200]
+    exports = run.telemetry()
+    assert len(exports) == 1
+    assert exports[0].read_bytes() == b"early-trace"
+
+    spool.forget(run)
+    assert spool.keep_telemetry("early-1", "traces", b"after-forget") is False
