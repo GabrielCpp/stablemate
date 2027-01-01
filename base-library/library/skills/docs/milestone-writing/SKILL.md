@@ -62,8 +62,9 @@ Four first-class pillars sit inside `M/target/`:
 - **Target manuals (`target/manuals/<flow>.md`)** carry `services: [<book>, ...]` frontmatter and
   **only new or modified `## U<n>.` (or `## <PREFIX>-U<n>.`) use cases**. Unchanged use cases stay
   solely on shipped trunk. Every use case either starts at **App Open -> Real Sign-In (`U0`)** or
-  explicitly chains from a live-played entry journey (`starts_from: U0-sign-in -> nav-to-<area>`),
-  with observable numbered steps and a `**Result:**` line.
+  explicitly chains from a live-played entry journey using a **clickable Markdown link with a
+  descriptive caption** (for example, `[U0. Sign in from a cold app](entry-and-session.md#u0-sign-in-from-a-cold-app)` —
+  never a bare `U0` or uncaptioned `[U0](...)`), with observable numbered steps and a `**Result:**` line.
 - **Target feature pages (`target/features/<area>/<page>.md`)** hold **only new or modified rule
   sections** (`## <Section>`), preserving `date:` / `status:` header lines. Rules are strictly
   cited by manual routes; uncited rules are pruned. A `## Production readiness (delta-scoped)`
