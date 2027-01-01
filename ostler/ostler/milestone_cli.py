@@ -7,7 +7,9 @@ import json
 import sys
 from collections.abc import Callable
 
-from ostler import crud, ids as ids_mod, milestone_split
+from pathlib import Path
+
+from ostler import crud, ids as ids_mod, milestone_docs, milestone_split
 from ostler._vendor.stablemate_core import books
 from ostler.model import Graph
 
@@ -40,6 +42,14 @@ def register_milestone_parser(sub: argparse._SubParsersAction[argparse.ArgumentP
     mlcs.add_argument("--final", action="store_true", help="also verify structural parity against promoted `products/<product>/`")
     mlcs.add_argument("--including-delivered", action="store_true", help="allow checking an already-delivered milestone")
     mlcs.add_argument("--json", action="store_true")
+
+    mlcd = mls.add_parser(
+        "check-docs",
+        help="crawl markdown links from the root and verify every feature has a manual, product page, shape, and contract",
+    )
+    mlcd.add_argument("name", nargs="?", default="", help="the milestone, by folder name or id (omit when passing --root)")
+    mlcd.add_argument("--root", default="", help="explicit root markdown file to crawl (e.g. services/<repo>/systems/<system>.md)")
+    mlcd.add_argument("--json", action="store_true")
 
     mlim = mls.add_parser(
         "impact",
@@ -94,6 +104,36 @@ def dispatch_milestone(
                 sys.stdout.write(f"  - {err}\n")
             for note in report.drift:
                 sys.stdout.write(f"  ~ {note}\n")
+        return 0 if report.ok else 1
+    if args.op == "check-docs":
+        root_override = Path(args.root).resolve() if args.root else None
+        if root_override is None and not args.name:
+            sys.stdout.write("error: pass a milestone name or `--root <markdown-file>`\n")
+            return 1
+        report = milestone_docs.check_milestone_docs(graph, args.name, root_override=root_override)
+        if args.json:
+            sys.stdout.write(json.dumps(report.to_dict(), indent=2) + "\n")
+        else:
+            status = "ok" if report.ok else f"FAIL ({len(report.errors)} issue(s))"
+            sys.stdout.write(
+                f"{report.root or report.milestone}: {status} — {report.crawled_pages} page(s) crawled, "
+                f"{len(report.features)} feature(s)\n"
+            )
+            if report.features:
+                sys.stdout.write(
+                    f"  {'Feature':<22} {'Root':<6} {'Manual':<8} {'Product':<9} {'Shape':<7} {'Contract'}\n"
+                )
+                for feat in report.features:
+                    r_col = "OK" if feat.reachable else "MISS"
+                    m_col = f"OK({len(feat.manuals)})" if feat.manuals else "MISS"
+                    p_col = f"OK({len(feat.product_pages)})" if feat.product_pages else "MISS"
+                    s_col = "OK" if feat.has_shape else "MISS"
+                    c_col = f"OK({feat.contract_items})" if feat.contract_items > 0 else "MISS"
+                    sys.stdout.write(
+                        f"  {feat.name:<22} {r_col:<6} {m_col:<8} {p_col:<9} {s_col:<7} {c_col}\n"
+                    )
+            for err in report.errors:
+                sys.stdout.write(f"  - {err}\n")
         return 0 if report.ok else 1
     if args.op == "impact":
         if not args.changed and not args.run_branch:

@@ -378,6 +378,9 @@ def validate_target_milestone(graph: Graph, milestone: Milestone, known_books: s
                         ref=manual.stem,
                     )
                 )
+    from ostler import milestone_docs
+
+    findings.extend(milestone_docs.doctor_findings(graph, milestone))
     return findings
 
 
