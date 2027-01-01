@@ -8,6 +8,11 @@ from ostler.layered.play.recording import SessionRecorder
 from ostler.layered.play.session import Session
 from ostler.qa.report import build_report, render_report
 from ostler.qa.session import QaSession
+from qa_video_checks import (
+    assert_single_video_in_manifest_and_report,
+    manifest_video_paths,
+    read_video_records,
+)
 
 
 def test_session_with_recorder_emits_http_trace_and_command_output(tmp_path):
@@ -83,26 +88,19 @@ def test_layered_session_recorder_shared_video_lists_once_in_report_and_links_ea
     session.close(status="passed")
     session.finalize_log_artifact()
 
-    ledger = [
-        json.loads(line)
-        for line in (tmp_path / "qa" / "qa-run.ndjson").read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    video_records = [r for r in ledger if r.get("kind") == "video"]
+    video_records = read_video_records(tmp_path)
     assert len(video_records) == 2
     assert [r.get("scenario") for r in video_records] == ["services.acme.web:Login", "services.acme.web:Dashboard"]
-
-    manifest = json.loads((tmp_path / "qa" / "run-manifest.json").read_text(encoding="utf-8"))
-    assert [a["path"] for a in manifest["artifacts"] if a["kind"] == "video"] == ["qa/videos/session.webm"]
 
     report = build_report(tmp_path)
     assert [r["path"] for r in report["recordings"]] == ["qa/videos/session.webm"]
     rendered = render_report(report)
-    recording_rows = [line for line in rendered.splitlines() if line.startswith("| Recording (`page`) |")]
-    assert len(recording_rows) == 1
-    assert "qa/videos/session.webm" in recording_rows[0]
-
-    scenarios_section = rendered.split("## Scenarios, step by step", 1)[1]
+    scenarios_section = assert_single_video_in_manifest_and_report(
+        tmp_path,
+        "qa/videos/session.webm",
+        target="page",
+        report_md=rendered,
+    )
     login_section = scenarios_section.split("### `services.acme.web:Login`", 1)[1].split("### `services.acme.web:Dashboard`", 1)[0]
     dashboard_section = scenarios_section.split("### `services.acme.web:Dashboard`", 1)[1]
     assert "(qa/videos/session.webm)" in login_section
@@ -123,17 +121,10 @@ def test_layered_session_recorder_video_without_page_scenarios_registers_once(tm
     session.close(status="passed")
     session.finalize_log_artifact()
 
-    ledger = [
-        json.loads(line)
-        for line in (tmp_path / "qa" / "qa-run.ndjson").read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    video_records = [r for r in ledger if r.get("kind") == "video"]
+    video_records = read_video_records(tmp_path)
     assert len(video_records) == 1
     assert video_records[0]["path"] == "qa/videos/orphan.webm"
-
-    manifest = json.loads((tmp_path / "qa" / "run-manifest.json").read_text(encoding="utf-8"))
-    assert [a["path"] for a in manifest["artifacts"] if a["kind"] == "video"] == ["qa/videos/orphan.webm"]
+    assert manifest_video_paths(tmp_path) == ["qa/videos/orphan.webm"]
 
     report = build_report(tmp_path)
     assert [r["path"] for r in report["recordings"]] == ["qa/videos/orphan.webm"]

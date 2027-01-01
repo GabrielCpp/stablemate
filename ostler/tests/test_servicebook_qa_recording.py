@@ -7,6 +7,11 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from ostler.servicebook.qa_record import ServiceBookQaRecorder
+from qa_video_checks import (
+    assert_single_video_in_manifest_and_report,
+    read_video_records,
+    recording_rows,
+)
 
 
 def _load_check_qa_proof():
@@ -20,7 +25,7 @@ def _load_check_qa_proof():
 
 def test_servicebook_recorder_call_emits_proof(tmp_path: Path) -> None:
     spec_dir = tmp_path / "spec"
-    rec = ServiceBookQaRecorder(spec_dir, "services.predykt.api", append=False)
+    rec = ServiceBookQaRecorder(spec_dir, "services.acme.api", append=False)
     sid = rec.start_journey("ImportFormula")
     rec.record_call({
         "protocol": "http",
@@ -36,7 +41,7 @@ def test_servicebook_recorder_call_emits_proof(tmp_path: Path) -> None:
 
     evidence = json.loads((spec_dir / "qa-evidence.json").read_text(encoding="utf-8"))
     assert evidence["overall"] == "Pass"
-    assert "services.predykt.api.ImportFormula" in [c["id"] for c in evidence["criteria"]]
+    assert "services.acme.api.ImportFormula" in [c["id"] for c in evidence["criteria"]]
     assert (spec_dir / "qa-report.md").is_file()
     assert (spec_dir / "qa" / "qa-run.ndjson").is_file()
     assert (spec_dir / "qa" / "run-manifest.json").is_file()
@@ -48,7 +53,7 @@ def test_servicebook_recorder_call_emits_proof(tmp_path: Path) -> None:
 
 def test_servicebook_recorder_page_and_append(tmp_path: Path) -> None:
     spec_dir = tmp_path / "spec"
-    rec1 = ServiceBookQaRecorder(spec_dir, "services.predykt.api", append=False)
+    rec1 = ServiceBookQaRecorder(spec_dir, "services.acme.api", append=False)
     sid1 = rec1.start_journey("ApiCheck")
     rec1.record_call({"protocol": "http", "element": "ApiCheck", "status": 200, "body": "{}"})
     rec1.finish_journey(sid1, "ApiCheck", ok=True)
@@ -69,41 +74,29 @@ def test_servicebook_recorder_page_and_append(tmp_path: Path) -> None:
         finish_scenario=lambda safe: (shot, video, trace),
     )
 
-    rec2 = ServiceBookQaRecorder(spec_dir, "services.predykt.web", append=True)
+    rec2 = ServiceBookQaRecorder(spec_dir, "services.acme.web", append=True)
     sid2 = rec2.start_journey("WebFlow")
     rec2.finish_journey(sid2, "WebFlow", ok=True, pages=fake_pages)
     rec2.close(ok=True)
 
     evidence = json.loads((spec_dir / "qa-evidence.json").read_text(encoding="utf-8"))
     ids = [c["id"] for c in evidence["criteria"]]
-    assert "services.predykt.api.ApiCheck" in ids
-    assert "services.predykt.web.WebFlow" in ids
+    assert "services.acme.api.ApiCheck" in ids
+    assert "services.acme.web.WebFlow" in ids
     assert _load_check_qa_proof()(spec_dir) == []
 
-    ledger = [
-        json.loads(line)
-        for line in (spec_dir / "qa" / "qa-run.ndjson").read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    video_records = [r for r in ledger if r.get("kind") == "video"]
+    video_records = read_video_records(spec_dir)
     assert len(video_records) == 1
     assert video_records[0]["scenario"] == sid2
     video_rel = video_records[0]["path"]
 
-    manifest = json.loads((spec_dir / "qa" / "run-manifest.json").read_text(encoding="utf-8"))
-    assert [a["path"] for a in manifest["artifacts"] if a["kind"] == "video"] == [video_rel]
-
-    report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
-    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`page`) |")]
-    assert len(recording_rows) == 1
-    assert video_rel in recording_rows[0]
-    scenarios_section = report_md.split("## Scenarios, step by step", 1)[1]
+    scenarios_section = assert_single_video_in_manifest_and_report(spec_dir, video_rel, target="page")
     assert f"({video_rel})" in scenarios_section
 
 
 def test_servicebook_recorder_command_emits_proof(tmp_path: Path) -> None:
     spec_dir = tmp_path / "spec"
-    rec = ServiceBookQaRecorder(spec_dir, "services.predykt.cli", append=False)
+    rec = ServiceBookQaRecorder(spec_dir, "services.acme.cli", append=False)
     sid = rec.start_journey("CliRun")
     rec.record_command({"element": "CliRun", "args": ["check"], "exit_code": 0, "stdout": "ok", "stderr": ""})
     rec.finish_journey(sid, "CliRun", ok=True)
@@ -193,8 +186,7 @@ def test_servicebook_recorder_mobile_reuses_window_and_emits_video_and_screensho
     assert len(video_records) == 2
     assert len({r["path"] for r in video_records}) == 2
     report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
-    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`mobile`) |")]
-    assert len(recording_rows) == 2
+    assert len(recording_rows(report_md, "mobile")) == 2
     assert _load_check_qa_proof()(spec_dir) == []
 
 
@@ -220,8 +212,7 @@ def test_servicebook_recorder_desktop_emits_desktop_target_proof(tmp_path: Path)
     video_records = [r for r in ledger if r.get("kind") == "video"]
     assert len(video_records) == 1
     report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
-    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`desktop`) |")]
-    assert len(recording_rows) == 1
+    assert len(recording_rows(report_md, "desktop")) == 1
     assert _load_check_qa_proof()(spec_dir) == []
 
 
