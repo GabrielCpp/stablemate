@@ -163,6 +163,17 @@ _TAIL_RUNS: dict[str, str] = {}
 _TAIL_TASKS: set[asyncio.Task] = set()
 
 
+def clear_runs() -> None:
+    _TAILS.clear()
+    _TAIL_RUNS.clear()
+    for task in list(_NORM_TASKS):
+        task.cancel()
+    _NORM_TASKS.clear()
+    for task in list(_TAIL_TASKS):
+        task.cancel()
+    _TAIL_TASKS.clear()
+
+
 async def _tail_until_quiet(container_id: str) -> None:
     """Tail one container's transcript and push its pane, again for as long as new announcements arrive meanwhile."""
     flags = _TAILS[container_id]

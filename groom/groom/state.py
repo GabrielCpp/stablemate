@@ -107,6 +107,23 @@ def evict_runs(run_ids: list[str]) -> None:
                 _gate_locks.pop(key, None)
 
 
+def clear_runs() -> None:
+    """Drop every live run and its caches while keeping connected clients and feeds."""
+    from groom import live
+
+    WORKFLOWS.clear()
+    RUNS.clear()
+    EVENTS.clear()
+    HISTORIES.clear()
+    _gate_locks.clear()
+    LOG.clear()
+    WATCHING.clear()
+    for task in TRANSCRIPT_TASKS.values():
+        task.cancel()
+    TRANSCRIPT_TASKS.clear()
+    live.clear_runs()
+
+
 def record_log(event: dict) -> None:
     LOG.append(event)
 
