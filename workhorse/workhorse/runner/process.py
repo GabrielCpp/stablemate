@@ -9,9 +9,8 @@ import shutil
 import signal
 import subprocess
 import threading
-from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager, suppress
-from contextvars import ContextVar
+from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Required, TypedDict, Unpack
@@ -21,7 +20,12 @@ from workhorse.config_run import AgentResilience
 from workhorse.control_cut import Cuttable
 from workhorse._vendor.stablemate_core.clock import SYSTEM_CLOCK, Clock
 from workhorse.runner.failure import BackendInvocationError, TurnDeadlineExceeded
-from workhorse.runner.waits import RecoveryWaitBudget, active_recovery_wait_budget
+from workhorse.runner.waits import (
+    RecoveryWaitBudget,
+    active_recovery_wait_budget,
+    active_turn_deadline,
+    turn_deadline_scope as turn_deadline_scope,
+)
 from workhorse.runner.redact import SecretRedactor
 from workhorse.runner import transcript, worktree_guard
 from workhorse.runner.turn_lines import TurnLines
@@ -57,10 +61,7 @@ def _reap_process_group(proc: subprocess.Popen[str], clock: Clock) -> None:
     _kill_process_group(proc)
     interrupted: KeyboardInterrupt | None = None
     deadline = clock.monotonic() + 5
-    while proc.poll() is None:
-        remaining = deadline - clock.monotonic()
-        if remaining <= 0:
-            break
+    while proc.poll() is None and (remaining := deadline - clock.monotonic()) > 0:
         try:
             proc.wait(timeout=remaining)
         except KeyboardInterrupt as exc:
@@ -101,23 +102,6 @@ class ActiveProcess:
 
 
 _WATCHDOG_TICK_S = 0.25
-
-_DEADLINE: ContextVar[float | None] = ContextVar("workhorse_turn_deadline", default=None)
-
-
-def active_turn_deadline() -> float | None:
-    """The wall-clock deadline, in seconds, of the turn being run, or None when it has none."""
-    return _DEADLINE.get()
-
-
-@contextmanager
-def turn_deadline_scope(deadline_s: float | None) -> Iterator[None]:
-    """Give every turn streamed inside the block a wall-clock deadline of ``deadline_s`` seconds."""
-    token = _DEADLINE.set(deadline_s)
-    try:
-        yield
-    finally:
-        _DEADLINE.reset(token)
 
 
 class _Silence:

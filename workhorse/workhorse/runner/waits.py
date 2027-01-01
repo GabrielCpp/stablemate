@@ -65,6 +65,8 @@ class RecoveryWaitBudget:
 _ACTIVE: ContextVar[RecoveryWaitBudget | None] = ContextVar(
     "workhorse_recovery_wait_budget", default=None
 )
+_DEADLINE: ContextVar[float | None] = ContextVar("workhorse_turn_deadline", default=None)
+active_turn_deadline = _DEADLINE.get
 
 
 def active_recovery_wait_budget() -> RecoveryWaitBudget | None:
@@ -82,9 +84,21 @@ def recovery_wait_scope(budget: RecoveryWaitBudget) -> Iterator[None]:
         _ACTIVE.reset(token)
 
 
+@contextmanager
+def turn_deadline_scope(deadline_s: float | None) -> Iterator[None]:
+    """Give every turn streamed inside the block a wall-clock deadline of ``deadline_s`` seconds."""
+    token = _DEADLINE.set(deadline_s)
+    try:
+        yield
+    finally:
+        _DEADLINE.reset(token)
+
+
 __all__ = [
     "RecoveryWaitBudget",
     "RecoveryWaitBudgetExceeded",
     "active_recovery_wait_budget",
+    "active_turn_deadline",
     "recovery_wait_scope",
+    "turn_deadline_scope",
 ]
