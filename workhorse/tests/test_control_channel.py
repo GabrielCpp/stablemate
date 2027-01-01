@@ -79,8 +79,9 @@ def test_a_cut_is_signalled_again_until_the_run_hears_it(tmp_path: Path) -> None
 
 def test_a_reload_does_not_signal_a_run_already_stopping(tmp_path: Path) -> None:
     with _live(tmp_path) as channel:
-        control.send(tmp_path, Request(action="stop"))
         channel.on_cut = lambda: None
+        control.send(tmp_path, Request(action="stop"))
+        control.send(tmp_path, Request(action="status"))
         channel.heard()
         control.send(tmp_path, Request(action="reload"))
         control.send(tmp_path, Request(action="status"))
