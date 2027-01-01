@@ -1088,23 +1088,50 @@ function moneyShare(row, data) {
   return data.cost.reports_cost && row.cost_usd !== null ? fmtPercent(row.cost_usd, data.cost.usd) : "—";
 }
 
-function holdsRunning(row, depth, running) {
+function holdsRunning(row, running) {
   if (!running || !(running.flow || running.state)) return false;
-  if (depth === 0) return running.flow ? row.kind === "flow" && row.name === running.flow : row.kind === "workflow";
-  return depth === 1 && Boolean(running.state) && row.kind === "state" && row.children.length > 0 && row.name === running.state;
+  if (row.kind === "flow") return Boolean(running.flow) && row.name === running.flow;
+  if (row.kind === "workflow") return !running.flow;
+  return row.kind === "state" && Boolean(running.state) && row.children.length > 0 && row.name === running.state;
 }
 
-function runningLabel(running, depth) {
-  return [depth < 1 ? running.flow : "", depth < 2 ? running.state : "", running.node].filter(Boolean).join(" › ");
+function runningLabel(running, level) {
+  return [level < 1 ? running.flow : "", level < 2 ? running.state : "", running.node].filter(Boolean).join(" › ");
 }
 
-function FlowRows({ rows, depth, path, open, toggle, data, sort, running, cells }) {
+function SessionChip({ id, onCopied }) {
+  const [copied, setCopied] = useState("");
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    const ok = await copyText(id);
+    const msg = ok ? "Copied session " + id : "Could not copy session " + id;
+    setCopied(ok ? "copied" : "failed");
+    if (onCopied) onCopied(msg, !ok);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(""), 2500);
+  };
+  return html`<span class="sess-item">
+    <code class="sess-id" title=${id} data-session-id=${id}>${id}</code>
+    <button type="button" class="copy" title=${"Copy session " + id} aria-label=${"Copy session " + id} onClick=${copy}>
+      ${copied === "copied" ? "✓" : html`<span aria-hidden="true">⧉</span>`}
+    </button>
+  </span>`;
+}
+
+function SessionCell({ sessions, onCopied }) {
+  const ids = Array.isArray(sessions) ? sessions.filter(Boolean) : [];
+  if (!ids.length) return html`<td class="sess"></td>`;
+  return html`<td class="sess"><span class="sess-list">${ids.map((id) => html`<${SessionChip} key=${id} id=${id} onCopied=${onCopied} />`)}</span></td>`;
+}
+
+function FlowRows({ rows, depth, level = depth, path, open, toggle, data, sort, running, cells, onCopied }) {
   return sortRows(rows, sort, data.cost).map((row) => {
     const key = flowKey(path, row);
-    const holds = holdsRunning(row, depth, running);
+    const holds = holdsRunning(row, running);
     const has = row.children.length > 0 || holds;
     const expanded = open.has(key) !== (depth === 0 || holds);
-    const deeper = holds && row.children.some((child) => holdsRunning(child, depth + 1, running));
+    const deeper = holds && row.children.some((child) => holdsRunning(child, running));
     return html`<tr key=${key} class=${row.kind}>
         <td style=${"padding-left:" + (8 + depth * 14) + "px"}>
           ${has
@@ -1114,6 +1141,7 @@ function FlowRows({ rows, depth, path, open, toggle, data, sort, running, cells 
             : html`<span class="ch" aria-hidden="true"></span><span>${row.name}</span>`}
           ${row.title ? html` <span class="dim" title=${"missing parent span " + row.title}>(no span recorded)</span>` : null}
         </td>
+        ${cells.session === "before" ? html`<${SessionCell} sessions=${row.session_ids} onCopied=${onCopied} />` : null}
         <td>${row.visits === null ? html`<span class="none">—</span>` : row.visits}</td>
         <td class="barcell">${timeCell(row.time_s, data.time_s)}</td>
         <td>${fmtPercent(row.time_s, data.time_s)}</td>
@@ -1121,25 +1149,30 @@ function FlowRows({ rows, depth, path, open, toggle, data, sort, running, cells 
         <td>${moneyShare(row, data)}</td>
         <td>${row.retries}</td>
         ${cells.outcome ? html`<td></td>` : null}
+        ${cells.session === "after" ? html`<${SessionCell} sessions=${row.session_ids} onCopied=${onCopied} />` : null}
       </tr>
       ${holds && expanded && !deeper
-        ? html`<${RunningRow} key=${key + "/running"} running=${running} depth=${depth + 1} before=${cells.before} after=${cells.after} />`
+        ? html`<${RunningRow} key=${key + "/running"} running=${running} depth=${depth + 1} level=${level + 1} before=${cells.before} after=${cells.after} outcome=${Boolean(cells.outcome)} sessionPos=${cells.session} onCopied=${onCopied} />`
         : null}
       ${has && expanded
-        ? html`<${FlowRows} key=${key + "/rows"} rows=${row.children} depth=${depth + 1} path=${key} open=${open} toggle=${toggle} data=${data} sort=${sort} running=${holds ? running : null} cells=${cells} />`
+        ? html`<${FlowRows} key=${key + "/rows"} rows=${row.children} depth=${depth + 1} level=${level + 1} path=${key} open=${open} toggle=${toggle} data=${data} sort=${sort} running=${holds ? running : null} cells=${cells} onCopied=${onCopied} />`
         : null}`;
   });
 }
 
-function RunningRow({ running, before, after, depth = 0 }) {
+function RunningRow({ running, before, after, depth = 0, level = depth, outcome = false, sessionPos = null, onCopied = null }) {
   const mark = runningMark(running);
   const seconds = running.wait_kind ? running.wait_elapsed_s : running.elapsed_s;
   const blanks = (count) => Array.from({ length: count }, (_, i) => html`<td key=${i}><span class="none">—</span></td>`);
+  const sessions = running.session_id ? [running.session_id] : [];
   return html`<tr class="flow cur">
-    <td style=${"padding-left:" + (8 + depth * 14) + "px"}><span class="ch" aria-hidden="true"></span>${runningLabel(running, depth)} <span class=${"chip " + mark.cls}>${mark.lead} <${Elapsed} since=${running.since_ts} seconds=${seconds} /></span></td>
+    <td style=${"padding-left:" + (8 + depth * 14) + "px"}><span class="ch" aria-hidden="true"></span>${runningLabel(running, level)} <span class=${"chip " + mark.cls}>${mark.lead} <${Elapsed} since=${running.since_ts} seconds=${seconds} /></span></td>
+    ${sessionPos === "before" ? html`<${SessionCell} sessions=${sessions} onCopied=${onCopied} />` : null}
     ${blanks(before)}
     <td><${Elapsed} since=${running.since_ts} seconds=${seconds} /></td>
     ${blanks(after)}
+    ${outcome ? html`<td></td>` : null}
+    ${sessionPos === "after" ? html`<${SessionCell} sessions=${sessions} onCopied=${onCopied} />` : null}
   </tr>`;
 }
 
@@ -1168,13 +1201,15 @@ function BreakdownHead({ view, sort, hasItems, finished }) {
   </div>`;
 }
 
-function FlowTree({ data, running, finished, sort, open, toggle, head }) {
-  const cells = { before: 1, after: finished ? 4 : 0 };
+function FlowTree({ data, running, finished, sort, open, toggle, head, status, onCopied }) {
+  const cells = { before: 1, after: finished ? 4 : 0, session: "before" };
   return html`<section>
     ${head}
+    ${status}
     <table class="tt" aria-label="Time and cost per flow">
       <thead><tr>
         <th scope="col">Flow › state › node</th>
+        <th scope="col" class="sess">Session</th>
         <th scope="col">Visits</th>
         <th scope="col">Time</th>
         ${finished
@@ -1185,10 +1220,10 @@ function FlowTree({ data, running, finished, sort, open, toggle, head }) {
           : null}
       </tr></thead>
       <tbody>
-        ${running && !data.flows.some((row) => holdsRunning(row, 0, running))
-          ? html`<${RunningRow} running=${running} before=${cells.before} after=${cells.after} />`
+        ${running && !data.flows.some((row) => holdsRunning(row, running))
+          ? html`<${RunningRow} running=${running} before=${cells.before} after=${cells.after} sessionPos="before" onCopied=${onCopied} />`
           : null}
-        <${FlowRows} rows=${data.flows} depth=${0} path="" open=${open} toggle=${toggle} data=${data} sort=${sort} running=${running} cells=${cells} />
+        <${FlowRows} rows=${data.flows} depth=${0} path="" open=${open} toggle=${toggle} data=${data} sort=${sort} running=${running} cells=${cells} onCopied=${onCopied} />
       </tbody>
     </table>
   </section>`;
@@ -1262,15 +1297,18 @@ function passMix(nodes) {
     .map(([node, count]) => node + " ×" + count);
 }
 
-function ItemRow({ name, dim, cls, passes, time_s, row, data, outcome, open, toggle }) {
+function ItemRow({ name, dim, cls, passes, time_s, row, data, outcome, open, toggle, running = null, autoExpand = false, onCopied = null }) {
   const { total } = data.items;
   const key = "item:" + name;
   const steps = row.flows || [];
-  const expanded = open.has(key);
+  const has = steps.length > 0 || Boolean(running);
+  const expanded = open.has(key) !== autoExpand;
   const own = { ...data, time_s, cost: { ...data.cost, usd: row.cost_usd, est_usd: row.est_cost_usd } };
   const label = dim ? html`<span class="dim">${name}</span>` : name;
+  const cells = { before: 1, after: 4, outcome: true, session: "after" };
+  const deeper = Boolean(running) && steps.some((step) => holdsRunning(step, running));
   return html`<tr class=${cls}>
-      <td>${steps.length
+      <td>${has
         ? html`<button type="button" class="ch-btn" aria-expanded=${expanded ? "true" : "false"} aria-label=${(expanded ? "Collapse " : "Expand ") + name} onClick=${() => toggle(key)}>
             <span class="ch" aria-hidden="true">${expanded ? "▾" : "▸"}</span>${label}
           </button>`
@@ -1282,16 +1320,32 @@ function ItemRow({ name, dim, cls, passes, time_s, row, data, outcome, open, tog
       <td>${moneyShare(row, data)}</td>
       <td>${steps.reduce((sum, step) => sum + step.retries, 0)}</td>
       <td>${outcome}</td>
+      <td class="sess"></td>
     </tr>
+    ${expanded && running && !deeper
+      ? html`<${RunningRow} key=${key + "/running"} running=${running} depth=${1} level=${0} before=${1} after=${4} outcome=${true} sessionPos="after" onCopied=${onCopied} />`
+      : null}
     ${expanded
-      ? html`<${FlowRows} rows=${steps} depth=${1} path=${key} open=${open} toggle=${toggle} data=${own} sort="time" running=${null} cells=${{ outcome: true }} />`
+      ? html`<${FlowRows} rows=${steps} depth=${1} level=${0} path=${key} open=${open} toggle=${toggle} data=${own} sort="time" running=${running} cells=${cells} onCopied=${onCopied} />`
       : null}`;
 }
 
-function ItemTable({ data, running, open, toggle }) {
+function ItemTable({ data, running, open, toggle, onCopied }) {
   const { rows, outside, total } = data.items;
   const none = html`<span class="none">—</span>`;
-  const latest = running ? rows.reduce((best, row, i) => (row.last_ts > rows[best].last_ts ? i : best), 0) : -1;
+  const runWorkId = running && running.work_id ? running.work_id : "";
+  const matched = runWorkId ? rows.findIndex((row) => row.work_id === runWorkId) : -1;
+  const latest = running
+    ? matched >= 0
+      ? matched
+      : runWorkId
+        ? -1
+        : rows.length
+          ? rows.reduce((best, row, i) => (row.last_ts > rows[best].last_ts ? i : best), 0)
+          : -1
+    : -1;
+  const liveNew = Boolean(running && runWorkId && matched < 0);
+  const emptyRow = { flows: [], cost_usd: null, est_cost_usd: null };
   return html`<table class="tt" aria-label="Time and cost per work item">
     <thead><tr>
       <th scope="col">Work item › flow › state › node</th>
@@ -1302,11 +1356,17 @@ function ItemTable({ data, running, open, toggle }) {
       <th scope="col">Cost %</th>
       <th scope="col">Retries</th>
       <th scope="col">Outcome</th>
+      <th scope="col" class="sess">Session</th>
     </tr></thead>
     <tbody>
       ${rows.map((row, i) => html`<${ItemRow} key=${row.work_id} name=${row.work_id} cls=${i === latest ? "flow cur" : "flow"} time_s=${row.seconds} row=${row} data=${data} open=${open} toggle=${toggle}
+        running=${i === latest ? running : null} autoExpand=${i === matched} onCopied=${onCopied}
         passes=${html`${row.passes} <span class="dim" title=${passMix(row.nodes).join(", ")}>${passMix(row.nodes)[0].split(" ×")[0]}</span>`} outcome=${itemOutcome(row, i === latest)} />`)}
-      <${ItemRow} name="outside any work item" dim=${true} cls="flow" time_s=${outside.time_s} row=${outside} data=${data} open=${open} toggle=${toggle} passes=${none} outcome=${none} />
+      ${liveNew
+        ? html`<${ItemRow} key=${"live:" + runWorkId} name=${runWorkId} cls="flow cur" time_s=${0} row=${emptyRow} data=${data} open=${open} toggle=${toggle}
+            running=${running} autoExpand=${true} onCopied=${onCopied} passes=${none} outcome=${itemOutcome({}, true)} />`
+        : null}
+      <${ItemRow} name="outside any work item" dim=${true} cls="flow" time_s=${outside.time_s} row=${outside} data=${data} open=${open} toggle=${toggle} passes=${none} outcome=${none} onCopied=${onCopied} />
       <tr class="workflow">
         <td><span class="ch" aria-hidden="true"></span>Total</td>
         <td>${none}</td>
@@ -1316,6 +1376,7 @@ function ItemTable({ data, running, open, toggle }) {
         <td>${moneyShare(total, data)}</td>
         <td>${data.flows.reduce((sum, row) => sum + row.retries, 0)}</td>
         <td>${none}</td>
+        <td class="sess"></td>
       </tr>
     </tbody>
   </table>`;
@@ -1324,6 +1385,14 @@ function ItemTable({ data, running, open, toggle }) {
 function Breakdown({ data, running, finished }) {
   const { breakdown } = useStore();
   const [open, setOpen] = useState(() => new Set());
+  const [copyNote, setCopyNote] = useState({ text: "", failed: false });
+  const copyTimer = useRef(0);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const onCopied = (text, failed) => {
+    setCopyNote({ text, failed });
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopyNote({ text: "", failed: false }), 4000);
+  };
   const toggle = (key) => {
     const next = new Set(open);
     if (next.has(key)) next.delete(key);
@@ -1333,13 +1402,16 @@ function Breakdown({ data, running, finished }) {
   const hasItems = Boolean(data.items);
   const view = breakdown.view === "item" && !hasItems ? "flow" : breakdown.view;
   const head = html`<${BreakdownHead} view=${view} sort=${breakdown.sort} hasItems=${hasItems} finished=${finished} />`;
+  const status = copyNote.text
+    ? html`<span class=${copyNote.failed ? "copy-note bad" : "copy-note"} role="status">${copyNote.text}</span>`
+    : null;
   if (view === "node") {
     return html`<section>${head}<${NodeTable} data=${data} running=${running} sort=${breakdown.sort} /></section>`;
   }
   if (view === "item") {
-    return html`<section>${head}<${ItemTable} data=${data} running=${running} open=${open} toggle=${toggle} /></section>`;
+    return html`<section>${head}${status}<${ItemTable} data=${data} running=${running} open=${open} toggle=${toggle} onCopied=${onCopied} /></section>`;
   }
-  return html`<${FlowTree} data=${data} running=${running} finished=${finished} sort=${breakdown.sort} open=${open} toggle=${toggle} head=${head} />`;
+  return html`<${FlowTree} data=${data} running=${running} finished=${finished} sort=${breakdown.sort} open=${open} toggle=${toggle} head=${head} status=${status} onCopied=${onCopied} />`;
 }
 
 let overviewSeq = 0;

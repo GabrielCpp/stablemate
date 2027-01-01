@@ -18,11 +18,7 @@ def _is_turn(span: dict[str, Any]) -> bool:
 
 
 def _is_node(span: dict[str, Any]) -> bool:
-    return (
-        not span["attrs"].get("workhorse.span_kind")
-        and not _is_turn(span)
-        and not span["name"].startswith("run:")
-    )
+    return not span["attrs"].get("workhorse.span_kind") and not _is_turn(span) and not span["name"].startswith("run:")
 
 
 def _is_infra(span: dict[str, Any]) -> bool:
@@ -65,14 +61,25 @@ class _Flow:
         self.states: dict[str, _State] = defaultdict(_State)
 
 
+def _session_ids(turns: list[dict[str, Any]]) -> list[str]:
+    ordered = sorted(
+        turns,
+        key=lambda t: (float(t.get("start_ts") or 0.0), float(t.get("end_ts") or 0.0), str(t.get("span_id") or "")),
+    )
+    seen: list[str] = []
+    for turn in ordered:
+        sid = str((turn.get("attrs") or {}).get("session.id") or "").strip()
+        if sid and sid not in seen:
+            seen.append(sid)
+    return seen
+
+
 def _node_row(name: str, acc: _Node) -> dict[str, Any]:
     turns = acc.turns
     costs = [t["profile_cost_usd"] for t in turns if t["profile_cost_usd"] is not None]
     estimates = [t["est_cost_usd"] for t in turns if t.get("est_cost_usd") is not None]
     groups = {(t["trace_id"], t["parent_id"] or t["span_id"]) for t in turns}
-    orphan_groups = {
-        group for group in groups if group[1] not in acc.span_ids
-    }
+    orphan_groups = {group for group in groups if group[1] not in acc.span_ids}
     visits = len(acc.span_ids) + len(orphan_groups)
     seconds = sum(_seconds(t) for t in turns) if turns else acc.node_seconds
     samples = [_seconds(t) for t in turns] if turns else acc.step_seconds
@@ -90,6 +97,7 @@ def _node_row(name: str, acc: _Node) -> dict[str, Any]:
         "est_cost_usd": sum(estimates) if estimates else None,
         "output_tokens": sum(t["profile_output_tokens"] or 0 for t in turns),
         "retries": len(turns) - len(groups),
+        "session_ids": _session_ids(turns),
         "children": [],
     }
 
@@ -131,11 +139,7 @@ def _flow_row(flow: _Flow) -> dict[str, Any]:
 
 
 def _containers(spans: list[dict[str, Any]]) -> set[str]:
-    return {
-        span["parent_id"]
-        for span in spans
-        if span["parent_id"] and (_is_state(span) or _is_node(span))
-    }
+    return {span["parent_id"] for span in spans if span["parent_id"] and (_is_state(span) or _is_node(span))}
 
 
 def _ancestry(item: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
@@ -287,26 +291,18 @@ def node_breakdown(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             return
         found = merged.get(row["node"])
         if found is None:
-            merged[row["node"]] = {
-                key: row.get(key)
-                for key in (
-                    "node", "visits", "time_s", "samples", "longest_s", "turns",
-                    "cost_turns", "cost_usd", "est_cost_usd", "output_tokens", "retries",
-                )
-            }
+            keys = (
+                "node", "visits", "time_s", "samples", "longest_s", "turns",
+                "cost_turns", "cost_usd", "est_cost_usd", "output_tokens", "retries",
+            )
+            merged[row["node"]] = {key: row.get(key) for key in keys}
             return
-        found["visits"] += row["visits"]
-        found["time_s"] += row["time_s"]
-        found["samples"] += row["samples"]
+        for key in ("visits", "time_s", "samples", "turns", "cost_turns", "output_tokens", "retries"):
+            found[key] += row[key]
         found["longest_s"] = max(found["longest_s"], row["longest_s"])
-        found["turns"] += row["turns"]
-        found["cost_turns"] += row["cost_turns"]
-        found["output_tokens"] += row["output_tokens"]
-        found["retries"] += row["retries"]
-        if row["cost_usd"] is not None:
-            found["cost_usd"] = (found["cost_usd"] or 0.0) + row["cost_usd"]
-        if row.get("est_cost_usd") is not None:
-            found["est_cost_usd"] = (found["est_cost_usd"] or 0.0) + row["est_cost_usd"]
+        for key in ("cost_usd", "est_cost_usd"):
+            if row.get(key) is not None:
+                found[key] = (found[key] or 0.0) + row[key]
 
     for row in rows:
         walk(row)
@@ -344,13 +340,10 @@ def _numbered(spans: list[dict[str, Any]]) -> tuple[dict[str, tuple[str, int, bo
     for (work, name), ids in seen_in.items():
         for number, container in enumerate(sorted(ids, key=lambda one: order[one]), start=1):
             rank[(work, container)] = number
-    found = {
-        key: (by_container[container]["node"], rank[(work, container)], False)
-        for key, (work, container) in where.items()
-    }
+    found = {key: (by_container[c]["node"], rank[(work, c)], False) for key, (work, c) in where.items()}
     statuses = {
-        (work, by_container[container]["node"], number): str(by_container[container].get("status") or "")
-        for (work, container), number in rank.items()
+        (work, by_container[c]["node"], num): str(by_container[c].get("status") or "")
+        for (work, c), num in rank.items()
     }
     for original in spans:
         key = original["span_id"]

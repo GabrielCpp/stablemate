@@ -567,6 +567,10 @@ dl.facts dd { margin:0; font-family:var(--mono); font-size:11.5px; color:var(--t
 table.tt { width:100%; border-collapse:collapse; font-size:12px; }
 .tt th { text-align:right; font-weight:400; font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:var(--text-2); padding:3px 8px; border-bottom:1px solid var(--border); white-space:nowrap; position:sticky; top:0; background:var(--bg-1); }
 .tt th:first-child, .tt td:first-child { text-align:left; }
+.tt th.sess, .tt td.sess { text-align:left; }
+.sess-list { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.sess-item { display:inline-flex; align-items:center; gap:2px; }
+.sess-id { font-family:var(--mono); font-size:11px; max-width:16ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:bottom; }
 .tt td { padding:3px 8px; border-bottom:1px solid var(--bg-2); text-align:right; font-family:var(--mono); font-size:11.5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .tt tr.flow > td, .tt tr.workflow > td, .tt tr.unfinished > td { color:var(--text-0); }
 .tt tr.state > td { color:var(--text-1); }

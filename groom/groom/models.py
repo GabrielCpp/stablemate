@@ -108,10 +108,12 @@ class RunTelemetry:
     current_node: str = ""
     current_flow: str = ""
     current_state: str = ""
+    current_work_id: str = ""
     node_elapsed_s: float = 0.0
     turn_idle_s: float = 0.0
     turn_active: bool | None = None
     turn_elapsed_s: float = 0.0
+    turn_session_id: str = ""
     wait_kind: str = ""
     wait_id: str = ""
     wait_elapsed_s: float = 0.0
