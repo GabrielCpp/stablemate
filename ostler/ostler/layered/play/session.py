@@ -97,8 +97,7 @@ class Session:
         for asked in self.steps():
             if len(self.played.findings) >= ENOUGH:
                 break
-            if self.wanted(asked.entry) or cases.adds(self.ns, asked.entry):
-                self.step(asked)
+            self.step(asked)
         self.on_pages(only)
         self.without_store(only)
         self.around_the_run("stops")
@@ -178,18 +177,20 @@ class Session:
 
     def steps(self) -> Iterator[Asked]:
         """Reads on an empty app, then what adds, then the rest, and what deletes at the end."""
+        targets = [entry for entry in self.entries if self.wanted(entry)]
+        chosen = [entry for entry in targets if entry not in self.apart]
         changing = [entry for entry in self.entries if entry not in self.apart and cases.changes(self.ns, entry)]
-        adding = [entry for entry in changing if cases.adds(self.ns, entry)]
+        adding = [entry for entry in changing if cases.adds(self.ns, entry) and (self.wanted(entry) or any(cases.meets(self.ns, entry, target) for target in targets))]
         adding.sort(key=lambda entry: entry.on.name != "command")
-        deleting = [entry for entry in changing if cases.deletes(self.ns, entry) and entry not in adding]
-        for entry in self.looks:
+        deleting = [entry for entry in chosen if cases.deletes(self.ns, entry) and entry not in adding]
+        for entry in (one for one in self.looks if self.wanted(one)):
             yield from self.plain(entry, "on an empty app")
         for entry in adding:
             yield from self.plain(entry)
             yield from self.plain(entry, "again")
-        for entry in adding:
+        for entry in (one for one in adding if self.wanted(one)):
             yield from self.varied(entry)
-        for entry in (one for one in self.entries if one not in adding and one not in deleting and one not in self.apart):
+        for entry in (one for one in chosen if one not in adding and one not in deleting):
             if entry.address == ANYTHING_ELSE:
                 yield from self.elsewhere(entry)
             else:
@@ -199,13 +200,14 @@ class Session:
             yield from self.plain(entry)
             yield from self.varied(entry)
         told: set[Any] = set()
-        for entry in (one for one in self.entries if one not in self.apart):
+        for entry in chosen:
             for move, answer in self.answers(entry):
                 if (move, answer) in told and move not in dict(cases.outside(self.ns, core_of(entry))):
                     continue
                 told.add((move, answer))
                 if cases.changes(self.ns, entry):
-                    for one in adding[-1:]:
+                    refills = [one for one in adding if cases.meets(self.ns, one, entry)] if self.only else adding
+                    for one in refills[-1:]:
                         yield from self.plain(one, "to have one more")
                 why = f"when {move.__name__} " + ("gets no answer" if answer is None else f"answers {answer}")
                 uses = self.elsewhere(entry) if entry.address == ANYTHING_ELSE else self.plain(entry)

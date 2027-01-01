@@ -7,7 +7,7 @@ from typing import Any
 
 from ostler import words
 from ostler.layered import walking, wiring
-from ostler.layered.links import core_of, root
+from ostler.layered.links import core_of, held_runs, root
 from ostler.layered.play.asking import LEFT_OUT, TYPED, WHOLE, Asked, fits, named_in_body, place_name, taken_in
 from ostler.layered.play.draws import COUNTED_FROM, Unsaid, fitting
 from ostler.layered.play.expecting import arounds
@@ -367,8 +367,8 @@ def changes(ns: dict[str, Any], entry: Any) -> bool:
 def meets(ns: dict[str, Any], entry: Any, look: Any) -> bool:
     """Whether a read uses a place that an entry changes, one inside it, or one that holds it."""
     changed = {move.to for move in moves(ns, entry) if move.does not in walking.LOOKS}
-    cores = [core_of(look), *(gate for gate, _ in wiring.gates(ns, look))]
-    used = {move.to for core in cores for move in walking.moves(core, ns) if hasattr(move, "does")}
+    cores = [core_of(look), *(way.core for way in held_runs(look)), *(gate for gate, _ in wiring.gates(ns, look))]
+    used = {move.to for core in cores if core is not None for move in walking.moves(core, ns) if hasattr(move, "does")}
     return any(one in held_in(other) or other in held_in(one) for one in changed for other in used)
 
 

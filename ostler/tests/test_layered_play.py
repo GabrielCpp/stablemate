@@ -38,6 +38,74 @@ def test_a_play_of_one_entry_only_fills_the_app_with_the_others():
     assert one.steps["call"] * 2 < whole.steps["call"]
 
 
+def test_a_play_of_one_entry_skips_unrelated_adding_entries_and_keeps_screen_fillers():
+    book = checking.opened(CRUD)
+    tag = type("Tag", (words.Record,), {"id": words.Field(str)})
+    tags_table = type("TagsTable", (words.Place,), {"at": words.At(words.store), "holds": tag})
+    add_tag_row = type(
+        "AddTagRow",
+        (words.Move,),
+        {
+            "to": tags_table,
+            "does": "add",
+            "within": "5 seconds",
+            "changes": tag,
+            "gives": {"rows": tag},
+            "answers": {"added": words.ours, None: "refused"},
+        },
+    )
+    added = type("TagAdded", (words.Result,), {})
+
+    class AddTag(words.Core):
+        results = (added,)
+
+        def run(self):
+            yield add_tag_row()
+            return added()
+
+    post_tag = type(
+        "PostTag",
+        (words.Entry,),
+        {
+            "on": words.call,
+            "address": "POST /tags",
+            "open_to": "everyone",
+            "runs": AddTag,
+            "answers": {added: words.Shows(words.call, status=201)},
+        },
+    )
+    notes_page = type(
+        "NotesPage",
+        (words.Screen,),
+        {
+            "address": "/notes",
+            "open_to": "everyone",
+            "items": words.Loads(book["GetNotes"].runs, overlap="newest"),
+            "layout": words.Column(),
+        },
+    )
+    book["Tag"] = tag
+    book["TagsTable"] = tags_table
+    book["AddTagRow"] = add_tag_row
+    book["TagAdded"] = added
+    book["AddTag"] = AddTag
+    book["PostTag"] = post_tag
+    book["NotesPage"] = notes_page
+    book["CrudService"].entries = (*book["CrudService"].entries, post_tag, notes_page)
+
+    session = Session(book, CRUD, CrudApp(""))
+    session.only = ["GetNote"]
+    seen_for_get = {asked.entry.__name__ for asked in session.steps()}
+    assert "PostNote" in seen_for_get
+    assert "PostTag" not in seen_for_get
+
+    page_session = Session(book, CRUD, CrudApp(""))
+    page_session.only = ["NotesPage"]
+    seen_for_page = {asked.entry.__name__ for asked in page_session.steps()}
+    assert "PostNote" in seen_for_page
+    assert "PostTag" not in seen_for_page
+
+
 def lent(broken=""):
     return Session(checking.opened(BOOKS / "lender"), BOOKS / "lender", LenderApp(broken)).play()
 
