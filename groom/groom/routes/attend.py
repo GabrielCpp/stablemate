@@ -82,16 +82,12 @@ async def attend_settings_post(data: dict) -> dict | Response:
     has_profile = "profile" in data
     if has_cli:
         raw_cli = data.get("cli")
-        if not isinstance(raw_cli, str):
-            return _refusal("Harness must be a string.", 422)
-        chosen_cli = raw_cli.strip().lower()
+        chosen_cli = "" if raw_cli is None else str(raw_cli).strip().lower()
     else:
         chosen_cli = current.cli
     if has_profile:
         raw_profile = data.get("profile")
-        if not isinstance(raw_profile, str):
-            return _refusal("Profile must be a string.", 422)
-        chosen_profile = raw_profile.strip()
+        chosen_profile = "" if raw_profile is None else str(raw_profile).strip()
     elif has_cli and chosen_cli != current.cli:
         allowed_for_cli = current.profiles.get(chosen_cli, ())
         chosen_profile = current.profile if current.profile in allowed_for_cli else ""
