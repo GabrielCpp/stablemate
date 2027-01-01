@@ -218,7 +218,7 @@ class Stack:
     def _exec_container(self, name: str) -> tuple[str, tuple[str, ...]] | None:
         if name not in self._exec:
             self._exec[name] = start_exec_container(
-                self.project, self.network, name, self.definition(name), self.image(name), PROGRAM_SECONDS,
+                self.project, self.network, name, self.definition(name), self.image(name), PROGRAM_SECONDS, runner=run,
             )
         return self._exec[name]
 
@@ -228,7 +228,7 @@ class Stack:
         if reused is not None and (reused[1] or words):
             container, entry = reused
             try:
-                return exec_in_container(container, entry, words, settings, timeout=PROGRAM_SECONDS, text=text)
+                return exec_in_container(container, entry, words, settings, timeout=PROGRAM_SECONDS, text=text, runner=run)
             except subprocess.TimeoutExpired as late:
                 self._exec.pop(name, None)
                 run(["docker", "rm", "-f", "-v", container])
@@ -252,7 +252,7 @@ class Stack:
         """Starts a program that is expected to keep running. Gives what it said when it stops within `seconds`."""
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
-        return run_open_container(f"{self.project}-{name}-run-{label}", command, seconds=seconds)
+        return run_open_container(f"{self.project}-{name}-run-{label}", command, seconds=seconds, runner=run)
 
     def _called(self, container: str) -> str:
         inside = container.removeprefix(f"{self.project}-")

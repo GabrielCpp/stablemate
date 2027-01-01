@@ -6,7 +6,7 @@ import json
 import secrets
 import shlex
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,6 +27,7 @@ def run(command: Sequence[str], *, timeout: float = 120, text: str | None = None
 
 def start_exec_container(
     project: str, network: str, name: str, told: Mapping[str, Any], image: str, timeout: float,
+    *, runner: Callable[..., Ran] = run,
 ) -> tuple[str, tuple[str, ...]] | None:
     container = f"{project}-{name}-exec-{secrets.token_hex(4)}"
     start = ["docker", "run", "--detach", "--network", network, "--name", container]
@@ -34,31 +35,32 @@ def start_exec_container(
         start += ["--volume", volume]
     start += ["--entrypoint", "sh", image, "-c", "trap 'exit 0' TERM; while :; do sleep 60; done"]
     try:
-        started = run(start, timeout=timeout)
+        started = runner(start, timeout=timeout)
     except subprocess.TimeoutExpired as late:
-        run(["docker", "rm", "-f", "-v", container])
+        runner(["docker", "rm", "-f", "-v", container])
         raise StackError(f"{name} had not started after {timeout} seconds") from late
     if not started or started.code:
-        run(["docker", "rm", "-f", "-v", container])
+        runner(["docker", "rm", "-f", "-v", container])
         return None
     opens = told.get("entrypoint") or ()
     if opens:
         entry = tuple(shlex.split(opens) if isinstance(opens, str) else opens)
     else:
-        inspected = run(["docker", "image", "inspect", "--format", "{{json .Config.Entrypoint}}", image])
+        inspected = runner(["docker", "image", "inspect", "--format", "{{json .Config.Entrypoint}}", image])
         parsed = json.loads(inspected.out) if inspected and not inspected.code and inspected.out.strip() else None
         entry = tuple(parsed) if isinstance(parsed, list) else ()
     return (container, entry)
 
 
 def exec_in_container(
-    container: str, entry: tuple[str, ...], words: Sequence[str], settings: Mapping[str, str], *, timeout: float, text: str = "",
+    container: str, entry: tuple[str, ...], words: Sequence[str], settings: Mapping[str, str],
+    *, timeout: float, text: str = "", runner: Callable[..., Ran] = run,
 ) -> Ran:
     command = ["docker", "exec", *(["--interactive"] if text else [])]
     for key, value in settings.items():
         command += ["--env", f"{key}={value}"]
     command += [container, *entry, *words]
-    return run(command, timeout=timeout, text=text or None)
+    return runner(command, timeout=timeout, text=text or None)
 
 
 def program_command(
@@ -75,13 +77,15 @@ def program_command(
     return [*command, *(("--entrypoint", first) if first else ()), image, *rest, *words]
 
 
-def run_open_container(container: str, command: Sequence[str], *, seconds: float) -> Ran | None:
-    run([*command[:2], "--detach", *command[2:]])
+def run_open_container(
+    container: str, command: Sequence[str], *, seconds: float, runner: Callable[..., Ran] = run,
+) -> Ran | None:
+    runner([*command[:2], "--detach", *command[2:]])
     try:
-        code = run(["docker", "wait", container], timeout=seconds).out.strip()
-        told = run(["docker", "logs", container])
+        code = runner(["docker", "wait", container], timeout=seconds).out.strip()
+        told = runner(["docker", "logs", container])
         return Ran(int(code), told.out, told.err)
     except subprocess.TimeoutExpired:
         return None
     finally:
-        run(["docker", "rm", "-f", "-v", container])
+        runner(["docker", "rm", "-f", "-v", container])
