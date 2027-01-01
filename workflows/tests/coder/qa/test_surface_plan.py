@@ -157,7 +157,7 @@ def test_journey_qa_fails_to_refix_when_proof_is_missing(
         direct_only=[],
         direct_journeys=[],
     )
-    book(plans={"services.api": report})
+    book(plans={"services.api": report}, emit_proof=False)
 
     result = drive_flow(_flow(), env(), _Agent(lane))
 
