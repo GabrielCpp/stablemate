@@ -51,6 +51,26 @@ def _kill_process_group(proc: subprocess.Popen, sig: int = getattr(signal, "SIGK
             pass
 
 
+def _reap_process_group(proc: subprocess.Popen[str], clock: Clock) -> None:
+    if proc.poll() is not None:
+        return
+    _kill_process_group(proc)
+    interrupted: KeyboardInterrupt | None = None
+    deadline = clock.monotonic() + 5
+    while proc.poll() is None:
+        remaining = deadline - clock.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            proc.wait(timeout=remaining)
+        except KeyboardInterrupt as exc:
+            interrupted = exc
+        except subprocess.TimeoutExpired:
+            break
+    if interrupted is not None:
+        raise interrupted
+
+
 class ActiveProcess:
     """The agent subprocess currently being streamed, and the lock guarding it."""
 
@@ -447,12 +467,7 @@ class ProcessSupervisor:
             if watchdog is not None:
                 watchdog.cancel()
             self.active.clear()
-            if proc.poll() is None:
-                _kill_process_group(proc)
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
+            _reap_process_group(proc, self.clock)
             if proc.poll() is not None:
                 pgids.release(proc.pid)
             for pipe in filter(None, (proc.stdout, proc.stdin)):

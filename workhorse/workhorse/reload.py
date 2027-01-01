@@ -51,6 +51,7 @@ def cut_requested() -> Request | None:
 def cut_by(request: Request | None) -> Request | None:
     """The same policy, for the request that ended a wait."""
     if request is not None and request.action == control.STOP:
+        control.armed().heard()
         raise KeyboardInterrupt("stop requested")
     return request
 
