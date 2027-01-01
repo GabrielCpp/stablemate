@@ -12,6 +12,12 @@ from ostler.finding import Finding
 from ostler.model import Graph, Milestone
 
 _LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
+_MD_LINK_FULL_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_INLINE_CODE_RE = re.compile(r"`[^`]+`")
+_USE_CASE_CODE_RE = re.compile(r"\b((?:[A-Z]+-)?U\d+)\b")
+_BARE_UC_LABEL_RE = re.compile(r"^\s*((?:[A-Z]+-)?U\d+)\.?\s*$")
+_HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
+_SLUG_STRIP_RE = re.compile(r"[^a-z0-9\s-]")
 _CONTRACT_ITEM_RE = re.compile(r"^### `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`\s*$")
 _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 _SYSTEM_PARTS_RE = re.compile(r"^##\s+Parts\s*$", re.MULTILINE)
@@ -207,6 +213,71 @@ def _rel_display(path: Path, base: Path) -> str:
         return path.resolve().as_posix()
 
 
+def _heading_anchors(page: Path) -> set[str]:
+    """GitHub-style heading anchors defined in *page*."""
+    anchors: set[str] = set()
+    fenced = False
+    for line in page.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if hit := _HEADING_RE.match(line):
+            slug = _SLUG_STRIP_RE.sub("", hit.group(1).strip().lower()).strip()
+            slug = re.sub(r"\s+", "-", slug)
+            if slug:
+                anchors.add(slug)
+    return anchors
+
+
+def check_manual_use_case_links(manual: Path, *, base: Path | None = None) -> list[str]:
+    """Refuse bare `U<n>` mentions, uncaptioned `[U<n>](...)` links, or broken anchors in *manual*."""
+    resolved = manual.resolve()
+    rel = _rel_display(resolved, base or resolved.parent)
+    issues: list[str] = []
+    lines = resolved.read_text(encoding="utf-8").splitlines()
+    in_frontmatter = bool(lines and lines[0].strip() == "---")
+    fenced = False
+    anchor_cache: dict[Path, set[str]] = {}
+
+    for lineno, line in enumerate(lines, 1):
+        if lineno == 1 and in_frontmatter:
+            continue
+        if in_frontmatter:
+            if line.strip() == "---":
+                in_frontmatter = False
+            continue
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced or line.lstrip().startswith("#"):
+            continue
+
+        for match in _MD_LINK_FULL_RE.finditer(line):
+            label, href = match.group(1), match.group(2)
+            if bare := _BARE_UC_LABEL_RE.match(label):
+                code = bare.group(1)
+                issues.append(
+                    f"{rel}:{lineno}: link `[{label}]({href})` must include a descriptive caption telling the reader what `{code}` is"
+                )
+            if "#" in href and not href.startswith(("http://", "https://", "mailto:", "file://")):
+                file_part, anchor = href.split("#", 1)
+                target = resolved if not file_part else (resolved.parent / file_part).resolve()
+                if target.is_file() and target.suffix == ".md":
+                    anchors = anchor_cache.setdefault(target, _heading_anchors(target))
+                    if anchor.lower() not in anchors:
+                        issues.append(f"{rel}:{lineno}: link anchor `{href}` matches no heading in `{target.name}`")
+
+        plain = _INLINE_CODE_RE.sub(" ", _MD_LINK_FULL_RE.sub(" ", line))
+        for code in dict.fromkeys(_USE_CASE_CODE_RE.findall(plain)):
+            issues.append(
+                f"{rel}:{lineno}: bare use-case reference `{code}` must be a Markdown link with a descriptive caption "
+                f"(e.g. `[{code}. <caption text>](<manual>.md#<anchor>)`)"
+            )
+    return issues
+
+
 def _crawl(root: Path) -> tuple[set[Path], dict[Path, set[Path]], dict[Path, set[Path]], list[set[Path]], list[str]]:
     visited: set[Path] = set()
     outgoing: dict[Path, set[Path]] = {}
@@ -267,6 +338,9 @@ def check_docs_from_root(
         )
 
     visited, outgoing, incoming, rows, errors = _crawl(resolved_root)
+    for page in sorted(visited):
+        if _is_manual(page):
+            errors.extend(check_manual_use_case_links(page, base=display_base))
     system_roots = {p for p in visited if _is_system_root(p)}
     if _is_system_root(resolved_root):
         system_roots.add(resolved_root)

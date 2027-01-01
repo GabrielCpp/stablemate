@@ -380,6 +380,12 @@ def validate_target_milestone(graph: Graph, milestone: Milestone, known_books: s
                 )
     from ostler import milestone_docs
 
+    for manual in manuals:
+        rel = _rel(graph, manual)
+        for issue in milestone_docs.check_manual_use_case_links(manual, base=graph.root):
+            findings.append(
+                Finding("error", "milestone-manual-bare-use-case", issue, path=rel, line=1, ref=manual.stem)
+            )
     findings.extend(milestone_docs.doctor_findings(graph, milestone))
     return findings
 
