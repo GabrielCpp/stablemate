@@ -113,13 +113,11 @@ class SessionRecorder:
             return
         page_scenarios = [sid for sid, info in self._recorded.items() if info["target"] == "page"]
         if video_path is not None and video_path.is_file():
-            try:
-                rel = video_path.resolve().relative_to(self.recorder.spec_dir.resolve()).as_posix()
-            except ValueError:
-                rel = str(video_path)
-            self.recorder.append({"kind": "video", "target": "page", "path": rel})
-            for sid in page_scenarios:
-                self.recorder.register_artifact(video_path, kind="video", scenario=sid, target="page")
+            if page_scenarios:
+                for sid in page_scenarios:
+                    self.recorder.register_artifact(video_path, kind="video", scenario=sid, target="page")
+            else:
+                self.recorder.register_artifact(video_path, kind="video", target="page")
         if trace_path is not None and trace_path.is_file():
             for sid in page_scenarios:
                 self.recorder.register_artifact(trace_path, kind="playwright-trace", scenario=sid, target="page")

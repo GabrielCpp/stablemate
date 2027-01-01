@@ -157,11 +157,6 @@ class ServiceBookQaRecorder:
             )
         elif target in ("page", "mobile", "desktop"):
             if video is not None and video.is_file():
-                try:
-                    rel = video.resolve().relative_to(self.spec_dir.resolve()).as_posix()
-                except ValueError:
-                    rel = str(video)
-                self.session.append({"kind": "video", "target": target, "path": rel})
                 self.session.register_artifact(video, kind="video", scenario=scenario_id, target=target)
             if target == "page" and trace is not None and trace.is_file():
                 self.session.register_artifact(trace, kind="playwright-trace", scenario=scenario_id, target=target)

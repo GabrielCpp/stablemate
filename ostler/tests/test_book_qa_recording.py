@@ -70,4 +70,19 @@ def test_book_qa_recorder_emits_page_and_call_proof_and_appends(tmp_path: Path) 
             kinds_by_scenario.setdefault(rec["scenario"], set()).add(rec["kind"])
     assert "http-trace" in kinds_by_scenario["services.api.CreateReport"]
     assert {"video", "playwright-trace", "screenshot"} <= kinds_by_scenario["services.web.EditReport"]
-    assert (spec_dir / "qa-report.md").is_file()
+
+    video_records = [rec for rec in records if rec.get("kind") == "video"]
+    assert len(video_records) == 1
+    assert video_records[0]["scenario"] == "services.web.EditReport"
+    video_rel = video_records[0]["path"]
+
+    manifest = json.loads((spec_dir / "qa" / "run-manifest.json").read_text(encoding="utf-8"))
+    manifest_videos = [item["path"] for item in manifest["artifacts"] if item["kind"] == "video"]
+    assert manifest_videos == [video_rel]
+
+    report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
+    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`page`) |")]
+    assert len(recording_rows) == 1
+    assert video_rel in recording_rows[0]
+    scenarios_section = report_md.split("## Scenarios, step by step", 1)[1]
+    assert f"({video_rel})" in scenarios_section

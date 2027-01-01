@@ -423,3 +423,46 @@ def test_an_unstamped_step_or_an_unrecorded_target_has_no_place(tmp_path: Path) 
     assert "| Frames |" in render_report(data)
     data = build_report(_spec(tmp_path, log=_stamped_log()))
     assert "| Frames |" not in render_report(data)
+
+
+def test_build_report_deduplicates_recordings_by_path_preserving_order_and_metadata(tmp_path: Path) -> None:
+    log = [
+        _start(),
+        _scenario_start("s1", "ac:1", target="page"),
+        _assert("s1", 1, "first page ok", "ac:1"),
+        _scenario_stop("s1", assertions=1, failures=0),
+        _scenario_start("s2", "ac:2", target="page"),
+        _assert("s2", 1, "second page ok", "ac:2"),
+        _scenario_stop("s2", assertions=1, failures=0),
+        {"kind": "video", "target": "page", "path": "qa/videos/shared.webm"},
+        {
+            "kind": "video",
+            "target": "page",
+            "path": "qa/videos/shared.webm",
+            "scenario": "s1",
+            "durationSeconds": 12.0,
+            "width": 1280,
+            "height": 720,
+            "actionStartOffsetMs": 1000,
+            "actionEndOffsetMs": 13000,
+        },
+        {"kind": "video", "target": "page", "path": "qa/videos/shared.webm", "scenario": "s2"},
+        {"kind": "video", "target": "mobile", "path": "qa/videos/other.mp4", "scenario": "s3"},
+        _stop(),
+    ]
+    data = build_report(_spec(tmp_path, log=log))
+    assert [r["path"] for r in data["recordings"]] == ["qa/videos/shared.webm", "qa/videos/other.mp4"]
+    shared = data["recordings"][0]
+    assert shared["target"] == "page"
+    assert shared["durationSeconds"] == 12.0
+    assert shared["width"] == 1280
+    assert shared["height"] == 720
+    assert shared["actionStartOffsetMs"] == 1000
+    assert shared["actionEndOffsetMs"] == 13000
+
+    text = render_report(data)
+    page_rows = [line for line in text.splitlines() if line.startswith("| Recording (`page`) |")]
+    mobile_rows = [line for line in text.splitlines() if line.startswith("| Recording (`mobile`) |")]
+    assert len(page_rows) == 1
+    assert len(mobile_rows) == 1
+    assert "1280×720 12s" in page_rows[0]
