@@ -138,6 +138,13 @@ class AttendTable(Section):
         env="GROOM_ATTEND_CLI",
         precedence="this key, then the environment variable, then `claude`",
     )
+    profile: str = setting(
+        "",
+        description="Optional named profile from `[profiles]` for the attendant, matching `cli`.",
+        examples=["claude-fast"],
+        env="GROOM_ATTEND_PROFILE",
+        precedence="this key, then the environment variable, then empty (harness default)",
+    )
     deny: list[str] = setting(
         factory=list,
         description="Gate kinds the attendant must leave to a person, lowercased. The environment variable holds the same list, comma separated.",
