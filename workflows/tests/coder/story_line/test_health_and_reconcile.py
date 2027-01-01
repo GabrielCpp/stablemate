@@ -133,7 +133,7 @@ def test_pause_parks_once_reconciles_amended_worklist_preserving_done_and_never_
         path.write_text(apply_answer(text, "amended milestone"), encoding="utf-8")
 
     with patch.object(pyflow_park, "wait_for_answer", amend_during_gate):
-        result = drive_flow(Coder(pause=True), run_env, _Agent())
+        result = drive_flow(Coder(pause="true"), run_env, _Agent())
 
     assert result.status == "skipped"
     assert len(gates_seen) == 1, "pause=True must park exactly once and never infinite-loop"
@@ -161,7 +161,7 @@ def test_reconcile_sync_fast_forwards_artifacts_trunk_and_rebases_book_worktree(
 
     ws = lay_out(tmp_path, git)
     bare = tmp_path / "artifacts-origin.git"
-    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     git(ws.artifacts, "remote", "add", "origin", str(bare))
     git(ws.artifacts, "push", "-q", "origin", "main")
     trees = cut_run_worktrees(ws, tmp_path / "trees", "milestone/MS-0001", git)
@@ -198,7 +198,7 @@ def test_reconcile_sync_refuses_diverged_local_trunk_without_losing_commit(
 
     ws = lay_out(tmp_path, git)
     bare = tmp_path / "artifacts-origin.git"
-    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     git(ws.artifacts, "remote", "add", "origin", str(bare))
     git(ws.artifacts, "push", "-q", "origin", "main")
 

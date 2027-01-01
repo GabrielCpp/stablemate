@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from workhorse.pyflow import NodeNotRunError
 from workhorse_workflows.coder.dev import dev as dev_module
 from workhorse_workflows.coder.dev.dev import Dev
 from workhorse_workflows.coder.qa.nodes import covered_services
@@ -27,7 +28,11 @@ def _record(monkeypatch: pytest.MonkeyPatch, flow: type) -> list[tuple[tuple[Any
             return CoveredServices(services=["api"])
         return STORY if node is prepare_story else SimpleNamespace()
 
+    def output(_self: Any, node: Any) -> Any:
+        raise NodeNotRunError(node)
+
     monkeypatch.setattr(flow, "call", call)
+    monkeypatch.setattr(flow, "output", output)
     return asked
 
 

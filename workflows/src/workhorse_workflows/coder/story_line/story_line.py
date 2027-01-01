@@ -62,7 +62,7 @@ class Coder(Workflow):
     target_env: Literal["local", "dev"] = "local"
     base_branch: str = ""
     turn_minutes: PositiveInt = TURN_MINUTES
-    pause: str | bool = False
+    pause: str = ""
 
     injects: ClassVar[tuple[str, ...]] = story_folder.RUN_SETTINGS
 

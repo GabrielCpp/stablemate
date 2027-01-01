@@ -25,28 +25,44 @@ digraph StorySplit {
       node [style="filled", fontsize=10];
       f0__write__0 [label="folder_of\nFind the epics folder of the\nmilestone, or the folder of one\nepic.", shape=box, fillcolor=white];
       f0__write__1 [label="dirty_paths\nList every changed or new path of\nthe artifacts folder.", shape=box, fillcolor=white];
-      f0__write__2 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
-      f0__write__3 [label="design_pages\nList the system design pages the\nmilestone links.", shape=box, fillcolor=white];
-      f0__write__4 [label="undelivered\nList each place of the linked pages\nthat no story delivers.", shape=box, fillcolor=white];
-      f0__write__5 [label="AGENT rework-stories.md\nrepair the stories for the defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
-      f0__write__6 [label="AGENT write-stories.md\nwrite every story of one epic\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__write__2 [label="done_story_snapshots\nSnapshot the exact text of every\nDONE story under `epic` so amend\ncannot alter them.", shape=box, fillcolor=white];
+      f0__write__3 [label="read_stories\nRead the stories of an epic, those\nthe turn named first and in its\norder.", shape=box, fillcolor=white];
+      f0__write__4 [label="design_pages\nList the system design pages the\nmilestone links.", shape=box, fillcolor=white];
+      f0__write__5 [label="undelivered\nList each place of the linked pages\nand target folder that no story\ndelivers.", shape=box, fillcolor=white];
+      f0__write__6 [label="AGENT rework-stories.md\nrepair the stories for the defects\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__write__7 [label="AGENT write-stories.md\nwrite every story of one epic\nNEW session each time", shape=note, fillcolor="lightyellow"];
+      f0__write__8 [label="changed_done_stories\nList each DONE story path whose file\nwas deleted or modified since\n`snapshots`.", shape=box, fillcolor=white];
       f0__write__0 -> f0__write__1;
       f0__write__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__write__1 -> f0__write__if0;
-      f0__write__if0 -> f0__write__2 [label="[reworking]", fontsize=9];
-      f0__write__2 -> f0__write__3;
-      f0__write__if0 -> f0__write__3 [label="[else]", fontsize=9];
-      f0__write__3 -> f0__write__4;
+      f0__write__if0 -> f0__write__2 [label="[self.amend]", fontsize=9];
       f0__write__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__write__4 -> f0__write__if1;
-      f0__write__if1 -> f0__write__5 [label="[reworking]", fontsize=9];
-      f0__write__if1 -> f0__write__6 [label="[else]", fontsize=9];
+      f0__write__2 -> f0__write__if1;
+      f0__write__if0 -> f0__write__if1 [label="[else]", fontsize=9];
+      f0__write__if1 -> f0__write__3 [label="[self.defects or self.amend]", fontsize=9];
+      f0__write__3 -> f0__write__4;
+      f0__write__if1 -> f0__write__4 [label="[else]", fontsize=9];
+      f0__write__4 -> f0__write__5;
+      f0__write__if2 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__write__5 -> f0__write__if2;
+      f0__write__if2 -> f0__write__6 [label="[reworking]", fontsize=9];
+      f0__write__if2 -> f0__write__7 [label="[else]", fontsize=9];
+      f0__write__if3 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__write__6 -> f0__write__if3;
+      f0__write__7 -> f0__write__if3;
+      f0__write__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__write__if3 -> f0__write__out0 [label="[stray]", fontsize=9];
+      f0__write__if4 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__write__if3 -> f0__write__if4 [label="[else]", fontsize=9];
+      f0__write__if4 -> f0__write__8 [label="[done_before]", fontsize=9];
+      f0__write__out1 [label="leaves", shape=plaintext, style="", fontsize=9];
+      f0__write__if4 -> f0__write__out1 [label="[else]", fontsize=9];
     }
     f0____end [label="END", shape=doublecircle, fillcolor=gold, width=0.4];
 
     f0____start -> f0__write__0 [lhead=cluster_f0__write];
     f0__commit__1 -> f0____end [label="stories committed", color=darkgoldenrod, ltail=cluster_f0__commit];
-    f0__write__6 -> f0__commit__0 [label="turn done: read the stories", tooltip="order, folder", ltail=cluster_f0__write, lhead=cluster_f0__commit];
+    f0__write__8 -> f0__commit__0 [label="turn done: read the stories", tooltip="order, folder", ltail=cluster_f0__write, lhead=cluster_f0__commit];
   }
 
   subgraph cluster_legend {

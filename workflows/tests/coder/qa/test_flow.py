@@ -29,7 +29,7 @@ from workhorse_workflows.coder.review.review import Review
 from workhorse_workflows.coder.qa.value import StackCopy, StackStatus, StackTarget, StackTornDown
 from workhorse_workflows.coder.run_branch.leftover import digest
 from workhorse_workflows.coder.work_item import Item, Work
-from coder.qa.parked import _Parked, _Resolve
+from coder.qa.parked import _Parked, _Resolve, write_proof
 STORY = "STORY-1"
 EPIC = "EPIC-1"
 LEASE = "lease-1"
@@ -141,20 +141,18 @@ class _Book:
         on_run: Callable[[], None] | None = None,
         outside: tuple[str, ...] = (),
         reports: dict[int, str] | None = None,
+        emit_proof: bool = True,
     ) -> None:
         self.script = {"check": check, "run": run, "verified": verified, "affected": affected, "cells": (0,), "missing": (0,)}
         self.plans, self.reports = plans or {}, reports or {}
         self.stops = stops or {}
         self.on_run = on_run
-        self.outside = outside
+        self.outside, self.emit_proof = outside, emit_proof
         self.timeouts: list[float | None] = []
         self.argv: dict[str, list[list[str]]] = {"check": [], "run": [], "verified": [], "stale": [], "affected": [], "index": [], "cells": [], "missing": []}
-        self.cwds: list[Any] = []
-        self.run_cwds: list[Any] = []
-        self.changed = changed or {}
-        self.stamped = set(stamped)
-        self.pending = pending or {}
-        self.unverified = set(unverified)
+        self.cwds, self.run_cwds = [], []
+        self.changed, self.pending = changed or {}, pending or {}
+        self.stamped, self.unverified = set(stamped), set(unverified)
 
     def __call__(
         self,
@@ -189,6 +187,8 @@ class _Book:
                 return subprocess.CompletedProcess(argv, 1, f"## TIMEOUT {titles[0]}\n\nverdict\n0 pass\nred: journeys\n{named}FAIL  Other\n", "")
         codes = self.script[verb]
         code = codes[min(len(self.argv[verb]), len(codes)) - 1]
+        if verb == "run" and code == 0 and self.emit_proof and "--out" in argv:
+            write_proof(Path(argv[argv.index("--out") + 1]))
         if verb == "affected" and argv[argv.index("affected") + 1] in self.outside:
             return subprocess.CompletedProcess(argv, 0, "the book describes an outside system, nothing to select\n", "")
         if verb == "affected":

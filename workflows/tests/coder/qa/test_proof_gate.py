@@ -94,7 +94,7 @@ def test_qa_play_routes_to_refix_when_layered_run_exits_0_without_proof(
 
     _Agent(lane, built="").build("services/api/service.py", "from ostler.words import about\n")
     report = affected_report(only=["AddTodo"], by_journey=[], direct_only=["AddTodo"], direct_journeys=[])
-    book(plans={"services.api": report})
+    book(plans={"services.api": report}, emit_proof=False)
 
     result = drive_flow(_flow(), env(), _Agent(lane))
 

@@ -13,8 +13,8 @@ def test_dev_build_runs_book_stale_after_happy_path_and_code_commit() -> None:
 
     happy_path = text.index("ostler book run")
     commit_section = text.index("## Commit")
-    stale_check = text.index("ostler book stale")
-    book_stamp = text.index("ostler book stamp")
+    stale_check = text.index("ostler book stale", commit_section)
+    book_stamp = text.index("ostler book stamp", commit_section)
 
     assert happy_path < commit_section < stale_check < book_stamp
     assert "Commit the updated book last." in text

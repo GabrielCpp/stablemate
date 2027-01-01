@@ -42,10 +42,10 @@ def test_code_no_book_names_does_not_hide_a_red_happy_path(two_services: Drive) 
     result, scripted = two_services(plans={"services.api": uncovered}, run=(1,))
 
     assert result.status == "refix", result
-    named, played = result.problems
+    named, *played = result.problems
     assert "ostler book affected services.api" in named and "`src/api.py::build`" in named, named
-    assert "ostler book run" in played, played
-    assert len(scripted.argv["run"]) == 1, scripted.argv["run"]
+    assert len(played) == 2 and all("ostler book run" in item for item in played), played
+    assert len(scripted.argv["run"]) == 2, scripted.argv["run"]
 
 
 def test_a_book_that_does_not_build_does_not_hide_what_the_other_book_lacks(two_services: Drive) -> None:

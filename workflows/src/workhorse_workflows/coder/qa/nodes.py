@@ -283,7 +283,7 @@ def stamp_books_verified(
                     logger.info("the book of %s is not stamped: no story base to tell the story's commits from older ones", module)
                     continue
                 since = ask(_stale_argv(module, app, base), sa.cwd, whole=True)
-                if stamped and since.exit_code == 0:
+                if stamped and since.exit_code == 0 and _stamps_at_verified(root.joinpath(*module.split("."))):
                     continue
                 known = bool(story) or pending.exit_code == 0 if stamped else _entries(pending.output) <= _entries(since.output)
                 if since.exit_code not in (0, STALE_EXIT) or not known:
@@ -321,6 +321,15 @@ def story_base_of(
 def _affected_argv(module: str, app: str, since: str, out: str, story: str = "") -> list[str]:
     return [sys.executable, "-m", "ostler.book", "affected", module, "--app", app,
             *(["--since", since] if since else []), *(["--story", story] if story else []), "--out", out]
+
+
+def _stamps_at_verified(book_dir: Path) -> bool:
+    stamps, verified = book_dir / "STAMPS", book_dir / "VERIFIED"
+    if not stamps.is_file() or not verified.is_file():
+        return True
+    at = verified.read_text(encoding="utf-8").strip()
+    rows = [line.split("\t") for line in stamps.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return all(at.startswith(row[2]) or row[2].startswith(at) for row in rows if len(row) >= 3)
 
 
 def _commits_of(logger: logging.Logger, app: str, story: str, since: str) -> list[str]:

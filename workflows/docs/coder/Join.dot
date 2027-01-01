@@ -22,22 +22,28 @@ digraph Join {
       style="rounded,filled"; fillcolor=lightblue; color=steelblue;
       node [style="filled", fontsize=10];
       f0__play__0 [label="covered_services\nThe story's services that have an\nexecutable book under the book root,\nthen every other service with a book\nwhose app source the change touched.", shape=box, fillcolor=white];
-      f0__play__1 [label="mark_proved\nRecord that the branch owes no play\nin any repository that holds it.", shape=box, fillcolor=white];
-      f0__play__2 [label="stack_target\nThe stack copies this story's QA\nruns against: one per stack its\nservices' books sit beside.", shape=box, fillcolor=white];
-      f0__play__3 [label="ensure_stack\nBring up each stack copy the run\nholds, or adopt one already serving,\nand stop at the first that fails.", shape=box, fillcolor=white];
-      f0__play__4 [label="play_branch\nPlay everything the whole branch\naffects at *tips*. A reading of the\nsame tips is read back, and a play\nthat gave none is played again.", shape=box, fillcolor=white];
-      f0__play__5 [label="release_copy\nTear down this run's copies of a\nper-run stack, so the next pass\nbuilds the code it QAs.", shape=box, fillcolor=white];
+      f0__play__1 [label="stack_target\nThe stack copies this story's QA\nruns against: one per stack its\nservices' books sit beside.", shape=box, fillcolor=white];
+      f0__play__2 [label="ensure_stack\nBring up each stack copy the run\nholds, or adopt one already serving,\nand stop at the first that fails.", shape=box, fillcolor=white];
+      f0__play__3 [label="play_branch\nPlay everything the whole branch\naffects at *tips*. A reading of the\nsame tips is read back, and a play\nthat gave none is played again.", shape=box, fillcolor=white];
+      f0__play__4 [label="release_copy\nTear down this run's copies of a\nper-run stack, so the next pass\nbuilds the code it QAs.", shape=box, fillcolor=white];
+      f0__play__5 [label="check_final_split\nVerify final target-split parity for\na `target/` milestone before\nshipping.", shape=box, fillcolor=white];
+      f0__play__6 [label="mark_proved\nRecord that the branch owes no play\nin any repository that holds it.", shape=box, fillcolor=white];
       f0__play__if0 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
       f0__play__0 -> f0__play__if0;
-      f0__play__if0 -> f0__play__1 [label="[not services]", fontsize=9];
-      f0__play__if0 -> f0__play__2 [label="[else]", fontsize=9];
-      f0__play__2 -> f0__play__3;
+      f0__play__if0 -> f0__play__1 [label="[services]", fontsize=9];
+      f0__play__1 -> f0__play__2;
       f0__play__if1 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
-      f0__play__3 -> f0__play__if1;
+      f0__play__2 -> f0__play__if1;
       f0__play__out0 [label="leaves", shape=plaintext, style="", fontsize=9];
       f0__play__if1 -> f0__play__out0 [label="[stack.ready == 'no']", fontsize=9];
-      f0__play__if1 -> f0__play__4 [label="[else]", fontsize=9];
-      f0__play__4 -> f0__play__5;
+      f0__play__if1 -> f0__play__3 [label="[else]", fontsize=9];
+      f0__play__3 -> f0__play__4;
+      f0__play__if2 [label="", shape=diamond, fillcolor=white, width=0.3, height=0.3];
+      f0__play__4 -> f0__play__if2;
+      f0__play__if0 -> f0__play__if2 [label="[else]", fontsize=9];
+      f0__play__if2 -> f0__play__5 [label="[self.milestone]", fontsize=9];
+      f0__play__5 -> f0__play__6;
+      f0__play__if2 -> f0__play__6 [label="[else]", fontsize=9];
     }
     subgraph cluster_f0__resolve {
       label="resolve"; fontsize=12;
@@ -55,14 +61,14 @@ digraph Join {
 
     f0____start -> f0__start__0 [lhead=cluster_f0__start];
     f0__operator__0 -> f0__start__0 [tooltip="answer", ltail=cluster_f0__operator, lhead=cluster_f0__start];
-    f0__play__5 -> f0____end [label="no book covers the branch, its CI is\nthe check / the branch is red on its\nnew base / the branch is green on\nits new base", color=darkgoldenrod, ltail=cluster_f0__play];
-    f0__play__5 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__play, lhead=cluster_f0__operator];
+    f0__play__6 -> f0__operator__0 [label="the stack is not up: ask / the final\nplay gave no reading: ask", tooltip="question, state, value", ltail=cluster_f0__play, lhead=cluster_f0__operator];
+    f0__play__6 -> f0____end [label="the branch is red on its new base /\nfinal target-split parity failed /\nno book covers the branch, its CI is\nthe check / the branch is green on\nits new base", color=darkgoldenrod, ltail=cluster_f0__play];
     f0__resolve__0 -> f0__start__0 [label="the turn was cut", tooltip="answer", ltail=cluster_f0__resolve, lhead=cluster_f0__start];
     f0__resolve__0 -> f0__operator__0 [label="entered too many times", ltail=cluster_f0__resolve, lhead=cluster_f0__operator];
     f0__start__0 -> f0__operator__0 [tooltip="question, state, value", ltail=cluster_f0__start, lhead=cluster_f0__operator];
     f0__start__0 -> f0__resolve__0 [tooltip="conflict", ltail=cluster_f0__start, lhead=cluster_f0__resolve];
     f0__start__0 -> f0____end [label="nothing moved the branch since it\nwas proved", color=darkgoldenrod, ltail=cluster_f0__start];
-    f0__start__0 -> f0__play__0 [ltail=cluster_f0__start, lhead=cluster_f0__play];
+    f0__start__0 -> f0__play__0 [label="the branch owes a final play", ltail=cluster_f0__start, lhead=cluster_f0__play];
   }
 
   subgraph cluster_legend {

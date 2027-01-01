@@ -54,7 +54,7 @@ class _Pair:
         return {"status": "ready", "notes": "built"}
 
     def _check(self, root: Path) -> dict[str, Any]:
-        if not self.defect:
+        if not self.defect or (root / "fixed.txt").exists():
             return JUDGED
         (root / TEST_FILE).parent.mkdir(parents=True, exist_ok=True)
         (root / TEST_FILE).write_text(TEST_TEXT, encoding="utf-8")
@@ -63,7 +63,7 @@ class _Pair:
 
 @pytest.mark.parametrize(
     ("defect", "turns"),
-    [(False, ["dev-build", "review"]), (True, ["dev-build", "review", "dev-build"])],
+    [(False, ["dev-build", "review"]), (True, ["dev-build", "review", "dev-build", "review"])],
     ids=["clean", "one-defect"],
 )
 def test_a_story_takes_a_build_and_a_review_and_one_fix_only_for_a_defect(
