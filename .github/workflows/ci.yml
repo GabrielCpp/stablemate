@@ -107,10 +107,13 @@ jobs:
         if: matrix.name == 'lint-and-fast'
         run: |
           scratch="$(mktemp -d)"
+          uv build --package workhorse-agent --wheel --out-dir "$scratch/wheels"
+          printf '%s\n' "$scratch"/wheels/*.whl > "$scratch/overrides.txt"
           uv run --all-packages workhorse-new smoke --check "true" --into "$scratch"
           mkdir "$scratch/repo"
           cd "$scratch/repo"
-          UV_TOOL_DIR="$scratch/tools" UV_TOOL_BIN_DIR="$scratch/bin" uv tool install "$scratch/smoke"
+          UV_TOOL_DIR="$scratch/tools" UV_TOOL_BIN_DIR="$scratch/bin" \
+            uv tool install "$scratch/smoke" --find-links "$scratch/wheels" --overrides "$scratch/overrides.txt"
           "$scratch/bin/workhorse-smoke" run --dry-run
 
   test:
