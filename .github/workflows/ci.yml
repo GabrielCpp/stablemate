@@ -178,7 +178,8 @@ jobs:
           UV_TOOL_DIR: ${{ runner.temp }}/tools
           UV_TOOL_BIN_DIR: ${{ runner.temp }}/bin
         run: |
-          uv tool install stablemate --find-links "$RUNNER_TEMP/wheels"
+          printf '%s\n' "$RUNNER_TEMP"/wheels/*.whl > "$RUNNER_TEMP/overrides.txt"
+          uv tool install "$RUNNER_TEMP"/wheels/stablemate-*.whl --find-links "$RUNNER_TEMP/wheels" --overrides "$RUNNER_TEMP/overrides.txt"
           for command in workhorse-loop-runner workhorse-coder farrier groom ostler saddlebag; do
             "$UV_TOOL_BIN_DIR/$command" --help >/dev/null
           done
