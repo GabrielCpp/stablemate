@@ -7,6 +7,7 @@ from typing import Any
 
 from book_fakes import Counter as Tally
 from ostler.book import Done
+from ostler.book.desktopsurface import DesktopSurface
 from ostler.book.environment import Environment
 from ostler.book.pageanswers import Fulfilling
 from ostler.book.pagesurface import PageSurface
@@ -31,12 +32,21 @@ class FakePage:
 
 
 class FakeBrowser:
-    def __init__(self, events: list[str], *, video_dir: str | None = None, trace_dir: str | None = None) -> None:
+    def __init__(
+        self,
+        events: list[str],
+        *,
+        video_dir: str | None = None,
+        trace_dir: str | None = None,
+        ext: str = "webm",
+    ) -> None:
         self.events = events
         self.video_dir = video_dir
         self.trace_dir = trace_dir
         self.lang = ""
+        self.viewport = None
         self.page = FakePage(events)
+        self._ext = ext
         self._recording = ""
 
     def set_offline(self, offline: bool) -> None:
@@ -55,7 +65,7 @@ class FakeBrowser:
     def finish(self) -> str:
         name, self._recording = self._recording, ""
         self.events.append(f"finish:{name}")
-        return f"{name}.webm" if name else ""
+        return f"{name}.{self._ext}" if name else ""
 
     def offset(self) -> float | None:
         return None
@@ -73,23 +83,9 @@ class FakeBrowser:
         return ""
 
 
-class WebSurface(PageSurface):
-    def __init__(
-        self,
-        environment: Environment | None = None,
-        lang: str = "",
-        *,
-        video_dir: str | None = None,
-        trace_dir: str | None = None,
-    ) -> None:
-        self.events: list[str] = []
-        self.screens = ()
-        self.lang = lang
-        self.environment = environment if environment is not None else Environment("local", {})
-        self.fulfilling = Fulfilling()
-        self.browser = FakeBrowser(self.events, video_dir=video_dir, trace_dir=trace_dir)
-        self.browser.lang = lang
-        self.n = 0
+class _CountingSurface:
+    events: list[str]
+    n: int
 
     def restore(self) -> None:
         self.n = 0
@@ -109,3 +105,32 @@ class WebSurface(PageSurface):
 
     def rows(self) -> tuple[object, ...]:
         return (self.n,)
+
+
+class WebSurface(_CountingSurface, PageSurface):
+    def __init__(
+        self,
+        environment: Environment | None = None,
+        lang: str = "",
+        *,
+        video_dir: str | None = None,
+        trace_dir: str | None = None,
+    ) -> None:
+        self.events = []
+        self.screens = ()
+        self.lang = lang
+        self.environment = environment if environment is not None else Environment("local", {})
+        self.fulfilling = Fulfilling()
+        self.browser = FakeBrowser(self.events, video_dir=video_dir, trace_dir=trace_dir)
+        self.browser.lang = lang
+        self.n = 0
+
+
+class DeskSurface(_CountingSurface, DesktopSurface):
+    def __init__(self) -> None:
+        self.events = []
+        self.screens = ()
+        self.lang = ""
+        self.environment = Environment("local", {})
+        self.browser = FakeBrowser(self.events, ext="mp4")
+        self.n = 0

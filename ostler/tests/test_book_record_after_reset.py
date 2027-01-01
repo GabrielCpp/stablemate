@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import date
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
-from ostler.book import Axes, Done, Scene, request
+from ostler.book import Axes, Scene, request
 from ostler.book.backstage import CannotArrange
 from ostler.book.cells import play
 from ostler.book.cli import fresh as cli_fresh
 from ostler.book.cli import renewed
-from ostler.book.desktopsurface import DesktopSurface
 from ostler.book.environment import Environment
 from ostler.book.errors import BookError
 from ostler.book.mobilesurface import MobileSurface
@@ -23,73 +21,8 @@ from ostler.book.signin import Signin
 
 from book_record_fakes import DAY
 from book_record_fakes import BumpCounter as _Counter
+from book_record_fakes import DeskSurface as _DeskSurface
 from book_record_fakes import WebSurface as _WebSurface
-
-
-class _DesktopBrowser:
-    def __init__(self, events: list[str]) -> None:
-        self.events = events
-        self._recording = ""
-        self.viewport = None
-
-    def resize(self, viewport: object) -> None:
-        self.events.append(f"resize:{viewport}")
-
-    def stepping(self) -> None:
-        pass
-
-    def begin(self, name: str) -> None:
-        self._recording = name
-        self.events.append(f"begin:{name}")
-
-    def finish(self) -> str:
-        name, self._recording = self._recording, ""
-        self.events.append(f"finish:{name}")
-        return f"{name}.mp4" if name else ""
-
-    def offset(self) -> float | None:
-        return None
-
-    def taken(self) -> list[Any]:
-        return []
-
-    def list_faults(self) -> list[str]:
-        return []
-
-    def announcement_faults(self) -> list[str]:
-        return []
-
-    def screenshot(self) -> str:
-        return ""
-
-
-class _DeskSurface(DesktopSurface):
-    def __init__(self) -> None:
-        self.events: list[str] = []
-        self.screens = ()
-        self.lang = ""
-        self.environment = Environment("local", {})
-        self.browser = _DesktopBrowser(self.events)
-        self.n = 0
-
-    def restore(self) -> None:
-        self.n = 0
-        self.events.append("restore")
-
-    def open(self) -> None:
-        self.events.append("open")
-
-    def today(self) -> date:
-        return DAY
-
-    def perform(self, step: object) -> Done:
-        self.events.append(f"step:{step}")
-        if step == "bump":
-            self.n += 1
-        return Done((self.n,))
-
-    def rows(self) -> tuple[object, ...]:
-        return (self.n,)
 
 
 def _axes(*actions: str) -> Axes[_Counter]:
