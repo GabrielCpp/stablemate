@@ -197,7 +197,7 @@ def test_resumed_antigravity_turns_subtract_prior_cumulative_tokens_without_touc
         if reset_sid and sid_path.exists():
             sid_path.unlink()
 
-        def _fake(_cmd: list[str], *_args: object, **_extra: object) -> turn.TurnState:
+        def _fake(cmd: list[str], *_args: object, **_extra: object) -> turn.TurnState:
             return turn.TurnState(result_text="OK", session_id=session_id, usage=sample)
 
         def _capture_finalize(
@@ -209,7 +209,7 @@ def test_resumed_antigravity_turns_subtract_prior_cumulative_tokens_without_touc
         import workhorse.runner.backends.jsonl as jsonl_mod
 
         orig = jsonl_mod.finalize_turn
-        jsonl_mod.finalize_turn = _capture_finalize  # type: ignore[assignment]
+        setattr(jsonl_mod, "finalize_turn", _capture_finalize)
         try:
             _ = AntigravityBackend(_fake).run_turn(
                 "P",

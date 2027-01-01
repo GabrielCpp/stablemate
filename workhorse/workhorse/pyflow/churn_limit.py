@@ -37,7 +37,7 @@ def churn_detector(
     """
 
     def decorate(state: Callable[..., Any]) -> Callable[..., Any]:
-        name = state.__name__
+        name = getattr(state, "__name__", repr(state))
 
         @wraps(state)
         def guarded(self: Any, *args: Any, **kwargs: Any) -> Any:

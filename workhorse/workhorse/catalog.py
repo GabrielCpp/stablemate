@@ -347,27 +347,16 @@ def _check_value(param: CatalogParam, value: Any) -> tuple[Any, str | None]:
     return codec.check(param, value)
 
 
-def validate_params(
-    params: Sequence[CatalogParam],
-    given: Mapping[str, Any],
-    *,
-    apply_defaults: bool = True,
-) -> dict[str, Any]:
+def validate_params(params: Sequence[CatalogParam], given: Mapping[str, Any], *, apply_defaults: bool = True) -> dict[str, Any]:
     """Validate `given` against `params`, raising `ParamValidationError` on unknown, missing, or invalid values."""
     declared = {param.name: param for param in params}
     unknown = sorted(name for name in given if name not in declared)
-    missing = sorted(
-        name
-        for name, param in declared.items()
-        if param.required and not _present(given.get(name))
-    )
+    missing = sorted(name for name, param in declared.items() if param.required and not _present(given.get(name)))
     invalid: dict[str, str] = {}
     validated: dict[str, Any] = {}
     for name, value in given.items():
         param = declared.get(name)
-        if param is None:
-            continue
-        if name in missing:
+        if param is None or name in missing:
             continue
         coerced, error = _check_value(param, value)
         if error is not None:
@@ -380,19 +369,12 @@ def validate_params(
         raise ParamValidationError(unknown=unknown, missing=missing, invalid=invalid)
     if apply_defaults:
         for param in params:
-            if param.name in validated:
-                continue
-            if isinstance(param.default, bool) or (
-                param.default is not None and param.default != "" and param.default != []
-            ):
+            if param.name not in validated and (isinstance(param.default, bool) or param.default not in (None, "", [])):
                 validated[param.name] = param.default
     return validated
 
 
-def encode_param_flags(
-    params: Sequence[CatalogParam],
-    values: Mapping[str, Any],
-) -> list[str]:
+def encode_param_flags(params: Sequence[CatalogParam], values: Mapping[str, Any]) -> list[str]:
     """Serialize validated parameter values into individual CLI flag tokens."""
     by_name = {param.name: param for param in params}
     argv: list[str] = []
@@ -400,12 +382,12 @@ def encode_param_flags(
         if value is None:
             continue
         param = by_name.get(name)
-        kind = param.type if param is not None else (
-            "boolean" if isinstance(value, bool)
+        kind = (
+            param.type if param is not None
+            else "boolean" if isinstance(value, bool)
             else "list" if isinstance(value, list)
             else "json" if isinstance(value, dict)
             else "string"
         )
-        codec = _PARAM_CODECS.get(kind, _DEFAULT_CODEC)
-        argv.extend(codec.encode(name, name.replace("_", "-"), value))
+        argv.extend(_PARAM_CODECS.get(kind, _DEFAULT_CODEC).encode(name, name.replace("_", "-"), value))
     return argv

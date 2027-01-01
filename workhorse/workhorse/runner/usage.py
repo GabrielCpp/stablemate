@@ -184,8 +184,13 @@ def _find_cost(obj: Any, depth: int = 0) -> float | None:
 
 def normalize(event: dict[str, Any]) -> TurnUsage:
     """Map one backend's completion event onto the canonical ``TurnUsage``."""
+    tokens = _find_tokens(event)
     return TurnUsage(
-        **_find_tokens(event),
+        input_tokens=tokens.get("input_tokens"),
+        output_tokens=tokens.get("output_tokens"),
+        cache_read_input_tokens=tokens.get("cache_read_input_tokens"),
+        cache_creation_input_tokens=tokens.get("cache_creation_input_tokens"),
+        reasoning_output_tokens=tokens.get("reasoning_output_tokens"),
         total_cost_usd=_find_cost(event),
         duration_ms=_as_int(event.get("duration_ms") or event.get("durationMs")),
     )
