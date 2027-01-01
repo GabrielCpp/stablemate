@@ -3,9 +3,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
-from litestar import get, post
+from litestar import delete, get, post
 from litestar.exceptions import (
     ClientException,
     HTTPException,
@@ -25,11 +25,15 @@ from groom import (
     labelled_history,
     live,
     localfs,
+    native,
+    native_figures,
+    norms,
     overview,
     pools,
     projection,
     records,
     state,
+    store,
 )
 from groom.gates import bind_sidecar_blocks, extract_question, probe_sidecar_blocks
 from groom.native import _tail_transcript
@@ -117,6 +121,19 @@ async def history_retry(run_id: Annotated[str, PathParameter()]) -> dict:
         live.bump("history")
         _wake_summaries()
     return {"ok": asked}
+
+
+@delete("/api/runs", include_in_schema=False, status_code=200)
+async def clear_runs() -> dict[str, Any]:
+    """Drop every persisted and live run while keeping connected dashboard tabs and operator configuration."""
+    removed = await pools.INGEST.run(store.clear_runs)
+    state.clear_runs()
+    native.clear_runs()
+    native_figures.clear_runs()
+    norms.reset()
+    live.bump("history")
+    live.flush_fleet()
+    return {"ok": True, "cleared": removed}
 
 
 async def _live_turns(run_id: str) -> activity.LiveRows:

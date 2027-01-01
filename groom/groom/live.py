@@ -63,6 +63,19 @@ def reset() -> None:
         state.REVS[name] = 0
 
 
+def clear_runs() -> None:
+    global _detail_task
+    if _detail_task is not None:
+        _detail_task.cancel()
+        _detail_task = None
+    _dirty_runs.clear()
+    _backlog.clear()
+    _sent_details.clear()
+    for handle in _deadlines.values():
+        handle.cancel()
+    _deadlines.clear()
+
+
 def pending() -> bool:
     """A flush is scheduled, or a marked run's detail is not sent yet."""
     if _flush_handle is not None and not _flush_handle.cancelled():

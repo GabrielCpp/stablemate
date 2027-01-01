@@ -8,7 +8,8 @@ from groom.models import (
     ARCHIVED_METRICS,
 )
 
-from groom.store.connection import read_connection, reading
+from groom.store import run_cache
+from groom.store.connection import STORE, read_connection, reading, resilient
 from groom.store.retention import _NEVER_ARCHIVED_METRICS, RecentRun, _chunked_delete
 from groom.store.testruns import _test_run_ids
 
@@ -251,6 +252,36 @@ def delete_run_telemetry(run_id: str) -> int:
     for table in ("spans", "logs", "metrics", "run_beats"):
         removed += _chunked_delete(table, "run_id = ?", (run_id,))
     _chunked_delete("metric_levels", "run_id = ?", (run_id,))
+    return removed
+
+
+_CLEAR_SQL: tuple[tuple[str, str], ...] = (
+    ("spans", "DELETE FROM spans"),
+    ("logs", "DELETE FROM logs"),
+    ("metrics", "DELETE FROM metrics"),
+    ("run_beats", "DELETE FROM run_beats"),
+    ("metric_levels", "DELETE FROM metric_levels"),
+    ("turns", "DELETE FROM turns"),
+    ("run_summary", "DELETE FROM run_summary"),
+    ("run_labels", "DELETE FROM run_labels"),
+    ("turn_work", "DELETE FROM turn_work"),
+    ("span_rewrites", "DELETE FROM span_rewrites"),
+)
+
+
+@resilient
+def clear_runs() -> int:
+    """Drop every persisted run row across telemetry, history, labels and caches; rows removed."""
+    removed = 0
+    with STORE.writing() as conn:
+        present = {
+            row["name"]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        for table, sql in _CLEAR_SQL:
+            if table in present:
+                removed += conn.execute(sql).rowcount
+    run_cache.forget()
     return removed
 
 

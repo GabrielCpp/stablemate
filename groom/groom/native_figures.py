@@ -39,6 +39,14 @@ _FIGURES_DIRTY: set[str] = set()
 _FIGURES_TASKS: set[asyncio.Task] = set()
 
 
+def clear_runs() -> None:
+    _FIGURES_DIRTY.clear()
+    _FIGURES_RUNNING.clear()
+    for task in list(_FIGURES_TASKS):
+        task.cancel()
+    _FIGURES_TASKS.clear()
+
+
 def _row_facts(run_id: str) -> tuple[dict[str, Any], dict[str, list[Any]]]:
     return figures.run_figures(run_id), run_labels.by_run([run_id])[run_id]
 
