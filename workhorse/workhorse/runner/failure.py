@@ -208,7 +208,10 @@ def record_session_map(
 
 def record_session_start(session_id_path: Path | None, session_id: str | None) -> None:
     """Write ``session_id`` to the file the resume path reads the moment the stream reveals it, so a turn cut before it ends resumes that session on its next attempt."""
-    if not (session_id_path and session_id):
+    if not session_id:
+        return
+    otel.turn_session(session_id)
+    if not session_id_path:
         return
     try:
         if (

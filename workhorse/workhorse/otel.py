@@ -722,7 +722,7 @@ class OtelTelemetry(Telemetry):
             str | None, tuple[str, ...], dict[str, str]
         ] | None = None
         self._turn_started: float | None = None
-        self._turn_node = ""
+        self._turn_node = self._turn_session = ""
         self._turn_has_duration = False
         self._turn_idle_s = 0.0
         self._turn_compacted = 0
@@ -837,7 +837,7 @@ class OtelTelemetry(Telemetry):
                 levels["workhorse.wait.active"] = (1, wait.attributes)
                 levels["workhorse.wait.elapsed_s"] = (now - wait.started, wait.attributes)
             if self._turn is not None and self._turn_started is not None:
-                attrs = self._live_attrs(self._turn_node)
+                attrs = {**self._live_attrs(self._turn_node), **({"session_id": self._turn_session} if self._turn_session else {})}
                 levels["workhorse.turn.active"] = (1, attrs)
                 levels["workhorse.turn.idle_s"] = (self._turn_idle_s, attrs)
                 levels["workhorse.turn.compactions"] = (self._turn_compacted, attrs)
@@ -1205,7 +1205,7 @@ class OtelTelemetry(Telemetry):
             if self._turn is not None:
                 self.turn_end()
             self._turn_started = time.monotonic()
-            self._turn_node = node_id
+            self._turn_node, self._turn_session = node_id, ""
             self._turn_has_duration = False
             snapshot = _repository_attrs(cwd, add_dirs)
             visit = turnkey.current()
@@ -1238,7 +1238,7 @@ class OtelTelemetry(Telemetry):
     ) -> None:
         with self._lock:
             turn, self._turn = self._turn, None
-            self._turn_node = ""
+            self._turn_node = self._turn_session = ""
             repository, self._turn_repository = self._turn_repository, None
             if turn is None:
                 return
@@ -1287,6 +1287,7 @@ class OtelTelemetry(Telemetry):
     def turn_session(self, session_id: str) -> None:
         with self._lock:
             if self._turn is not None and session_id:
+                self._turn_session = session_id
                 self._turn.set_attribute("session.id", session_id)
 
     @_failsoft(None)
