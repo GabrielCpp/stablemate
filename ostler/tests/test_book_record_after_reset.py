@@ -391,3 +391,34 @@ def test_resets_ensure_opens_deferred_reset_for_unrecorded_phase() -> None:
     resets.ensure(cast(Any, surface))
     resets.ensure(cast(Any, surface), for_recording=True)
     assert resets.count == 2
+
+
+def test_set_lang_defers_open_after_recording_finish() -> None:
+    surface = _WebSurface(video_dir="/tmp/videos")
+    surface.lang = "en"
+    surface.record("First")
+    surface.finish()
+    surface.events.clear()
+    surface.set_lang("fr")
+    assert (surface.lang, surface.browser.lang) == ("fr", "fr")
+    assert surface.events == []
+    surface.record("Second")
+    assert surface.events == ["begin:Second", "open"]
+    surface.events.clear()
+    surface.set_lang("de")
+    assert surface.events == ["open"]
+    surface.finish()
+    surface.reset()
+    surface.finish()
+    surface.events.clear()
+    surface.set_lang("es")
+    assert surface.events == ["open"]
+
+    traced = _WebSurface(video_dir=None, trace_dir="/tmp/traces")
+    traced.lang = "en"
+    traced.record("Traced")
+    traced.finish()
+    traced.events.clear()
+    traced.set_lang("fr")
+    assert (traced.lang, traced.browser.lang) == ("fr", "fr")
+    assert traced.events == []

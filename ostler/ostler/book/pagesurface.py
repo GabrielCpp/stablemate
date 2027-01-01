@@ -78,7 +78,11 @@ class PageSurface:
 
     def finish(self) -> str:
         """Ends the video and returns its path, or "" when nothing was recording."""
-        return self.browser.finish()
+        was_recording = bool(getattr(self.browser, "_recording", False))
+        kept = self.browser.finish()
+        if was_recording and self._will_record():
+            self._awaiting_record = True
+        return kept
 
     def offset(self) -> float | None:
         """Where the video is now, in seconds from its start."""
