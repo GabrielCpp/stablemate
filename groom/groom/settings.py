@@ -196,6 +196,12 @@ def resolve_attend_settings(home: HomeConfig | None = None) -> AttendSettings:
     )
 
 
+def write_attend_mode(mode: str, last_mode: str) -> None:
+    """Persist only ``mode`` and ``last_mode`` in ``[groom.attend]``, leaving other keys as stored."""
+    write_config_value(f"{ATTEND_SECTION}.mode", mode)
+    write_config_value(f"{ATTEND_SECTION}.last_mode", last_mode)
+
+
 def write_attend_settings(settings: AttendSettings) -> None:
     """Persist the whole ``[groom.attend]`` table from a resolved settings object."""
     write_config_section(

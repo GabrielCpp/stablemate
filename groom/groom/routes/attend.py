@@ -19,6 +19,7 @@ from groom.settings import (
     AttendSettings,
     InvalidAttendSettings,
     validate_attend_choice,
+    write_attend_mode,
     write_attend_settings,
 )
 from workhorse._vendor.stablemate_core.config import ConfigError
@@ -88,13 +89,17 @@ async def attend_settings_post(data: dict) -> dict | Response:
     else:
         chosen_profile = current.profile
 
-    if has_cli or has_profile or wanted_mode != attend.OFF:
-        try:
-            chosen_cli, chosen_profile = await asyncio.to_thread(
-                validate_attend_choice, chosen_cli, chosen_profile
-            )
-        except InvalidAttendSettings as refused:
-            return _refusal(str(refused), 422)
+    if not has_cli and not has_profile and wanted_mode == attend.OFF:
+        await asyncio.to_thread(write_attend_mode, wanted_mode, wanted_last)
+        live.mark_fleet()
+        return (await asyncio.to_thread(attend.settings)).as_dict()
+
+    try:
+        chosen_cli, chosen_profile = await asyncio.to_thread(
+            validate_attend_choice, chosen_cli, chosen_profile
+        )
+    except InvalidAttendSettings as refused:
+        return _refusal(str(refused), 422)
 
     updated = AttendSettings(
         mode=wanted_mode,
