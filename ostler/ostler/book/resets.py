@@ -15,14 +15,17 @@ class Resets:
     count: int = 0
     seconds: float = 0.0
     clean: bool = False
+    _deferred: bool = False
 
     def reset(self, surface: Surface, *, for_recording: bool = False) -> None:
         began = time.time()
         self.clean = False
+        self._deferred = False
         try:
             restore = getattr(surface, "reset_for_recording", None)
             if for_recording and callable(restore):
                 restore()
+                self._deferred = True
             else:
                 surface.reset()
             self.clean = True
@@ -31,7 +34,7 @@ class Resets:
             self.seconds += time.time() - began
 
     def ensure(self, surface: Surface, *, for_recording: bool = False) -> None:
-        if not self.clean:
+        if not self.clean or (self._deferred and not for_recording):
             self.reset(surface, for_recording=for_recording)
 
     def line(self) -> str:

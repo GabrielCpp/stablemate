@@ -353,3 +353,41 @@ def test_mobile_surface_reset_for_recording_restores_without_double_open() -> No
     plain = _App(video_dir=None)
     plain.reset_for_recording()
     assert events == ["restore", "open"]
+
+
+def test_set_lang_defers_open_only_while_awaiting_recording() -> None:
+    surface = _WebSurface(video_dir="/tmp/videos")
+    surface.lang = "en"
+    surface.reset_for_recording()
+    surface.set_lang("fr")
+    assert (surface.lang, surface.browser.lang) == ("fr", "fr")
+    assert "open" not in surface.events
+    surface.record("Switch")
+    assert surface.events[-2:] == ["begin:Switch", "open"]
+    surface.events.clear()
+    surface.set_lang("de")
+    assert surface.events == ["open"]
+    surface.events.clear()
+    surface.reset()
+    surface.set_lang("es")
+    assert surface.events[-2:] == ["open", "open"]
+    plain = _WebSurface(video_dir=None)
+    plain.lang = "en"
+    plain.reset_for_recording()
+    plain.set_lang("fr")
+    assert plain.events.count("open") == 2
+
+
+def test_resets_ensure_opens_deferred_reset_for_unrecorded_phase() -> None:
+    surface = _WebSurface(video_dir="/tmp/videos")
+    resets = Resets()
+    resets.reset(cast(Any, surface), for_recording=True)
+    resets.ensure(cast(Any, surface), for_recording=True)
+    assert resets.count == 1
+    assert "open" not in surface.events
+    resets.ensure(cast(Any, surface))
+    assert resets.count == 2
+    assert surface.events[-1] == "open"
+    resets.ensure(cast(Any, surface))
+    resets.ensure(cast(Any, surface), for_recording=True)
+    assert resets.count == 2

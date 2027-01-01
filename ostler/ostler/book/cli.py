@@ -584,9 +584,9 @@ def cmd_run(service: Service[Any], args: argparse.Namespace) -> int:
         for at, journey in enumerate(journeys, 1):
             started = time.time()
             lap = progress.now()
-            _speak(service, surface, journey.lang)
             if journey.alone or model is None:
                 model, why = renewed(service, surface, resets, unused=True, for_recording=True)
+            _speak(service, surface, journey.lang)
             resets.clean = False
             Signin.recording(surface, journey.title(), Owners.pending)
             scenario_id = recorder.start_journey(journey.title(), surface_target) if recorder is not None else ""

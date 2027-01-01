@@ -27,6 +27,7 @@ class PageSurface:
     locales: dict[str, str] = {}
     calls: Mapping[str, str] = {}
     routed = True
+    _awaiting_record = False
 
     def __init__(self, environment: Environment, screens: tuple[type[Screen], ...], lang: str = ""):
         self.screens = screens
@@ -70,6 +71,7 @@ class PageSurface:
 
     def record(self, name: str) -> None:
         """Starts the video named `name` and opens the first screen in it."""
+        self._awaiting_record = False
         if self._will_record():
             self.browser.begin(name)
             self.open()
@@ -106,12 +108,16 @@ class PageSurface:
 
     def reset(self) -> None:
         self._restore_state()
+        self._awaiting_record = False
         self.open()
 
     def reset_for_recording(self) -> None:
         """Restores backend state before a recording opens the first screen."""
         self._restore_state()
-        if not self._will_record():
+        if self._will_record():
+            self._awaiting_record = True
+        else:
+            self._awaiting_record = False
             self.open()
 
     @property
@@ -151,7 +157,7 @@ class PageSurface:
         changed = lang != self.lang
         self.lang = lang
         self.browser.lang = lang
-        if changed and self.browser.page is not None:
+        if changed and self.browser.page is not None and not self._awaiting_record:
             self.open()
 
     def marks(self, screen: type[Screen]) -> tuple[str, Component | None]:
