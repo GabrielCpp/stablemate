@@ -849,7 +849,7 @@ def _clock_readings(page, strip_cell: str = "In node") -> dict[str, int]:
           const named = cells.find((cell) => cell.querySelector('.k2').textContent === label);
           const lead = named ? named.querySelector('.v2') : null;
           const mark = document.querySelector('table.tt tr.cur .chip');
-          const cell = document.querySelector('table.tt tr.cur td:nth-child(3)');
+          const cell = document.querySelector('table.tt tr.cur td:nth-child(4)');
           return [row, lead, mark, cell].map((el) => (el ? el.innerText : ''));
         }""",
         strip_cell,

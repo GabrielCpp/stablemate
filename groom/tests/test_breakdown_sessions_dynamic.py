@@ -76,7 +76,7 @@ def _seeded_sessions(
     wait_kind: str = "",
 ) -> Iterator[None]:
     from groom import state, store
-    from groom.models import RunTelemetry, WorkflowContainer, WorkflowState
+    from groom.models import RunTelemetry, WorkflowState
 
     t0 = time.time() - 600.0
     spans = [
