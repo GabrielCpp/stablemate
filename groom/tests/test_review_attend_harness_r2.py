@@ -1,45 +1,13 @@
 from __future__ import annotations
 
-import threading
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import _attend_harness_support as harness
 import pytest
 
-from groom import attend, attend_ledger, attend_runner, attend_transcript, state, store
-
-PROFILES_TOML = """\
-config_version = 2
-
-[profiles.claude-deep]
-cli = "claude"
-
-[profiles.claude-deep.powers.high]
-model = "claude-opus-4-6"
-effort = "high"
-
-[profiles.codex-fast]
-cli = "codex"
-
-[profiles.codex-fast.powers.high]
-model = "gpt-5.4"
-effort = "medium"
-"""
-
-
-class _FakeProc:
-    def __init__(self, pid: int | None = None, session_id: str = "") -> None:
-        self.pid = pid
-        self.session_id = session_id
-        self.release = threading.Event()
-        self.exited = threading.Event()
-
-    def wait(self) -> int:
-        self.release.wait(timeout=5.0)
-        self.exited.set()
-        return 0
+from groom import attend, attend_ledger, attend_runner, attend_transcript
 
 
 class _FakeClaudeBackend:
@@ -59,17 +27,9 @@ class _FakeClaudeBackend:
 
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    cfg = tmp_path / "config.toml"
-    cfg.write_text(PROFILES_TOML)
-    monkeypatch.setenv("STABLEMATE_CONFIG", str(cfg))
-    monkeypatch.delenv("WORKHORSE_CONFIG", raising=False)
-    monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
-    for name in ("GROOM_ATTEND", "GROOM_ATTEND_CLI", "GROOM_ATTEND_PROFILE", "GROOM_ATTEND_DENY"):
-        monkeypatch.delenv(name, raising=False)
-    store.reset()
+    cfg = harness.isolate_config(tmp_path, monkeypatch)
     yield tmp_path, cfg
-    state.WORKFLOWS.clear()
-    store.reset()
+    harness.reset_env()
 
 
 def test_recover_orphans_keeps_pid_when_on_pid_fires_and_proc_pid_is_none(
@@ -77,7 +37,7 @@ def test_recover_orphans_keeps_pid_when_on_pid_fires_and_proc_pid_is_none(
 ) -> None:
     tmp_path, cfg = env
     cfg.write_text(
-        PROFILES_TOML
+        harness.PROFILES_TOML
         + '\n[groom.attend]\nmode = "headless"\nlast_mode = "headless"\ncli = "codex"\nprofile = "codex-fast"\ndeny = []\n'
     )
     run_dir = tmp_path / "run-orphan-pid"
@@ -98,22 +58,7 @@ def test_recover_orphans_keeps_pid_when_on_pid_fires_and_proc_pid_is_none(
         profile="codex-fast",
     )
 
-    procs: list[_FakeProc] = []
-
-    def fake_start(
-        _prompt: str,
-        *,
-        on_pid: Callable[[int], None],
-        **_kwargs: Any,
-    ) -> _FakeProc:
-        on_pid(4321)
-        proc = _FakeProc(pid=None)
-        procs.append(proc)
-        return proc
-
-    monkeypatch.setattr(attend_runner, "start_attendant", fake_start)
-    monkeypatch.setattr(attend_transcript, "copy_session", lambda *_args, **_kwargs: 0)
-    monkeypatch.setattr(attend.procs, "alive", lambda _pid: False)
+    procs = harness.patch_recovery(monkeypatch, pid=None, fire_on_pid=4321)
 
     try:
         assert attend.recover_orphans() == 1
@@ -121,9 +66,7 @@ def test_recover_orphans_keeps_pid_when_on_pid_fires_and_proc_pid_is_none(
         assert row is not None
         assert row["pid"] == 4321
     finally:
-        for proc in procs:
-            proc.release.set()
-            proc.exited.wait(timeout=5.0)
+        harness.release_procs(procs)
 
 
 def test_spawn_headless_claude_does_not_record_ghost_session_id(
@@ -131,7 +74,7 @@ def test_spawn_headless_claude_does_not_record_ghost_session_id(
 ) -> None:
     tmp_path, cfg = env
     cfg.write_text(
-        PROFILES_TOML
+        harness.PROFILES_TOML
         + '\n[groom.attend]\nmode = "headless"\nlast_mode = "headless"\ncli = "claude"\nprofile = "claude-deep"\ndeny = []\n'
     )
     run_dir = tmp_path / "run-claude-sid"

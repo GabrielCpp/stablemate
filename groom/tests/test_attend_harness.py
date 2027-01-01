@@ -4,50 +4,22 @@ import json
 import time
 import tomllib
 
+import _attend_harness_support as harness
 import pytest
 from litestar.testing import TestClient
 from workhorse.runner import backends as agent_cli
 from workhorse.runner import transcript as wh_transcript
 
 from groom import app as groom_app
-from groom import attend, attend_ledger, attend_runner, attend_transcript, state, store
+from groom import attend, attend_ledger, attend_runner, attend_transcript, state
 from groom.models import RunTelemetry
-
-PROFILES_TOML = """\
-config_version = 2
-
-[profiles.claude-deep]
-cli = "claude"
-
-[profiles.claude-deep.powers.high]
-model = "claude-opus-4-6"
-effort = "high"
-
-[profiles.codex-fast]
-cli = "codex"
-
-[profiles.codex-fast.powers.high]
-model = "gpt-5.4"
-effort = "medium"
-
-[profiles.opencode-pro]
-cli = "opencode"
-"""
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    cfg = tmp_path / "config.toml"
-    cfg.write_text(PROFILES_TOML)
-    monkeypatch.setenv("STABLEMATE_CONFIG", str(cfg))
-    monkeypatch.delenv("WORKHORSE_CONFIG", raising=False)
-    monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
-    for name in ("GROOM_ATTEND", "GROOM_ATTEND_CLI", "GROOM_ATTEND_PROFILE", "GROOM_ATTEND_DENY"):
-        monkeypatch.delenv(name, raising=False)
-    store.reset()
+    cfg = harness.isolate_config(tmp_path, monkeypatch)
     yield tmp_path, cfg
-    state.WORKFLOWS.clear()
-    store.reset()
+    harness.reset_env()
 
 
 def test_http_settings_round_trip_filters_resets_and_rejects_invalid(env):

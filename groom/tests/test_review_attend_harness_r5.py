@@ -5,11 +5,12 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import _attend_harness_support as harness
 import pytest
 from litestar.testing import TestClient
 
 from groom import app as groom_app
-from groom import attend, attend_ledger, attend_runner, state, store
+from groom import attend, attend_ledger, attend_runner, store
 
 CONFIG_TOML = """\
 config_version = 2
@@ -28,15 +29,7 @@ deny = []
 
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    cfg = tmp_path / "config.toml"
-    cfg.write_text(CONFIG_TOML, encoding="utf-8")
-    monkeypatch.setenv("STABLEMATE_CONFIG", str(cfg))
-    monkeypatch.delenv("WORKHORSE_CONFIG", raising=False)
-    monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
-    for name in ("GROOM_ATTEND", "GROOM_ATTEND_CLI", "GROOM_ATTEND_PROFILE", "GROOM_ATTEND_DENY"):
-        monkeypatch.delenv(name, raising=False)
-    store.reset()
-    return cfg
+    return harness.isolate_config(tmp_path, monkeypatch, CONFIG_TOML)
 
 
 def test_stop_before_on_pid_kills_late_process_and_leaves_stopped_row_pidless(
@@ -105,5 +98,4 @@ def test_post_attend_settings_rejects_non_string_profile_without_clearing_saved_
         saved = tomllib.loads(env.read_text(encoding="utf-8"))["groom"]["attend"]
         assert saved["profile"] == "codex-fast"
     finally:
-        state.WORKFLOWS.clear()
-        store.reset()
+        harness.reset_env()
