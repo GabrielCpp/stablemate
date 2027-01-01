@@ -100,6 +100,9 @@ def test_pressing_the_button_shows_a_page_more_and_the_last_page_drops_it():
             await settle(pilot, screen, 80)
             assert label_of(button(screen)) == "Show 20 earlier entries (20 hidden)"
             assert "Entry 20" in shown(screen)[0]
+            earlier = button(screen)
+            assert earlier is not None
+            await support.until(lambda: not earlier.has_class("-active"))
             await pilot.click(EarlierEntries)
             await settle(pilot, screen, 100)
             assert button(screen) is None
