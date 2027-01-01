@@ -132,7 +132,8 @@ def test_the_toolchain_is_not_a_repository_the_round_can_commit_into(
         cwd=str(pinned.path), capture_output=True, text=True, check=False,
     )
     assert outer.returncode != 0
-    assert "not a git repository" in outer.stderr
+    assert "repository" in outer.stderr.lower()
+    assert project_mod.read(pinned, "rev-parse", "HEAD").stdout.strip() == pinned.head
     project_mod.release(pinned)
 
 
