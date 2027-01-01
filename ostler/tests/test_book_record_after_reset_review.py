@@ -110,6 +110,13 @@ class _WebSurface(PageSurface):
         return (self.n,)
 
 
+class SharedEn(Journey):
+    lang = "en"
+
+    def steps(self, today: date) -> tuple[object, ...]:
+        return ()
+
+
 class SwitchLang(Journey):
     lang = "fr"
 
@@ -192,3 +199,22 @@ def test_filtered_out_cells_open_page_before_inputs(monkeypatch: pytest.MonkeyPa
 
     page_events = [e for e in seen_before_inputs if e == "open" or e == "goto:about:blank"]
     assert page_events and page_events[-1] == "open"
+
+
+def test_shared_world_journey_lang_switch_skips_unrecorded_open(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    env = Environment("local", {})
+    surface = _WebSurface(env, lang="en")
+    service = Service(
+        name="web",
+        new_model=lambda today: _Counter(today),
+        surface=lambda environment: cast(Any, surface),
+        journeys=(SharedEn, SwitchLang),
+        languages=("en", "fr"),
+    )
+
+    _run_with_fake_surface(monkeypatch, tmp_path, service, surface, [])
+
+    finish_at = surface.events.index(f"finish:{SharedEn.title()}")
+    begin_at = surface.events.index(f"begin:{SwitchLang.title()}")
+    between = surface.events[finish_at + 1 : begin_at]
+    assert "open" not in between
