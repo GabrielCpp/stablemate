@@ -224,7 +224,7 @@ class Stack:
 
     def run(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, text: str = "") -> Ran:
         """Runs a program to its end, with `text` on its standard input."""
-        reused = self._exec_container(name)
+        reused = None if name in self.seeds else self._exec_container(name)
         if reused is not None and (reused[1] or words):
             container, entry = reused
             try:
