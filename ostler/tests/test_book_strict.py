@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Iterable
+from typing import Any, Iterable
 
 import pytest
 
@@ -35,7 +35,7 @@ class _StubModel(Model):
 class _CannotArrangeSurface(Surface):
     name = "stub"
 
-    def perform(self, request: object) -> Outcome:
+    def perform(self, step: Any) -> Outcome:
         raise CannotArrange("staging lacks backstage seed")
 
     def rows(self) -> tuple[object, ...]:

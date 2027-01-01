@@ -354,7 +354,9 @@ def _target_gaps(graph: Graph, milestone: Milestone) -> list[Place]:
         by_case.setdefault((page, code), []).append(int(num_s))
     found = [Place(page, code, run) for (page, code), nums in sorted(by_case.items()) for run in _runs(tuple(sorted(nums)))]
     for group in (units.manual_removals - cov_mr, units.feature_sections - cov_fs, units.system_sections - cov_ss, units.mockup_units - cov_mk):
-        found.extend(Place(*item.split("#", 1)) for item in sorted(group))
+        for item in sorted(group):
+            page, anchor = item.split("#", 1)
+            found.append(Place(page, anchor))
     return found
 
 

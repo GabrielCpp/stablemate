@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, Any
 
 from ostler.layered.links import root
@@ -27,7 +27,7 @@ class Signer:
         self.filled: dict[type, set[str]] = defaultdict(set)
         self.cache: dict[tuple[type, str], tuple[float, dict[str, Any]]] = {}
 
-    def invalidate(self, place: type, rows: list[dict[str, Any]], written: set[str] = frozenset()) -> None:
+    def invalidate(self, place: type, rows: list[dict[str, Any]], written: Collection[str] = frozenset()) -> None:
         cols = self.filled.get(place)
         if not cols:
             return
@@ -40,7 +40,8 @@ class Signer:
         now = self.clock()
         pending: list[tuple[type, dict[str, Any], dict[str, Any], tuple[type, str], dict[str, Any]]] = []
         for place, rows in tables.items():
-            if not rows or place.at.surface.name != "store":
+            at = getattr(place, "at", None)
+            if not rows or at is None or at.surface.name != "store":
                 continue
             cols = columns(place)
             matching = [name for name, kept in cols.items() if root(kept.of[0]) is root(field)]

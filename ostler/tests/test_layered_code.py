@@ -24,8 +24,8 @@ def code(tmp_path, monkeypatch):
     (repo / "api").mkdir(parents=True)
     (repo / "api/notes.py").write_text("def read():\n    return 1\n")
     (repo / "api/old.py").write_text("def old():\n    return 2\n")
-    for words in (["init", "-q"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "chore: start"]):
-        subprocess.run(["git", *words], cwd=repo, check=True)
+    for git_args in (["init", "-q"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "chore: start"]):
+        subprocess.run(["git", *git_args], cwd=repo, check=True)
     monkeypatch.chdir(repo)
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -209,3 +210,40 @@ class ServiceBookQaRecorder:
         evidence = write_evidence_file(self.spec_dir, self.session.run_id, status, criteria)
         self.session.register_artifact(evidence, kind="qa-evidence")
         write_report(self.spec_dir)
+
+
+def capture_windows(
+    windows: list[Any],
+    closed: list[Any],
+    safe: str,
+    *,
+    screenshot_dir: str | None,
+    trace_dir: str | None,
+) -> tuple[Path | None, Path | None, Path | None]:
+    shot_path: Path | None = None
+    video_path: Path | None = None
+    trace_path: Path | None = None
+    for idx, window in enumerate(windows):
+        suffix = "" if idx == 0 else f"-{idx}"
+        if screenshot_dir and window.page is not None:
+            candidate = Path(screenshot_dir) / f"{safe}{suffix}-end.png"
+            with suppress(Exception):
+                window.page.screenshot(path=str(candidate), full_page=False)
+            if candidate.is_file() and candidate.stat().st_size > 0 and shot_path is None:
+                shot_path = candidate
+        video_obj = getattr(window.page, "video", None) if window.page is not None else None
+        if trace_dir:
+            candidate_trace = Path(trace_dir) / f"{safe}{suffix}.zip"
+            with suppress(Exception):
+                window.context.tracing.stop(path=str(candidate_trace))
+            if candidate_trace.is_file() and candidate_trace.stat().st_size > 0 and trace_path is None:
+                trace_path = candidate_trace
+        closed.append(window)
+        with suppress(Exception):
+            window.context.close()
+        if video_obj is not None:
+            with suppress(Exception):
+                raw_video = Path(str(video_obj.path()))
+                if raw_video.is_file() and raw_video.stat().st_size > 0 and video_path is None:
+                    video_path = raw_video
+    return shot_path, video_path, trace_path

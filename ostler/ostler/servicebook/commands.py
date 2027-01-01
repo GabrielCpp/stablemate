@@ -28,15 +28,14 @@ from ostler.servicebook.routes import Routes
 from ostler.servicebook.scenarios import scenarios, unplayed
 from ostler.servicebook.scope import affected, reach
 from ostler.servicebook.stack import Stack, StackError
-from ostler.servicebook.stamping import STAMPS, missing, parse_apps, stale, stamp, unread, verified
-from ostler.servicebook.trust import (
-    TrustCounts, collapse_notes, collapse_value_buckets, format_trust_summary, row_bucket,
-)
+from ostler.servicebook.stamping import missing, parse_apps, stale, stamp, verified
+from ostler.servicebook.trust import collapse_notes, collapse_value_buckets, format_trust_summary
 from ostler.servicebook.verbs import (
     cells_command,
     cells_from_file,
     decisions_command,
     index_command,
+    trust_counts,
     write_play_report,
 )
 from ostler.servicebook.surfacing import surfaces
@@ -185,44 +184,6 @@ def covered(outcomes: Outcomes, library: Library, book: Book) -> Iterator[str]:
         yield from (f"  not seen: {one}" for one in left)
 
 
-def _stamps_status(book: Book, library: Library, apps: Mapping[str, str]) -> str:
-    if book.vendor:
-        return "vendor"
-    if not (book.folder / STAMPS).is_file():
-        return "missing"
-    app = apps.get(book.repository)
-    if not app:
-        return f"unchecked (repo {book.repository} not provided)"
-    told = unread(book, app, library=library, apps=apps)
-    if told.unchecked:
-        return f"unchecked ({', '.join(told.unchecked)})"
-    return "stale" if (told.elements or told.files) else "current"
-
-
-def _trust_counts(reader: Reader, routes: Routes, book: Book, apps: Mapping[str, str]) -> TrustCounts:
-    playable = unseen_p = unseen_u = outage = 0
-    collapsed: list[str] = []
-    for surface in reader.interfaces(book):
-        found = reader.cases(surface)
-        untested = routes.untested(surface)
-        vbuckets = collapse_value_buckets(reader, surface, routes)
-        collapsed.extend(collapse_notes(reader, surface))
-        for row in found.rows:
-            kind, _ = row_bucket(surface, found.varied, row.values, untested, book.unseen, vbuckets)
-            if kind == "playable":
-                playable += 1
-            elif kind == "unseen_proven":
-                unseen_p += 1
-            elif kind == "unseen_unproven":
-                unseen_u += 1
-            else:
-                outage += 1
-    return TrustCounts(
-        book.service.name, book.module, _stamps_status(book, reader.library, apps),
-        playable, unseen_p, unseen_u, outage, collapsed, book.service.format,
-    )
-
-
 def cases(
     library: Library,
     modules: list[str],
@@ -243,7 +204,7 @@ def cases(
     if app and opened:
         app_map.setdefault(opened[0].repository, app)
     if summary_only or show_summary:
-        counts = [_trust_counts(reader, routes, book, app_map) for book in opened]
+        counts = [trust_counts(reader, routes, book, app_map) for book in opened]
         print(format_trust_summary(counts))
         if summary_only:
             return 0

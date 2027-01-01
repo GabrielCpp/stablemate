@@ -81,3 +81,12 @@ ENTRIES = """el => [...el.querySelectorAll('[role=option]')].map(o => {
 })"""
 
 MARKED = """el => { const o = el.querySelector('[role=option][aria-selected=true]'); return o ? o.innerText.trim() : null; }"""
+
+ACCESSIBLE_NAME = """el => {
+    const byId = el.id && document.querySelector(`label[for="${el.id}"]`);
+    if (byId) return byId.textContent;
+    if (el.getAttribute('aria-label')) return el.getAttribute('aria-label');
+    if (el.getAttribute('aria-labelledby')) return document.getElementById(el.getAttribute('aria-labelledby'))?.textContent || '';
+    if (el.closest('label')) return el.closest('label').textContent;
+    return el.textContent || '';
+}"""

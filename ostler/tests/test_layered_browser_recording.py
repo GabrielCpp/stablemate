@@ -6,7 +6,6 @@ from ostler.layered.play.browser import Browser
 from ostler.layered.play.pages import Pages
 from ostler.layered.play import cases
 from ostler.layered.play.memory import Memory
-from ostler import words
 
 
 class _HelloHandler(BaseHTTPRequestHandler):

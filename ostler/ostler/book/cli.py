@@ -42,7 +42,7 @@ from ostler.book.errors import Unhealthy, book_module
 from ostler.book.explore import attempts, moves
 from ostler.book.exposed import Exposed, read_exposed
 from ostler.book.files import cmd_files
-from ostler.book.filmed import video_note
+from ostler.book.filmed import video_lines, video_note
 from ostler.book.flaguses import flag_sections, unnamed_flags
 from ostler.book.exploration import BASELINE, REFUSED, Cell, Played as Explored, Walk, never_refused, play as play_cells, seed, unreached
 from ostler.book.graph import dot, render
@@ -980,12 +980,10 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
     if needing:
         lines += [f"## {needing[0]}", "", *(line.strip() for line in needing[1:]), ""]
     for result in results:
-        lines.append(f"## {result.verdict} {result.journey.title()}")
-        lines.append("")
-        lines.append(result.journey.story())
-        lines.append("")
-        lines.append("| # | step | model | reduced to | app | listed afterwards |")
-        lines.append("|---|---|---|---|---|---|")
+        lines += [
+            f"## {result.verdict} {result.journey.title()}", "", result.journey.story(), "",
+            "| # | step | model | reduced to | app | listed afterwards |", "|---|---|---|---|---|---|",
+        ]
         for n, step in enumerate(result.steps, 1):
             listed = "<br>".join(str(r) for r in step.app_rows) or "(empty)"
             mark = " (skipped)" if step.skipped else "" if step.ok else " ❌"
@@ -998,13 +996,7 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
                 lines.append(f"| | | | | flag reads: {'; '.join(step.reads)} | |")
             if step.requests:
                 lines.append(f"| | | | | requests: {'; '.join(step.requests)} | |")
-        lines.append("")
-        lines.append("The model at the end:")
-        lines.append("")
-        lines.append("```")
-        lines.append(result.state)
-        lines.append("```")
-        lines.append("")
+        lines += ["", "The model at the end:", "", "```", result.state, "```", ""]
     if played is not None:
         said = video_lines(results, played)
         if said:
@@ -1035,21 +1027,6 @@ def report(service: Service[Any], results: list[JourneyResult], out: str, order:
         lines += ["## " + kept[0], "", *kept[1:], ""]
     with open(os.path.join(out, f"{service.name}.md"), "w") as f:
         f.write("\n".join(lines))
-
-
-def video_lines(results: list[JourneyResult], played: Played) -> list[str]:
-    """Each failed step of a journey or cell that kept a video, with the video and the offset in it."""
-    from ostler.qa.report import video_clock
-
-    out: list[str] = []
-    for result in results:
-        for step in result.steps:
-            if result.video and not step.ok:
-                out.append(f"- {result.journey.title()}: {step.text}: {video_clock(step.at or 0.0)} of {result.video}" + (f", screenshot {step.shot}" if step.shot else ""))
-    for cell in played.cells:
-        if cell.video and not cell.ok:
-            out.append(f"- {cell.text}: {video_clock(cell.at or 0.0)} of {cell.video}")
-    return ["Videos"] + out if out else []
 
 
 def _package_dir(args: argparse.Namespace) -> str:
@@ -1114,8 +1091,7 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
         print(line)
     declared, differing = [], []
     try:
-        undecided = gaps(service, args.app)
-        declared, differing = endpoint_findings(service, args.app)
+        undecided, (declared, differing) = gaps(service, args.app), endpoint_findings(service, args.app)
     except ParserMissing:
         undecided = []
         print("\n## Decisions not read\n- install the decisions extra: `pip install 'ostler[decisions]'`")
@@ -1123,18 +1099,15 @@ def cmd_missing(service: Service[Any], args: argparse.Namespace) -> int:
         print(line)
     quiet = untapped(service)
     if quiet:
-        print("\n## Events no environment taps")
-        print(f"- {', '.join(quiet)}: give an environment a delivery that taps the bus, or no play sees them emitted")
-    closing = f"\n{len(found.unnamed)} of {found.total} files are in no element and under no ignore pattern"
-    if calls:
-        closing += f", and {calls} {'call a contract lists is' if calls == 1 else 'calls a contract lists are'} declared by no element"
-    if sent.found:
-        closing += f", and {len(sent.found)} {'function publishes' if len(sent.found) == 1 else 'functions publish'} with no action emitting"
-    if flagged:
-        closing += f", and {len(flagged)} flag {'read is' if len(flagged) == 1 else 'reads are'} named by no dependency"
-    if undecided:
-        closing += f", and {len(undecided)} {'input' if len(undecided) == 1 else 'inputs'} a screen decides on {'is' if len(undecided) == 1 else 'are'} read by no condition"
-    print(closing)
+        print("\n## Events no environment taps\n" + f"- {', '.join(quiet)}: give an environment a delivery that taps the bus, or no play sees them emitted")
+    parts = [f"\n{len(found.unnamed)} of {found.total} files are in no element and under no ignore pattern"]
+    extras = (
+        (calls, f"{calls} {'call a contract lists is' if calls == 1 else 'calls a contract lists are'} declared by no element"),
+        (sent.found, f"{len(sent.found)} {'function publishes' if len(sent.found) == 1 else 'functions publish'} with no action emitting"),
+        (flagged, f"{len(flagged)} flag {'read is' if len(flagged) == 1 else 'reads are'} named by no dependency"),
+        (undecided, f"{len(undecided)} {'input' if len(undecided) == 1 else 'inputs'} a screen decides on {'is' if len(undecided) == 1 else 'are'} read by no condition"),
+    )
+    print(", and ".join(parts + [text for cond, text in extras if cond]))
     if found.unnamed or calls or sent.found or sent.unread or quiet or flagged:
         return 1
     print("nothing missing")

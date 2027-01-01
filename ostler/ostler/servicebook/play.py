@@ -238,13 +238,7 @@ class Player:
                 ran = self.stack.run(part.name, typed, settings)
             said = Said(ran.code, f"{ran.out}{ran.err}")
             if self.recorder is not None:
-                self.recorder.record_command({
-                    "element": of.__name__,
-                    "args": typed,
-                    "exit_code": ran.code,
-                    "stdout": ran.out,
-                    "stderr": ran.err,
-                })
+                self.recorder.record_command({"element": of.__name__, "args": typed, "exit_code": ran.code, "stdout": ran.out, "stderr": ran.err})
             return said
         beside = asking.beside(of)
         told = {name: str(sent[name]) for name in beside if sent.get(name) is not None}
@@ -255,27 +249,11 @@ class Player:
         if issubclass(of, words.Rpc):
             said = grpc_ask(address, of.method, main, told, OPEN_SECONDS if self._stays_open(of) else ASK_SECONDS)
             if self.recorder is not None:
-                self.recorder.record_call({
-                    "protocol": "grpc",
-                    "element": of.__name__,
-                    "address": address,
-                    "method": of.method,
-                    "request": main,
-                    "status": said.code,
-                    "body": said.text,
-                })
+                self.recorder.record_call({"protocol": "grpc", "element": of.__name__, "address": address, "method": of.method, "request": main, "status": said.code, "body": said.text})
             return said
         said = http_ask(address, of.route, main, told, body_spec=getattr(of, "body", None))
         if self.recorder is not None:
-            self.recorder.record_call({
-                "protocol": "http",
-                "element": of.__name__,
-                "address": address,
-                "route": of.route,
-                "request": main,
-                "status": said.code,
-                "body": said.text,
-            })
+            self.recorder.record_call({"protocol": "http", "element": of.__name__, "address": address, "route": of.route, "request": main, "status": said.code, "body": said.text})
         return said
 
     def environment(self, of: Any, sent: Mapping[str, Any]) -> dict[str, str]:

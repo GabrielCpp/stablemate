@@ -33,11 +33,11 @@ class _Photo(Record):
 
 
 class _SignedInTokens(Answer, code=200):
-    idToken: str = Opaque(why="JWT issued by auth service")
-    email: str = _AuthAccount.email
-    localId: str = _AuthAccount.localId
-    photoId: str = _Photo.id
-    ownField: str = Field(str)
+    idToken: Any = Opaque(why="JWT issued by auth service")
+    email: Any = _AuthAccount.email
+    localId: Any = _AuthAccount.localId
+    photoId: Any = _Photo.id
+    ownField: Any = Field(str)
     status = _AuthAccount.state
 
 
@@ -111,7 +111,7 @@ def test_player_proved_uses_record_fields_when_answer_reuses_them(tmp_path: Path
             id = Field(str)
 
         class PhotoUploaded(Answer, code=201):
-            photoId: str = Photo.id
+            photoId: Any = Photo.id
 
         extracted = player.judge.outcomes._answered(Photo, PhotoUploaded(), View(201, "", {"photoId": "p-99"}))
         assert extracted == {"id": "p-99"}

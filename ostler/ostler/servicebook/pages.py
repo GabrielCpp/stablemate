@@ -25,6 +25,7 @@ from ostler.servicebook.loading import Book, BookError
 from ostler.servicebook.judging import Account, Failed, NeverShown
 from ostler.servicebook.nearest import Nearest, WaitedOut
 from ostler.servicebook.play import Player
+from ostler.servicebook.qa_record import capture_windows
 from ostler.servicebook.raising import Unheard
 from ostler.servicebook.seen import (
     BUSY, FOCUSED, Seen, Sight, acts, called, hold_claims, marked, parts_of, placed, read_by, read_snapshot, rows_shown,
@@ -56,43 +57,15 @@ class Pages:
         self.screenshot_dir: str | None = None
 
     @property
-    def has_open_windows(self) -> bool:
-        return bool(self.open_for)
+    def has_open_windows(self) -> bool: return bool(self.open_for)
 
     def finish_scenario(self, safe: str) -> tuple[Path | None, Path | None, Path | None]:
-        shot_path: Path | None = None
-        video_path: Path | None = None
-        trace_path: Path | None = None
         windows = list(self.open_for.values())
         self.open_for.clear()
-        for idx, window in enumerate(windows):
-            suffix = "" if idx == 0 else f"-{idx}"
-            if self.screenshot_dir and window.page is not None:
-                candidate = Path(self.screenshot_dir) / f"{safe}{suffix}-end.png"
-                with suppress(Exception):
-                    window.page.screenshot(path=str(candidate), full_page=False)
-                if candidate.is_file() and candidate.stat().st_size > 0 and shot_path is None:
-                    shot_path = candidate
-            video_obj = getattr(window.page, "video", None) if window.page is not None else None
-            if self.trace_dir:
-                candidate_trace = Path(self.trace_dir) / f"{safe}{suffix}.zip"
-                with suppress(Exception):
-                    window.context.tracing.stop(path=str(candidate_trace))
-                if candidate_trace.is_file() and candidate_trace.stat().st_size > 0 and trace_path is None:
-                    trace_path = candidate_trace
-            self.closed.append(window)
-            with suppress(Exception):
-                window.context.close()
-            if video_obj is not None:
-                with suppress(Exception):
-                    raw_video = Path(str(video_obj.path()))
-                    if raw_video.is_file() and raw_video.stat().st_size > 0 and video_path is None:
-                        video_path = raw_video
-        return shot_path, video_path, trace_path
+        return capture_windows(windows, self.closed, safe, screenshot_dir=self.screenshot_dir, trace_dir=self.trace_dir)
 
     @staticmethod
-    def tries(window: Any, seconds: float) -> Iterator[None]:
-        return browsing(window, seconds)
+    def tries(window: Any, seconds: float) -> Iterator[None]: return browsing(window, seconds)
 
     def close(self) -> None:
         if self.browser is not None:
@@ -100,17 +73,10 @@ class Pages:
         if self.driver is not None:
             self.driver.stop()
 
-    def printed(self) -> str:
-        return ""
-
-    def wrote(self) -> str:
-        return ""
-
-    def hidden(self) -> set[str]:
-        return set()
-
-    def restart(self) -> None:
-        raise BookError("a page entry restarts with the server behind its address, and no browser restarts")
+    def printed(self) -> str: return ""
+    def wrote(self) -> str: return ""
+    def hidden(self) -> set[str]: return set()
+    def restart(self) -> None: raise BookError("a page entry restarts with the server behind its address, and no browser restarts")
 
     def clear(self) -> None:
         """Closes every person's browser, so the next step opens one with nothing kept."""
@@ -253,9 +219,7 @@ class Pages:
         act(window.page, of, window.email or sends.get("email"), sends)
         window.email = introduced(of, sends) or window.email
 
-    def watch(
-        self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str
-    ) -> View:
+    def watch(self, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str) -> View:
         """Waits on the window the person has open, which is never loaded again. A screen another one leads to arrives there."""
         window = self.window(self.player.account(actor))
         if window.screen is None:
@@ -291,9 +255,7 @@ class Pages:
         assert failed is not None
         return self.waited.past(failed, window.lacks())
 
-    def _watched(
-        self, window: Open, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str
-    ) -> View:
+    def _watched(self, window: Open, of: type[words.Screen], actor: words.Actor, shows: Callable[[Any], Any], limit: float, within: str) -> View:
         """Waits on what the page shows, whether or not the book agrees with it, and holds the page to the book once it shows."""
         account, unread = self.player.account(actor), None
         for _ in self.tries(window, limit):
@@ -396,15 +358,8 @@ class Pages:
 
             self.driver = sync_playwright().start()
             self.browser = self.driver.chromium.launch()
-        return self.player.entries.holding.ready(
-            open_in(
-                self.browser,
-                self.player.losses,
-                offline=self.player.entries.offline,
-                video_dir=self.video_dir,
-                trace_dir=self.trace_dir,
-            )
-        )
+        opened = open_in(self.browser, self.player.losses, offline=self.player.entries.offline, video_dir=self.video_dir, trace_dir=self.trace_dir)
+        return self.player.entries.holding.ready(opened)
 
     def _due(self, part: words.Part, asked: Asked, answer: View | None) -> bool | None:
         """Whether a part shows now. None when nothing the play knows can tell."""
@@ -433,15 +388,13 @@ class Pages:
                                   if each.role in self.told_roles - chosen and id(each) not in told and (each.name or each.role != "paragraph")))
 
     def parts_only(self, window: Open, of: type[words.Screen]) -> None:
-        seen: list[Seen] = []
-        missing: list[words.Part] = []
+        seen, missing = list[Seen](), list[words.Part]()
         for _ in self.tries(window, SHOWS_SECONDS):
             seen = [each for item in self.snapshot(window) for each in item.all()]
             missing = [part for part in of.parts().values() if not placed(part, seen)]
             if not missing:
                 return
-        raise Failed(of.__name__, "opened", Mismatch(
-            f"shows {called(missing[0])}", f"showed {self._told(seen)}"), str(of.source))
+        raise Failed(of.__name__, "opened", Mismatch(f"shows {called(missing[0])}", f"showed {self._told(seen)}"), str(of.source))
 
     def _told(self, seen: Sequence[Seen]) -> str:
         return short(", ".join(f'{each.role} "{each.name}"' for each in seen if each.role in {*self.told_roles, "text"} and (each.name or each.role != "paragraph")) or "nothing", most=4000)

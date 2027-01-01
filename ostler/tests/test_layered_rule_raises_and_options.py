@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -147,7 +148,7 @@ def test_oddly_twice_uses_second_check_example_and_falls_back_across_options() -
         again = "last"
 
     ns = {"TwoMapCmd": TwoMapCmd, "OneMapCmd": OneMapCmd, "RunIt": RunIt, "Ok": Ok, "Bad": Bad, "Shared": Shared}
-    picker = Picker(ns, Memory(ns))
+    picker = Picker(ns, Memory(Path(".")))
 
     base_two = picker.base(TwoMapCmd)
     assert base_two["pack"] is LEFT_OUT
@@ -167,7 +168,7 @@ def test_list_field_bounds_and_doubled_list_option() -> None:
     assert fits(pair, ["a", "b"])
     assert not fits(pair, ["a", "b", "c"])
 
-    picker = Picker({}, Memory({}))
+    picker = Picker({}, Memory(Path(".")))
     fresh_pair = picker.fresh(pair)
     assert isinstance(fresh_pair, list)
     assert len(fresh_pair) == 2
@@ -205,7 +206,7 @@ def test_picker_uses_numeric_cli_starts_and_bounds_non_unique_fresh_ints() -> No
         answers = {Ok: words.Shows(words.command, out=words.Exact("{out}"), exit=0)}
 
     ns = {"SeriesCmd": SeriesCmd, "RunSeries": RunSeries, "Ok": Ok}
-    picker = Picker(ns, Memory(ns))
+    picker = Picker(ns, Memory(Path(".")))
     picker.number = 430
 
     base = picker.base(SeriesCmd)

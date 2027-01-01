@@ -1,5 +1,4 @@
 from pathlib import Path
-import argparse
 
 from ostler.layered import changes
 from ostler.layered.changes import Selection

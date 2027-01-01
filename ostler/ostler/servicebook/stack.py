@@ -20,7 +20,7 @@ from ostler.servicebook.certificate import certify
 from ostler.servicebook.folders import Folders, folders_told
 from ostler.servicebook.fresh import new_secret, ports_of
 from ostler.servicebook.parts import Part, Seed
-from ostler.servicebook.shell import Ran, run
+from ostler.servicebook.shell import Ran, exec_in_container, program_command, run, run_open_container, start_exec_container
 from ostler.servicebook.standing import standing_in
 from ostler.servicebook.waiting import patience, patiently
 from ostler.servicebook.templates import StackError, Told, filled
@@ -213,42 +213,13 @@ class Stack:
 
     def program(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, label: str) -> list[str]:
         """The docker command that runs a program as its stack service does, with these words and these settings."""
-        told = self.definition(name)
-        command = ["docker", "run", "--network", self.network, "--name", f"{self.project}-{name}-run-{label}"]
-        for volume in told.get("volumes") or ():
-            command += ["--volume", volume]
-        for key, value in settings.items():
-            command += ["--env", f"{key}={value}"]
-        opens = told.get("entrypoint") or ()
-        first, *rest = shlex.split(opens) if isinstance(opens, str) else [*opens] or [""]
-        return [*command, *(("--entrypoint", first) if first else ()), self.image(name), *rest, *words]
+        return program_command(self.project, self.network, name, self.definition(name), self.image(name), words, settings, label=label)
 
     def _exec_container(self, name: str) -> tuple[str, tuple[str, ...]] | None:
-        if name in self._exec:
-            return self._exec[name]
-        told = self.definition(name)
-        container = f"{self.project}-{name}-exec-{secrets.token_hex(4)}"
-        start = ["docker", "run", "--detach", "--network", self.network, "--name", container]
-        for volume in told.get("volumes") or ():
-            start += ["--volume", volume]
-        start += ["--entrypoint", "sh", self.image(name), "-c", "trap 'exit 0' TERM; while :; do sleep 60; done"]
-        try:
-            started = run(start, timeout=PROGRAM_SECONDS)
-        except subprocess.TimeoutExpired as late:
-            run(["docker", "rm", "-f", "-v", container])
-            raise StackError(f"{name} had not started after {PROGRAM_SECONDS} seconds") from late
-        if not started or started.code:
-            run(["docker", "rm", "-f", "-v", container])
-            self._exec[name] = None
-            return None
-        opens = told.get("entrypoint") or ()
-        if opens:
-            entry = tuple(shlex.split(opens) if isinstance(opens, str) else opens)
-        else:
-            inspected = run(["docker", "image", "inspect", "--format", "{{json .Config.Entrypoint}}", self.image(name)])
-            parsed = json.loads(inspected.out) if inspected and not inspected.code and inspected.out.strip() else None
-            entry = tuple(parsed) if isinstance(parsed, list) else ()
-        self._exec[name] = (container, entry)
+        if name not in self._exec:
+            self._exec[name] = start_exec_container(
+                self.project, self.network, name, self.definition(name), self.image(name), PROGRAM_SECONDS,
+            )
         return self._exec[name]
 
     def run(self, name: str, words: Sequence[str], settings: Mapping[str, str], *, text: str = "") -> Ran:
@@ -256,12 +227,8 @@ class Stack:
         reused = self._exec_container(name)
         if reused is not None and (reused[1] or words):
             container, entry = reused
-            command = ["docker", "exec", *(["--interactive"] if text else [])]
-            for key, value in settings.items():
-                command += ["--env", f"{key}={value}"]
-            command += [container, *entry, *words]
             try:
-                return run(command, timeout=PROGRAM_SECONDS, text=text or None)
+                return exec_in_container(container, entry, words, settings, timeout=PROGRAM_SECONDS, text=text)
             except subprocess.TimeoutExpired as late:
                 self._exec.pop(name, None)
                 run(["docker", "rm", "-f", "-v", container])
@@ -285,16 +252,7 @@ class Stack:
         """Starts a program that is expected to keep running. Gives what it said when it stops within `seconds`."""
         label = secrets.token_hex(4)
         command = self.program(name, words, settings, label=label)
-        container = f"{self.project}-{name}-run-{label}"
-        run([*command[:2], "--detach", *command[2:]])
-        try:
-            code = run(["docker", "wait", container], timeout=seconds).out.strip()
-            told = run(["docker", "logs", container])
-            return Ran(int(code), told.out, told.err)
-        except subprocess.TimeoutExpired:
-            return None
-        finally:
-            run(["docker", "rm", "-f", "-v", container])
+        return run_open_container(f"{self.project}-{name}-run-{label}", command, seconds=seconds)
 
     def _called(self, container: str) -> str:
         inside = container.removeprefix(f"{self.project}-")

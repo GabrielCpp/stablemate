@@ -10,6 +10,7 @@ import pytest
 
 from ostler.book import device as device_mod
 from ostler.book.device import Device, joined
+from ostler.book.labels import T
 from ostler.book.nodes import Node, nodes_of
 from ostler.book.screen import Component
 from ostler.servicebook.scrolling import of_app
@@ -55,11 +56,11 @@ class _FakeDevice(Device):
 
 
 def _btn(label: str) -> Component:
-    return Component(None, "button", label={"": label})
+    return Component(None, "button", label=T(label))
 
 
 def _field(label: str) -> Component:
-    return Component(None, "field", label={"": label})
+    return Component(None, "field", label=T(label))
 
 
 def test_compose_button_matches_child_textview_and_prefers_button_over_heading() -> None:

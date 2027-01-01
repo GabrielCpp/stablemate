@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from ostler.book import cellselect, decisions as book_decisions, index as book_index
 from ostler.servicebook import words
-from ostler.servicebook.cases import reader_of
+from ostler.servicebook.cases import Reader, reader_of
 from ostler.servicebook.indexing import element_kind, index_items
 from ostler.servicebook.loading import Book, Library
 from ostler.servicebook.report import Report
 from ostler.servicebook.routes import Routes
 from ostler.servicebook.scope import reach
-from ostler.servicebook.trust import collapse_value_buckets, row_bucket
+from ostler.servicebook.stamping import STAMPS, unread
+from ostler.servicebook.trust import TrustCounts, collapse_notes, collapse_value_buckets, row_bucket
 
 _CELL_ENTRY = re.compile(r"^- (?P<name>[A-Za-z_]\w*)\b")
 
@@ -145,3 +147,41 @@ def decisions_command(
     for decision in book_decisions.select(loaded, story, element):
         print(decision.line())
     return 0
+
+
+def _stamps_status(book: Book, library: Library, apps: Mapping[str, str]) -> str:
+    if book.vendor:
+        return "vendor"
+    if not (book.folder / STAMPS).is_file():
+        return "missing"
+    app = apps.get(book.repository)
+    if not app:
+        return f"unchecked (repo {book.repository} not provided)"
+    told = unread(book, app, library=library, apps=apps)
+    if told.unchecked:
+        return f"unchecked ({', '.join(told.unchecked)})"
+    return "stale" if (told.elements or told.files) else "current"
+
+
+def trust_counts(reader: Reader, routes: Routes, book: Book, apps: Mapping[str, str]) -> TrustCounts:
+    playable = unseen_p = unseen_u = outage = 0
+    collapsed: list[str] = []
+    for surface in reader.interfaces(book):
+        found = reader.cases(surface)
+        untested = routes.untested(surface)
+        vbuckets = collapse_value_buckets(reader, surface, routes)
+        collapsed.extend(collapse_notes(reader, surface))
+        for row in found.rows:
+            kind, _ = row_bucket(surface, found.varied, row.values, untested, book.unseen, vbuckets)
+            if kind == "playable":
+                playable += 1
+            elif kind == "unseen_proven":
+                unseen_p += 1
+            elif kind == "unseen_unproven":
+                unseen_u += 1
+            else:
+                outage += 1
+    return TrustCounts(
+        book.service.name, book.module, _stamps_status(book, reader.library, apps),
+        playable, unseen_p, unseen_u, outage, collapsed, book.service.format,
+    )

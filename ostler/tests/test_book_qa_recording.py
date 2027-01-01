@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 from ostler.book.journey import JourneyResult, StepResult
 from ostler.book.qa_record import BookQaRecorder
@@ -21,7 +22,7 @@ def test_book_qa_recorder_emits_page_and_call_proof_and_appends(tmp_path: Path) 
     api_surface = SimpleNamespace(name="api")
     assert api_rec.prepare_surface(api_surface) == "call"
     sid_api = api_rec.start_journey("CreateReport", "call")
-    api_result = JourneyResult(SimpleNamespace(title=lambda: "CreateReport"), "api")
+    api_result = JourneyResult(cast(Any, SimpleNamespace(title=lambda: "CreateReport")), "api")
     api_result.steps.append(_fake_step("POST /reports", status=201, body={"id": "r1"}))
     api_rec.finish_journey(sid_api, "call", api_result)
     api_rec.close(ok=True)
@@ -51,7 +52,7 @@ def test_book_qa_recorder_emits_page_and_call_proof_and_appends(tmp_path: Path) 
     assert web_surface.browser.screenshot_dir == str(web_rec.screenshots_dir)
 
     sid_web = web_rec.start_journey("EditReport", "page")
-    web_result = JourneyResult(SimpleNamespace(title=lambda: "EditReport"), "web")
+    web_result = JourneyResult(cast(Any, SimpleNamespace(title=lambda: "EditReport")), "web")
     web_result.video = str(video_path)
     web_result.steps.append(_fake_step("click Save"))
     final_shot = web_rec.capture_final_screenshot(web_surface, sid_web)

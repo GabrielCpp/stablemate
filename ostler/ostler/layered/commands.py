@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
-import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -72,7 +70,7 @@ def run(root: Path, args: argparse.Namespace) -> int:
                 code.compare_rules(app, ns, played)
                 code.lines_left(app, lambda: changes.opened(root, args).in_book(), played)
         if recorder is not None and session is not None and window_used is not None:
-            session.record_browser_media(window_used.video_path, window_used.trace_path)
+            session.recording.record_browser_media(window_used.video_path, window_used.trace_path)
     finally:
         if recorder is not None and not recorder_closed and sys.exc_info()[0] is not None:
             recorder.close(status="invalid")
@@ -83,7 +81,7 @@ def run(root: Path, args: argparse.Namespace) -> int:
     if recorder is not None and spec_dir is not None and session is not None:
         status = "passed" if played.green else "failed"
         criteria = existing_criteria(spec_dir) if getattr(args, "append_qa", False) else []
-        criteria = list(dict.fromkeys([*criteria, *session.recorded_scenarios]))
+        criteria = list(dict.fromkeys([*criteria, *session.recording.recorded_scenarios]))
         recorder.close(status=status)
         recorder_closed = True
         recorder.finalize_log_artifact()

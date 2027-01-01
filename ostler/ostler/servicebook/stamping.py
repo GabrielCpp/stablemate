@@ -59,12 +59,7 @@ def pointers(element: Any) -> list[str]:
     return list(dict.fromkeys([*whole, *decl_codes, *val_codes]))
 
 
-def declaration_entries(
-    book: Book,
-    name: str,
-    element: Any,
-    library: Library | None = None,
-) -> list[tuple[str, str, bool]]:
+def declaration_entries(book: Book, name: str, element: Any, library: Library | None = None) -> list[tuple[str, str, bool]]:
     """Every `(label, pointer, is_upstream)` row for one element (`Element` and `Element.decl`)."""
     rows: list[tuple[str, str, bool]] = []
     if not isinstance(element, type):
@@ -149,12 +144,7 @@ def _upstream_is_stale(up_book: Book, up_name: str, up_app: str, *, cache: Stamp
 
 
 def marks_now_full(
-    book: Book,
-    app: str,
-    *,
-    library: Library | None = None,
-    apps: Mapping[str, str] | None = None,
-    cache: StampCache | None = None,
+    book: Book, app: str, *, library: Library | None = None, apps: Mapping[str, str] | None = None, cache: StampCache | None = None,
 ) -> tuple[dict[tuple[str, str], tuple[Mark, set[str]]], dict[str, list[str]]]:
     """Compute current local and upstream marks, plus `unchecked` and `stale_upstream` diagnostics."""
     active = cache if cache is not None else StampCache()
@@ -237,12 +227,7 @@ def _sources(book: Book, app: str, under: list[str]) -> tuple[list[str], dict[st
 
 
 def unread(
-    book: Book,
-    app: str,
-    *,
-    library: Library | None = None,
-    apps: Mapping[str, str] | None = None,
-    cache: StampCache | None = None,
+    book: Book, app: str, *, library: Library | None = None, apps: Mapping[str, str] | None = None, cache: StampCache | None = None,
 ) -> Unread:
     active = cache if cache is not None else StampCache()
     kept = active.kept_for(book, marks_kept)
@@ -305,13 +290,7 @@ def _matches_read(label: str, read: list[str]) -> bool:
 
 
 def stamp(
-    book: Book,
-    app: str,
-    read: list[str],
-    *,
-    audited: bool,
-    library: Library | None = None,
-    apps: Mapping[str, str] | None = None,
+    book: Book, app: str, read: list[str], *, audited: bool, library: Library | None = None, apps: Mapping[str, str] | None = None,
 ) -> int:
     if book.vendor:
         return stale(book, app, library=library, apps=apps)

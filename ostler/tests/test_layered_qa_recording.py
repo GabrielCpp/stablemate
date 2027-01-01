@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from layered_crud_app import CrudApp
 from layered_stack import CRUD, MODULE

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -309,7 +309,7 @@ def _ns() -> dict[str, Any]:
 def test_signs_in_picks_passing_person_and_exercises_gate_refusal(tmp_path: Path) -> None:
     app = RoleGatedApp()
     ns = _ns()
-    session = Session(ns, tmp_path, app, signing_in=app.sign_in)
+    session = Session(ns, tmp_path, cast(Any, app), signing_in=app.sign_in)
     session.memory.tables[HostedAuth] = [
         {"email": "admin@example.com", "password": "pw1", "roles": [{"account": "acc1", "role": "admin"}], "token": None},
         {"email": "member@example.com", "password": "pw2", "roles": [{"account": "acc1", "role": "member"}], "token": None},

@@ -722,8 +722,6 @@ def _capitalise(text: str) -> str:
     return text[:1].upper() + text[1:] if text else text
 
 
-
-
 def report_path(spec_dir: Path, *, label: str | None = None, qa_dirname: str | None = None) -> Path:
     """Where a run's report lives: ``<spec>/qa-report.md``, or ``<spec>/qa/<label>/report.md`` for a dry run, beside the ledger it renders."""
     spec_dir = Path(spec_dir)

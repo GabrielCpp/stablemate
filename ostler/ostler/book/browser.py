@@ -7,7 +7,6 @@ appearing, the rows an answer carries showing on screen. No wait is on a clock."
 from __future__ import annotations
 
 import os
-import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -16,12 +15,13 @@ from urllib.parse import urlsplit
 
 from ostler.book.asked import Asked
 from ostler.book.errors import BookError
+from ostler.book.filmed import finish_recording, take_screenshot
 from ostler.book.launching import known_callers, launched, resolving
 from ostler.book.limits import Allowed
 from ostler.book.listjudge import ListJudge, ListReader, Unfed
 from ostler.book.outcome import CannotReach, cut_by_limit
 from ostler.book.pagedata import Handed, decode, on_route
-from ostler.book.pagescripts import ENTRIES, FIELDS, MARKED, SETTLED_ON_SCREEN
+from ostler.book.pagescripts import ACCESSIBLE_NAME, ENTRIES, FIELDS, MARKED, SETTLED_ON_SCREEN
 from ostler.book.roles import ROLES
 from ostler.book.screen import Aspect, Component, Screen, Viewport
 from ostler.book.wanted import Wanted, telling_what_was_sent
@@ -55,17 +55,10 @@ class Received:
 
 class Browser(ListReader):
     def __init__(
-        self,
-        base: str,
-        lang: str = "",
-        selector: str = '[data-testid="{id}"]',
-        headless: bool = True,
-        lang_query: str | None = "lang",
-        timeout: float = float(os.environ.get("OSTLER_BROWSER_TIMEOUT_MS", 10_000)),
-        hang_guard: float = 600_000,
-        locales: Mapping[str, str] | None = None,
-        trust_any_certificate: bool = False,
-        built_for: Mapping[str, str] | None = None,
+        self, base: str, lang: str = "", selector: str = '[data-testid="{id}"]', headless: bool = True,
+        lang_query: str | None = "lang", timeout: float = float(os.environ.get("OSTLER_BROWSER_TIMEOUT_MS", 10_000)),
+        hang_guard: float = 600_000, locales: Mapping[str, str] | None = None,
+        trust_any_certificate: bool = False, built_for: Mapping[str, str] | None = None,
     ):
         """`built_for` maps each address the app was built with to the address it answers on in this environment."""
         self.base = base.rstrip("/")
@@ -154,16 +147,9 @@ class Browser(ListReader):
         return time.monotonic() - self._began if self._recording else None
 
     def screenshot(self, label: str = "") -> str:
-        if self.page is None or self.screenshot_dir is None:
-            return ""
-        os.makedirs(self.screenshot_dir, exist_ok=True)
-        name = re.sub(r"[^A-Za-z0-9_.-]+", "-", label or self._recording or "shot").strip("-._") or "shot"
-        kept = os.path.join(self.screenshot_dir, f"{name}.png")
-        try:
-            self.page.screenshot(path=kept, full_page=True)
-        except Exception:
-            return ""
-        self.last_shot = kept
+        kept = take_screenshot(self.page, self.screenshot_dir, label or self._recording)
+        if kept:
+            self.last_shot = kept
         return kept
 
     def finish(self) -> str:
@@ -171,27 +157,10 @@ class Browser(ListReader):
         if not self._recording:
             return ""
         name, self._recording = self._recording, ""
-        safe = re.sub(r"[^A-Za-z0-9_.-]+", "-", name)
-        if self._tracing and self.trace_dir is not None:
-            os.makedirs(self.trace_dir, exist_ok=True)
-            trace_path = os.path.join(self.trace_dir, safe + ".zip")
-            try:
-                self.context.tracing.stop(path=trace_path)
-                self.last_trace = trace_path
-            except Exception:
-                self.last_trace = ""
-            finally:
-                self._tracing = False
-        kept = ""
-        if self.video_dir is not None:
-            video = self.page.video
-            self.context.close()
-            if video is not None:
-                written = video.path()
-                kept = os.path.join(self.video_dir, safe + ".webm")
-                os.replace(written, kept)
-        else:
-            self.context.close()
+        tracing, self._tracing = self._tracing, False
+        kept, self.last_trace = finish_recording(
+            self.context, self.page, name, tracing=tracing, trace_dir=self.trace_dir, video_dir=self.video_dir,
+        )
         self._make()
         return kept
 
@@ -524,14 +493,7 @@ class Browser(ListReader):
 
     @staticmethod
     def accessible_name(locator: Any) -> str:
-        return locator.evaluate("""el => {
-            const byId = el.id && document.querySelector(`label[for="${el.id}"]`);
-            if (byId) return byId.textContent;
-            if (el.getAttribute('aria-label')) return el.getAttribute('aria-label');
-            if (el.getAttribute('aria-labelledby')) return document.getElementById(el.getAttribute('aria-labelledby'))?.textContent || '';
-            if (el.closest('label')) return el.closest('label').textContent;
-            return el.textContent || '';
-        }""").strip()
+        return locator.evaluate(ACCESSIBLE_NAME).strip()
 
     def on(self, screen: Any) -> "Browser.View":
         return Browser.View(self, screen.root)
