@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from ostler.book.journey import JourneyResult, StepResult
 from ostler.book.qa_record import BookQaRecorder
+from qa_video_checks import assert_single_video_in_manifest_and_report, read_video_records
 
 
 def _fake_step(text: str, *, ok: bool = True, status: int = 200, body: object = None, shot: str = "") -> StepResult:
@@ -71,18 +72,10 @@ def test_book_qa_recorder_emits_page_and_call_proof_and_appends(tmp_path: Path) 
     assert "http-trace" in kinds_by_scenario["services.api.CreateReport"]
     assert {"video", "playwright-trace", "screenshot"} <= kinds_by_scenario["services.web.EditReport"]
 
-    video_records = [rec for rec in records if rec.get("kind") == "video"]
+    video_records = read_video_records(spec_dir)
     assert len(video_records) == 1
     assert video_records[0]["scenario"] == "services.web.EditReport"
     video_rel = video_records[0]["path"]
 
-    manifest = json.loads((spec_dir / "qa" / "run-manifest.json").read_text(encoding="utf-8"))
-    manifest_videos = [item["path"] for item in manifest["artifacts"] if item["kind"] == "video"]
-    assert manifest_videos == [video_rel]
-
-    report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
-    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`page`) |")]
-    assert len(recording_rows) == 1
-    assert video_rel in recording_rows[0]
-    scenarios_section = report_md.split("## Scenarios, step by step", 1)[1]
+    scenarios_section = assert_single_video_in_manifest_and_report(spec_dir, video_rel, target="page")
     assert f"({video_rel})" in scenarios_section

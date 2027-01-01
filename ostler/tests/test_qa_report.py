@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -17,128 +15,18 @@ from ostler.qa.report import (
     run_id_of,
     write_report,
 )
-
-def _spec(tmp_path: Path, *, log: list[dict[str, Any]], qa_dirname: str = "qa") -> Path:
-    spec = tmp_path / "docs/specs/story-1"
-    (spec / qa_dirname).mkdir(parents=True, exist_ok=True)
-    (spec / qa_dirname / "qa-run.ndjson").write_text(
-        "".join(json.dumps(record) + "\n" for record in log), encoding="utf-8"
-    )
-    (spec / qa_dirname / "run-manifest.json").write_text(
-        json.dumps({"runId": "qa-run-1", "artifacts": []}), encoding="utf-8"
-    )
-    return spec
-
-
-def _start(run_id: str = "qa-run-1") -> dict[str, Any]:
-    return {"kind": "session_start", "run_id": run_id, "story": "story-1", "ts": "2026-08-22T10:00:00Z"}
-
-
-def _stop(status: str = "passed") -> dict[str, Any]:
-    return {"kind": "session_stop", "run_id": "qa-run-1", "status": status, "ts": "2026-08-22T10:01:00Z"}
-
-
-def _scenario_start(scenario: str, *covers: str, target: str = "api") -> dict[str, Any]:
-    return {
-        "kind": "scenario_start",
-        "scenario": scenario,
-        "target": target,
-        "driver": "python",
-        "mechanism": "live",
-        "covers": list(covers),
-    }
-
-
-def _scenario_stop(scenario: str, status: str = "passed", **extra: Any) -> dict[str, Any]:
-    return {"kind": "scenario_stop", "scenario": scenario, "status": status, **extra}
-
-
-def _assert(
-    scenario: str,
-    number: int,
-    label: str,
-    *covers: str,
-    result: str = "PASS",
-    actual: Any = 200,
-    expected: Any = 200,
-    step: tuple[str, str] | None = None,
-    **extra: Any,
-) -> dict[str, Any]:
-    record: dict[str, Any] = {
-        "kind": "assert",
-        "id": f"{scenario}-{number}",
-        "label": label,
-        "check": "scenario_check",
-        "params": {"passed": result == "PASS", "actual": actual, "expected": expected},
-        "raw_result_file": f"/abs/{scenario}-{number}.json",
-        "result": result,
-        "driver": "python",
-        "scenario": scenario,
-        "action": number,
-        "covers": list(covers),
-        **extra,
-    }
-    if step:
-        record["step"], record["step_label"] = step
-    return record
-
-
-def _step(scenario: str, step_id: str, label: str, *, exit_code: int = 0, **extra: Any) -> dict[str, Any]:
-    return {"kind": "step", "id": step_id, "label": label, "cmd": "", "exit_code": exit_code, "driver": "python", "scenario": scenario, **extra}
-
-
-def _screenshot(scenario: str, name: str, step: tuple[str, str] | None = None) -> dict[str, Any]:
-    record: dict[str, Any] = {"kind": "screenshot", "path": f"qa/screenshots/{name}.png", "sha256": "x", "bytes": 1, "scenario": scenario}
-    if step:
-        record["step"], record["step_label"] = step
-    return record
-
-
-STEP_ONE = ("s-step-1", "sign in with the provisioned account")
-STEP_TWO = ("s-step-2", "fetch the page tree")
-
-
-def _stamped_log() -> list[dict[str, Any]]:
-    return [
-        _start(),
-        _scenario_start("s", "ac:1", "ac:2"),
-        _assert("s", 1, "sign-in responds 200", "ac:1", step=STEP_ONE),
-        _screenshot("s", "after-sign-in", step=STEP_ONE),
-        _step("s", *STEP_ONE),
-        _assert("s", 2, "the tree has a root", "ac:2", actual=[{"id": "p1"}], expected=None, step=STEP_TWO),
-        _step("s", *STEP_TWO),
-        _assert("s", 3, "tidy-up succeeded", actual="ok", expected="ok"),
-        _scenario_stop("s", assertions=3, failures=0),
-        _stop(),
-    ]
-
-
-def _video(target: str = "web", *, start_ms: int = 8000, duration: float = 20.0) -> dict[str, Any]:
-    return {
-        "kind": "video",
-        "path": f"qa/videos/{target}.mp4",
-        "target": target,
-        "mode": "window",
-        "actionStartOffsetMs": start_ms,
-        "actionEndOffsetMs": start_ms + int(duration * 1000),
-        "durationSeconds": duration,
-        "width": 1440,
-        "height": 900,
-        "fps": 30.0,
-    }
-
-
-def _recorded_log() -> list[dict[str, Any]]:
-    return [
-        _start(),
-        _scenario_start("s", "ac:1", target="web"),
-        _step("s", *STEP_ONE, started_offset_ms=10_400, ended_offset_ms=12_900),
-        _assert("s", 1, "the landing page shows the tree", "ac:1", step=STEP_TWO),
-        _step("s", *STEP_TWO, started_offset_ms=12_900, ended_offset_ms=13_250),
-        _scenario_stop("s", assertions=1, failures=0),
-        _video(),
-        _stop(),
-    ]
+from qa_report_helpers import (
+    STEP_ONE,
+    STEP_TWO,
+    assert_record as _assert,
+    scenario_start as _scenario_start,
+    scenario_stop as _scenario_stop,
+    spec_dir as _spec,
+    stamped_log as _stamped_log,
+    start as _start,
+    step_record as _step,
+    stop as _stop,
+)
 
 
 
@@ -379,90 +267,3 @@ def test_a_dry_run_s_report_sits_beside_its_own_ledger_untyped(tmp_path: Path) -
 def test_rendering_is_deterministic(tmp_path: Path) -> None:
     spec = _spec(tmp_path, log=_stamped_log())
     assert write_report(spec).read_text() == write_report(spec).read_text()
-
-
-
-
-def test_a_stamped_step_is_placed_in_the_recording_of_its_target(tmp_path: Path) -> None:
-    spec = _spec(tmp_path, log=_recorded_log())
-    data = build_report(spec)
-    steps = data["scenarios"][0]["steps"]
-    assert steps[0]["video"] == {"path": "qa/videos/web.mp4", "at": 2.4, "until": 4.9}
-    assert steps[1]["video"] == {"path": "qa/videos/web.mp4", "at": 4.9, "until": 5.25}
-    assert data["recordings"][0]["actionStartOffsetMs"] == 8000
-
-    text = render_report(data, spec_dir=spec)
-    assert "1. **sign in with the provisioned account** — ok — recording [0:02.4–0:04.9](qa/videos/web.mp4#t=2.4)" in text
-    assert "`ostler qa frames --spec " in text
-    assert "--step s-step-1`" in text
-    ac1 = text.split("### ac:1 — PASS", 1)[1]
-    assert "_Step: fetch the page tree_ — recording [0:04.9–0:05.2](qa/videos/web.mp4#t=4.9)" in ac1
-    assert "| Frames |" in text
-
-
-def test_a_step_is_not_placed_in_a_recording_it_is_outside_of(tmp_path: Path) -> None:
-    log = _recorded_log()
-    log[2]["started_offset_ms"], log[2]["ended_offset_ms"] = 1_000, 2_000
-    log[4]["started_offset_ms"], log[4]["ended_offset_ms"] = 40_000, 41_000
-    data = build_report(_spec(tmp_path, log=log))
-    assert [step["video"] for step in data["scenarios"][0]["steps"]] == [None, None]
-    assert " — recording " not in render_report(data)
-
-
-def test_a_step_straddling_the_first_frame_is_clamped_to_it(tmp_path: Path) -> None:
-    log = _recorded_log()
-    log[2]["started_offset_ms"], log[2]["ended_offset_ms"] = 7_000, 9_000
-    data = build_report(_spec(tmp_path, log=log))
-    assert data["scenarios"][0]["steps"][0]["video"] == {"path": "qa/videos/web.mp4", "at": 0.0, "until": 1.0}
-
-
-def test_an_unstamped_step_or_an_unrecorded_target_has_no_place(tmp_path: Path) -> None:
-    log = [*_stamped_log()[:-1], _video(), _stop()]
-    data = build_report(_spec(tmp_path, log=log))
-    assert all(step["video"] is None for step in data["scenarios"][0]["steps"])
-    assert "| Frames |" in render_report(data)
-    data = build_report(_spec(tmp_path, log=_stamped_log()))
-    assert "| Frames |" not in render_report(data)
-
-
-def test_build_report_deduplicates_recordings_by_path_preserving_order_and_metadata(tmp_path: Path) -> None:
-    log = [
-        _start(),
-        _scenario_start("s1", "ac:1", target="page"),
-        _assert("s1", 1, "first page ok", "ac:1"),
-        _scenario_stop("s1", assertions=1, failures=0),
-        _scenario_start("s2", "ac:2", target="page"),
-        _assert("s2", 1, "second page ok", "ac:2"),
-        _scenario_stop("s2", assertions=1, failures=0),
-        {"kind": "video", "target": "page", "path": "qa/videos/shared.webm"},
-        {
-            "kind": "video",
-            "target": "page",
-            "path": "qa/videos/shared.webm",
-            "scenario": "s1",
-            "durationSeconds": 12.0,
-            "width": 1280,
-            "height": 720,
-            "actionStartOffsetMs": 1000,
-            "actionEndOffsetMs": 13000,
-        },
-        {"kind": "video", "target": "page", "path": "qa/videos/shared.webm", "scenario": "s2"},
-        {"kind": "video", "target": "mobile", "path": "qa/videos/other.mp4", "scenario": "s3"},
-        _stop(),
-    ]
-    data = build_report(_spec(tmp_path, log=log))
-    assert [r["path"] for r in data["recordings"]] == ["qa/videos/shared.webm", "qa/videos/other.mp4"]
-    shared = data["recordings"][0]
-    assert shared["target"] == "page"
-    assert shared["durationSeconds"] == 12.0
-    assert shared["width"] == 1280
-    assert shared["height"] == 720
-    assert shared["actionStartOffsetMs"] == 1000
-    assert shared["actionEndOffsetMs"] == 13000
-
-    text = render_report(data)
-    page_rows = [line for line in text.splitlines() if line.startswith("| Recording (`page`) |")]
-    mobile_rows = [line for line in text.splitlines() if line.startswith("| Recording (`mobile`) |")]
-    assert len(page_rows) == 1
-    assert len(mobile_rows) == 1
-    assert "1280×720 12s" in page_rows[0]
