@@ -17,7 +17,7 @@ from ostler.book.codereach import changed_symbols_batch
 from ostler.book.sources import git, story_commits
 from ostler.layered import replaying, sources
 from ostler.layered.shelf import folder_of, is_layered, repository, listed, refused
-from ostler.layered.sources import Code, Line
+from ostler.layered.sources import Code
 from ostler.servicebook.stamp_scope import Work
 from ostler.servicebook.stamping import parse_apps
 
