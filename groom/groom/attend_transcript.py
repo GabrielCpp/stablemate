@@ -25,7 +25,7 @@ MAX_DETAIL_CHARS = 4000
 _RESUME_TEMPLATES: dict[str, str] = {
     "claude": "claude --resume {sid}",
     "codex": "codex resume {sid}",
-    "antigravity": "antigravity --conversation {sid}",
+    "antigravity": "agy --conversation {sid}",
     "copilot": "copilot --session-id {sid}",
     "opencode": "opencode --session {sid}",
     "pi": "pi --session-id {sid}",

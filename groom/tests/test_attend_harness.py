@@ -116,7 +116,7 @@ def test_http_settings_round_trip_filters_resets_and_rejects_invalid(env):
     [
         ("claude", "cd /repo && claude --resume sess-1"),
         ("codex", "cd /repo && codex resume sess-1"),
-        ("antigravity", "cd /repo && antigravity --conversation sess-1"),
+        ("antigravity", "cd /repo && agy --conversation sess-1"),
         ("copilot", "cd /repo && copilot --session-id sess-1"),
         ("opencode", "cd /repo && opencode --session sess-1"),
         ("pi", "cd /repo && pi --session-id sess-1"),
@@ -214,3 +214,13 @@ def test_copy_session_supports_store_files_and_missing_transcript(env, monkeypat
     monkeypatch.setattr(wh_transcript, "store_files", lambda backend, sid: [])
     assert attend_transcript.copy_session("sess-missing", cli="codex") == 0
     assert attend_transcript.has_body("sess-missing") is False
+
+
+def test_resolve_attend_settings_lowercases_env_cli(env, monkeypatch):
+    from groom import settings as groom_settings
+
+    monkeypatch.setenv("GROOM_ATTEND_CLI", " CODEX ")
+    resolved = groom_settings.resolve_attend_settings()
+    assert resolved.cli == "codex"
+    assert resolved.sources["cli"] == "environment"
+    assert resolved.profiles.get(resolved.cli) == ("codex-fast",)

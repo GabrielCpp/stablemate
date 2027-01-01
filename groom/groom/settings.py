@@ -153,10 +153,10 @@ def resolve_attend_settings(home: HomeConfig | None = None) -> AttendSettings:
     env_cli = os.environ.get(ATTEND_CLI_ENV)
     raw_cli = section.cli if section is not None and "cli" in given else ""
     if raw_cli.strip():
-        cli = raw_cli.strip()
+        cli = raw_cli.strip().lower()
         sources["cli"] = CONFIG_SOURCE
     elif env_cli is not None and env_cli.strip():
-        cli = env_cli.strip()
+        cli = env_cli.strip().lower()
         sources["cli"] = ENV_SOURCE
     else:
         cli = BUILTIN_ATTEND_CLI
