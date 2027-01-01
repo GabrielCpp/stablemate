@@ -175,6 +175,21 @@ def test_ensure_artifacts_repo_inits_ignores_session_folders_and_adds_no_remote(
     assert remotes.stdout.strip() == ""
 
 
+def test_ensure_artifacts_repo_uses_main_branch_without_global_git_config(tmp_path, monkeypatch):
+    target = tmp_path / "artifacts"
+    monkeypatch.setenv(cfgmod.ARTIFACTS_DIR_ENV, str(target))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+    root = cfgmod.ensure_artifacts_repo()
+
+    branch = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
+        capture_output=True, text=True, check=True,
+    )
+    assert branch.stdout.strip() == "main"
+
+
 def test_ensure_artifacts_repo_appends_missing_ignores_and_keeps_custom_lines(tmp_path, monkeypatch):
     monkeypatch.setenv(cfgmod.ARTIFACTS_DIR_ENV, str(tmp_path / "artifacts"))
     root = cfgmod.ensure_artifacts_repo()

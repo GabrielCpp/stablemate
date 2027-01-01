@@ -899,7 +899,7 @@ def ensure_artifacts_repo() -> Path:
     if _tracked_by_enclosing_repo(root):
         return root
     if not (root / ".git").exists():
-        subprocess.run(["git", "-C", str(root), "init", "--quiet"], check=True, timeout=30)
+        subprocess.run(["git", "-C", str(root), "init", "--quiet", "-b", "main"], check=True, timeout=30)
     ignore = root / ".gitignore"
     existing = ignore.read_text(encoding="utf-8") if ignore.exists() else ""
     present = {line.strip() for line in existing.splitlines()}
