@@ -104,13 +104,14 @@ def attend_start(
 
 
 @resilient
-def attend_set_pid(job_id: str, pid: int | None) -> None:
-    """Record the live child pid once the runner spawns it."""
+def attend_set_pid(job_id: str, pid: int | None) -> bool:
+    """Record the live child pid while the attendance is still ``running``."""
     with STORE.writing() as conn:
-        conn.execute(
-            "UPDATE attend_sessions SET pid = ? WHERE job_id = ?",
-            (pid, job_id),
+        cursor = conn.execute(
+            "UPDATE attend_sessions SET pid = ? WHERE job_id = ? AND status = ?",
+            (pid, job_id, ATTEND_RUNNING),
         )
+        return cursor.rowcount > 0
 
 
 @resilient

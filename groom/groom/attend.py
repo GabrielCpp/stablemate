@@ -165,14 +165,23 @@ class Spawner(Protocol):
     def __call__(self, job: AttendJob) -> None: ...
 
 
+def _record_pid(job_id: str, pid: int) -> None:
+    """Record a spawned attendant's pid, or kill it if the attendance already finished."""
+    if attend_ledger.attend_set_pid(job_id, pid):
+        live.mark_fleet_threadsafe()
+        return
+    row = attend_ledger.attend_get(job_id)
+    if row is not None and row.get("status") != attend_ledger.ATTEND_RUNNING:
+        procs.kill_group(pid)
+
+
 def _launch(job: AttendJob, session_id: str) -> Any:
     """Run the job through workhorse's shared agent backend on the job's harness and profile."""
     cfg = None if job.cli else settings()
     cli, profile = (cfg.cli, cfg.profile) if cfg is not None else (job.cli, job.profile)
 
     def _on_pid(pid: int) -> None:
-        attend_ledger.attend_set_pid(job.job_id, pid)
-        live.mark_fleet_threadsafe()
+        _record_pid(job.job_id, pid)
 
     def _on_sid(sid: str) -> None:
         attend_ledger.attend_record_session(job.job_id, sid)
@@ -249,7 +258,7 @@ def spawn_headless(job: AttendJob) -> None:
         live.mark_fleet_threadsafe()
         raise
     if proc.pid is not None:
-        attend_ledger.attend_set_pid(job.job_id, proc.pid)
+        _record_pid(job.job_id, proc.pid)
     live.mark_fleet_threadsafe()
     _own(job, proc, "", cli=job.cli)
 
@@ -259,13 +268,14 @@ def stop(job_id: str) -> bool:
     row = attend_ledger.attend_get(job_id)
     if row is None or row.get("status") != attend_ledger.ATTEND_RUNNING:
         return False
-    procs.kill_group(row.get("pid"))
-    cli = str(row.get("cli") or "")
-    for session_id in row.get("session_ids") or []:
-        attend_transcript.copy_session(str(session_id), cli=cli)
     attend_ledger.attend_finish(job_id, exit_code=None, released_state="stopped")
+    latest = attend_ledger.attend_get(job_id) or row
+    procs.kill_group(latest.get("pid"))
+    cli = str(latest.get("cli") or "")
+    for session_id in latest.get("session_ids") or []:
+        attend_transcript.copy_session(str(session_id), cli=cli)
     live.mark_fleet_threadsafe()
-    release(str(row.get("run_id") or ""))
+    release(str(latest.get("run_id") or ""))
     return True
 
 
@@ -294,7 +304,7 @@ def recover_orphans() -> int:
             live.mark_fleet_threadsafe()
             continue
         if proc.pid is not None:
-            attend_ledger.attend_set_pid(job_id, proc.pid)
+            _record_pid(job_id, proc.pid)
         live.mark_fleet_threadsafe()
         _LEDGER.by_run[job.run_id] = job_id
         _own(job, proc, "", cli=cli)
