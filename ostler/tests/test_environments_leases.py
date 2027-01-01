@@ -14,6 +14,11 @@ from ostler.environments import render as render_mod
 from ostler.qa import addresses
 
 
+@pytest.fixture(autouse=True)
+def _clear_holder(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(runtime.HOLDER_ENV, raising=False)
+
+
 def test_a_run_copy_comes_up_under_its_lease_and_names_the_front_service(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     outcome = leases.up(root, lease="story-1", near=root / SERVICES / "web", runner=FakeDocker())
