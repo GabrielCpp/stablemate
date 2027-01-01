@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from workhorse.pyflow.engine import RunEnv
 
 from coder.qa.test_flow import _Agent, _Book, _flow, _spec_dir, book, lane, stack
 from workhorse_workflows.coder.qa.check import CHECK_FILE, CheckRecord

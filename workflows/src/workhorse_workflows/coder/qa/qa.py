@@ -12,13 +12,12 @@ from workhorse_workflows.coder.qa.asking import read_books
 from workhorse_workflows.coder.qa.check import accept_tests, defect_case, hold_tests, read_check, red_test
 from workhorse_workflows.coder.review.comments import record_repair
 from workhorse_workflows.coder.qa.decisions import gaps_text
-from workhorse_workflows.coder.qa.happy_path import happy_path, surface_plan
+from workhorse_workflows.coder.qa.happy_path import surface_plan
 from workhorse_workflows.coder.qa.health import with_core_spine
 from workhorse_workflows.coder.qa.proof import verify_qa_proof
 from workhorse_workflows.coder.qa.value import BookReadings, CheckRecord, HappyPath
 from workhorse_workflows.coder.qa.nodes import (
     AFFECTED_USAGE_EXIT,
-    BOOK_OUT,
     ENVIRONMENT_EXIT,
     OUTSIDE_SYSTEM,
     book_run,
@@ -194,7 +193,6 @@ class Qa(Workflow):
         """Run the checker's tests, check every covered service's book, and play the one journey that proves the story. Everything red goes to the builder in one answer, and so does a story with no such journey. A book that cannot be read ends the pass before the play. Green goes to the stamp."""
         services = self.output(covered_services).services
         target = self.output(stack_target)
-        out_dir = str(Path(self.ctx.spec_dir) / BOOK_OUT)
         if parked := self._hold_or_ensure(work, "play"):
             return parked
         checked = self.call(read_check, self.ctx.spec_dir, self._criteria())
