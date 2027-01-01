@@ -65,12 +65,10 @@ class _RefusingSupervisor:
 @pytest.fixture(autouse=True, scope="session")
 def _no_real_spawn() -> Iterator[None]:
     from groom import attend_runner, dispatch_launch
-    from workhorse.runner import process as workhorse_process
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(dispatch_launch, "ProcessSupervisor", _RefusingSupervisor)
         patch.setattr(attend_runner._AttendSupervisor, "spawn", _RefusingSupervisor.spawn)
-        patch.setattr(workhorse_process.ProcessSupervisor, "spawn", _RefusingSupervisor.spawn)
         yield
 
 
