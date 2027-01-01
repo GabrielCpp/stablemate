@@ -186,6 +186,7 @@ belong in a review comment rather than a skill.
 
 - **Design-to-file placement and splits**: [references/code-organization.md](references/code-organization.md)
 - **Placement checker**: [scripts/design_placement.py](scripts/design_placement.py)
+- **Design verification script**: [scripts/design_verify.py](scripts/design_verify.py)
 - **Ports and adapters boundaries**: [references/hexagonal-architecture.md](references/hexagonal-architecture.md)
 - **Design patterns catalog**: [references/design-patterns.md](references/design-patterns.md)
 
@@ -212,6 +213,7 @@ belong in a review comment rather than a skill.
 - [patterns/iterator.md](references/patterns/iterator.md)
 - [patterns/mediator.md](references/patterns/mediator.md)
 - [patterns/memento.md](references/patterns/memento.md)
+- [patterns/null-object.md](references/patterns/null-object.md)
 - [patterns/observer.md](references/patterns/observer.md)
 - [patterns/pipeline.md](references/patterns/pipeline.md)
 - [patterns/prototype.md](references/patterns/prototype.md)
