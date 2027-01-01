@@ -113,6 +113,7 @@ class Entry:
     takes = {}
     runs = None
     answers = {}
+    gives = None
     acts = ()
     KNOWN = (
         "on",

@@ -9,6 +9,7 @@ from layered_breaks import BOOKS, folder, joined, replaced
 from layered_crud_app import CrudApp
 from layered_lender_app import USAGE, LenderApp
 from layered_notes_app import NotesApp
+from ostler import words
 from ostler.layered import checking
 from ostler.layered.play.calling import Came
 from ostler.layered.play.outside import Outside
@@ -133,3 +134,19 @@ def test_a_name_twice_in_a_query_counts_as_the_book_says(tmp_path):
     last = [each for each in told(played(tmp_path / "book", Pages(), ["GetNotes"])) if "most twice" in each]
 
     assert first == [] and last != []
+
+
+def test_an_anything_else_entry_decided_by_a_core_is_unsaid_instead_of_crashing():
+    book = checking.opened(BOOKS / "lender")
+    other = book["AnythingElse"]
+    decided = type("OtherHandled", (words.Result,), {})
+    handle = type("HandleOther", (words.Core,), {"results": (decided,), "run": lambda self: decided()})
+    if "gives" in vars(other):
+        delattr(other, "gives")
+    other.runs = handle
+    other.answers = {decided: words.Shows(words.command, exit=2)}
+
+    came = Session(book, BOOKS / "lender", LenderApp()).play(only=["LendCommand"])
+
+    assert came.findings == []
+    assert any("anything else" in each for each in came.unsaid)
