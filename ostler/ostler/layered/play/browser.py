@@ -182,7 +182,8 @@ class Browser:
         on, at = (top.last, nth) if line.over and top.count() else (self.page, nth + behind)
         found = on.get_by_role(role, name=line.text, exact=True).nth(at)
         acts: dict[str, Callable[[], Any]] = {"type": lambda: found.fill(value), "key": lambda: found.press(ARROW.sub(r"Arrow\1", value))}
-        self._try(acts.get(what, found.click), f"a person cannot {what} {line.role} {line.text!r}")
+        action: Callable[[], Any] = acts.get(what) or found.click
+        self._try(action, f"a person cannot {what} {line.role} {line.text!r}")
 
     def _try(self, does: Callable[[], Any], lost: str) -> Any:
         from playwright.sync_api import Error

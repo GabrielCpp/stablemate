@@ -45,6 +45,7 @@ def test_reusing_record_field_on_answer_preserves_original_owner_and_name() -> N
     assert (_AuthAccount.email.owner, _AuthAccount.email.name) == (_AuthAccount, "email")
     assert (_AuthAccount.localId.owner, _AuthAccount.localId.name) == (_AuthAccount, "localId")
     assert (_Photo.id.owner, _Photo.id.name) == (_Photo, "id")
+    assert _AuthAccount.state is not None
     assert (_AuthAccount.state.owner, _AuthAccount.state.name) == (_AuthAccount, "state")
     assert (_SignedInTokens.ownField.owner, _SignedInTokens.ownField.name) == (_SignedInTokens, "ownField")
 

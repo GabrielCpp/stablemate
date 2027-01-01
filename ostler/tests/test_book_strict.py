@@ -35,6 +35,12 @@ class _StubModel(Model):
 class _CannotArrangeSurface(Surface):
     name = "stub"
 
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
     def perform(self, step: Any) -> Outcome:
         raise CannotArrange("staging lacks backstage seed")
 
