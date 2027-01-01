@@ -5,10 +5,19 @@ import time
 
 import pytest
 from litestar.testing import TestClient
+from test_app import _reset
 
 from groom import app as groom_app
 from groom import live, state, store
 from groom.models import RunTelemetry
+
+
+def _reset_groom() -> None:
+    state.clear_runs()
+    state.FEEDS.clear()
+    _reset()
+    live.reset()
+    store.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -16,18 +25,9 @@ def isolated_groom(monkeypatch, tmp_path):
     monkeypatch.setenv("GROOM_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("GROOM_DB", str(tmp_path / "groom.db"))
     monkeypatch.setenv("GROOM_FLUSH_S", "0.01")
-    store.reset()
-    live.reset()
-    state.clear_runs()
-    state.CLIENTS.clear()
-    state.FEEDS.clear()
-    state.SCANNING = False
+    _reset_groom()
     yield
-    state.clear_runs()
-    state.CLIENTS.clear()
-    state.FEEDS.clear()
-    live.reset()
-    store.reset()
+    _reset_groom()
 
 
 def test_store_clear_runs_empties_tables_and_is_idempotent():
