@@ -17,7 +17,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ostler import path as path_mod
 from ostler.qa.harness_host import load_harness_module
 from ostler.qa.manifest import RunManifest
 
@@ -101,6 +100,7 @@ def _now() -> str:
 def _spec_dir_from(spec_arg: str | None, root: Path) -> Path:
     if not spec_arg:
         raise ValueError("--spec is required when no session is open")
+    from ostler import path as path_mod
     return path_mod.resolve_spec_arg(root, Path(spec_arg))
 
 

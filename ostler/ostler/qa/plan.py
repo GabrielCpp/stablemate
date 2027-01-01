@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ostler import path as path_mod
 from ostler.manifest import read_manifest
 from ostler.qa.harness_host import default_interpreter, describe, load_harness_module
 from ostler.untyped import is_mapping
@@ -49,6 +48,7 @@ class PlanDocument:
 def resolve_spec_dir(plan_file: Path, spec_dir: Path | None, root: Path) -> Path:
     plan_file = plan_file if plan_file.is_absolute() else root / plan_file
     if spec_dir is not None:
+        from ostler import path as path_mod
         return path_mod.resolve_spec_arg(root, spec_dir).resolve()
     return plan_file.parent.resolve()
 
