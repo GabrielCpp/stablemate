@@ -10,6 +10,7 @@ from typing import Any
 from ostler import registry
 from ostler.qa.acts import act_lines, act_view, capture_view, in_order
 from ostler.qa import run_log
+from ostler.qa.recordings import collect_recordings, place_in_recordings
 from ostler.qa.runbook import attach_plan, planned_lines
 from ostler.qa.session import QA_DIRNAME, RUN_LOG, scratch_dirname
 from ostler.util import is_mapping
@@ -81,32 +82,8 @@ def build_report(spec_dir: Path, *, label: str | None = None, qa_dirname: str | 
 
     scenarios = _scenarios(log)
     attach_plan(spec_dir, scenarios)
-    recordings: list[dict[str, Any]] = []
-    recordings_by_path: dict[str, dict[str, Any]] = {}
-    for record in log:
-        if record.get("kind") != "video" or not record.get("path"):
-            continue
-        path = str(record["path"])
-        existing = recordings_by_path.get(path)
-        if existing is None:
-            entry: dict[str, Any] = {
-                "target": str(record.get("target", "")),
-                "path": path,
-                "durationSeconds": record.get("durationSeconds"),
-                "width": record.get("width"),
-                "height": record.get("height"),
-                "actionStartOffsetMs": record.get("actionStartOffsetMs"),
-                "actionEndOffsetMs": record.get("actionEndOffsetMs"),
-            }
-            recordings_by_path[path] = entry
-            recordings.append(entry)
-        else:
-            if not existing["target"] and record.get("target"):
-                existing["target"] = str(record["target"])
-            for key in ("durationSeconds", "width", "height", "actionStartOffsetMs", "actionEndOffsetMs"):
-                if existing[key] is None and record.get(key) is not None:
-                    existing[key] = record.get(key)
-    _place_in_recordings(scenarios, recordings)
+    recordings = collect_recordings(log)
+    place_in_recordings(scenarios, recordings)
     asserts = [record for record in log if record.get("kind") == "assert"]
     aborted = {scenario["id"] for scenario in scenarios if scenario["aborted"]}
 
@@ -230,35 +207,6 @@ def _scenarios(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
         scenario.pop("_steps")
         scenarios.append(scenario)
     return scenarios
-
-
-def _place_in_recordings(scenarios: list[dict[str, Any]], recordings: list[dict[str, Any]]) -> None:
-    """Give every step the recording knows about a ``video`` placement."""
-    by_target = {r["target"]: r for r in recordings if r.get("actionStartOffsetMs") is not None}
-    for scenario in scenarios:
-        recording = by_target.get(scenario["target"])
-        for step in scenario["steps"]:
-            step["video"] = _video_placement(step, recording) if recording else None
-
-
-def _video_placement(step: Mapping[str, Any], recording: Mapping[str, Any]) -> dict[str, Any] | None:
-    started = step.get("startedOffsetMs")
-    if started is None:
-        return None
-    origin = int(recording["actionStartOffsetMs"])
-    duration = recording.get("durationSeconds")
-    if duration is None:
-        end_offset = recording.get("actionEndOffsetMs")
-        duration = (int(end_offset) - origin) / 1000 if end_offset is not None else None
-    ended = step.get("endedOffsetMs")
-    at = (int(started) - origin) / 1000
-    until = (int(ended) - origin) / 1000 if ended is not None else at
-    if until < 0 or (duration is not None and at > duration):
-        return None
-    at = max(at, 0.0)
-    if duration is not None:
-        until = min(until, float(duration))
-    return {"path": recording["path"], "at": round(at, 3), "until": round(max(until, at), 3)}
 
 
 def video_clock(seconds: float) -> str:
