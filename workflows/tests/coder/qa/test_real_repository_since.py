@@ -63,6 +63,7 @@ def test_book_check_checks_layered_sources_book_with_story_and_since(
     unread_story = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-1", story_slug="s-1", ask=ask)
     assert unread_story.exit_code == 1, unread_story
     assert "--story" in unread_story.output and "still lists claims to read" in unread_story.output, unread_story
+    assert any("check" in argv and "--app" not in argv for argv in asked), asked
     assert any("stale" in argv and "--story" in argv for argv in asked), asked
 
     git(repo, "checkout", "-qb", "story-layered-no-trailer")
@@ -73,6 +74,7 @@ def test_book_check_checks_layered_sources_book_with_story_and_since(
     unread_since = book_nodes.book_check(logger, "acme", repo_dir=str(repo), story="S-2", story_slug="s-2", ask=ask)
     assert unread_since.exit_code == 1, unread_since
     assert "--since" in unread_since.output and "still lists claims to read" in unread_since.output, unread_since
+    assert any("check" in argv and "--app" not in argv for argv in asked), asked
     assert any("stale" in argv and "--since" in argv for argv in asked), asked
 
 

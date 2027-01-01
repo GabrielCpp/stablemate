@@ -127,6 +127,7 @@ Update the executable book of {% for name in book_services %}`{{ name }}`{% if n
 - A claim in the book that no app could turn green is the book's own mistake. Correct it there.
 
 From `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name> --app <code checkout>`
+(or `ostler book check {{ workhorse_var('service_package') }}.<name>` without `--app` for a layered book with `SOURCES`, paired with `ostler book stale` below)
 until it exits 0.
 
 Next, play the story's happy path and no other entry, on a stack copy of your own. It is the entry you added
@@ -168,7 +169,8 @@ Leave the story's `status:` line and its **Status** line as you found them. A ga
 {% if book_services %}
 
 Commit code changes in each code checkout before the final book check, so `ostler book stale` reads every commit of this story.
-After the last code commit, from `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name> --app <code checkout>`
+After the last code commit, from `{{ workhorse_var('book_root') }}`, run `ostler book check {{ workhorse_var('service_package') }}.<name>`
+(passing `--app <code checkout>` for non-layered books)
 and `ostler book stale {{ workhorse_var('service_package') }}.<name> --app <code checkout> --story {{ workhorse_var('story_id') }}`
 for each covered service. Read every element `ostler book stale` lists against its code, including existing elements whose shared files changed,
 and stamp every listed element with `ostler book stamp` until both commands exit 0. Commit the updated book last.

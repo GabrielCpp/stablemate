@@ -102,8 +102,8 @@ def said(code: int, out: str, err: str, whole: bool = False) -> BookPlay:
     return BookPlay(exit_code=code, output=out + err if whole else _tail(out + err), timeouts=_timeouts(out))
 
 
-def _check_argv(module: str, app: str, *flags: str) -> list[str]:
-    return [sys.executable, "-m", "ostler.book", "check", module, "--app", app, *flags]
+def _check_argv(module: str, app: str = "", *flags: str) -> list[str]:
+    return [sys.executable, "-m", "ostler.book", "check", module, *(["--app", app] if app else []), *flags]
 
 
 def _stale_argv(module: str, app: str, since: str = "", story: str = "") -> list[str]:
@@ -217,7 +217,8 @@ def book_check(logger: logging.Logger, service: str, repo_dir: str = "", workspa
         resolved = story or story_slug
     play = BookPlay(exit_code=0, output="")
     for module in book_modules(root, sa.package, service):
-        play = (ask or play_tool)(_check_argv(module, str(sa.app)), sa.cwd)
+        layered_scoped = is_layered(root.joinpath(*module.split("."))) and keeps_stamps(root, module) and bool(resolved or base)
+        play = (ask or play_tool)(_check_argv(module, "" if layered_scoped else str(sa.app)), sa.cwd)
         logger.info("book check of %s exited %d", module, play.exit_code)
         if play.exit_code != 0:
             return BookPlay(exit_code=play.exit_code, output=f"{module}:\n{play.output}")
