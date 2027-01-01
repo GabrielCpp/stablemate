@@ -251,8 +251,8 @@ tension.
 | **1. Frame & Value** | Intent (L0) | Draft `milestone.md`: `Outcome` (`R1..Rn`), `Release Boundary`, `Non-Goals`, simplifying assumptions — grounded in `ostler search` of shipped `S_0`. | Value & Lever Critic (`[[vet-proposal]]`, `[[find-levers]]`, `[[brainstorm]]`) -> `keep / reshape / drop / escalate`. | **Gate 1 (Mandatory, ≤15 lines):** lock `R1..Rn`, Non-Goals, and escalated tradeoffs before design starts. |
 | **2. Manual-First Journeys, Rules & Limits** | Behaviour, Law & Production Safety (L1+L2) | 1. QA-playable `target/manuals/<flow>.md` (`## U<n>.`, anchored to Cold Start / Real Sign-In, observable steps, `Result:`, `services:`) **first**.<br>2. `target/features/<area>/*.md` rules strictly cited by routes (prune uncited rules).<br>3. State×action matrix (`[[hold-every-case]]`). | 1. **Cold-Start Walkthrough Critic** (`[[self-grill]]`: `U0` Auth -> Nav -> Empty -> API/DB -> Reload -> Handoff).<br>2. **Blind Rival Simplifier** (architectural milestones only).<br>3. **Feature-Only Griller** (`product-grill`, zero code access).<br>4. **3× Small-Model Manual Travelers**.<br>5. **6-Lens + Production Readiness Critic** (`Carried / Designed / Inherited / Accepted`). | Autonomous — interrupts owner only on `Owner` verdict (`S_0` reversal, unranked conflict, or 3-round `[[step-back]]`). |
 | **3. Visual Surface & Screen-Trace** *(auto-skipped for non-UI)* | Screens (L2) | One `target/mockups/<screen>.html` per changed screen with `data-delivers="<unit>"` or `data-delivers-layout`. | 6. **Evidence-Backed PM Mockup Critic** (rendered screenshots + 3–5 real competitor docs -> `keep / rename / move / merge / cut`).<br>7. **Fresh Screen-Trace Reader** (`untraced: 0`). | Autonomous (escalates only on `Owner` cuts or missing controls). |
-| **4. System Architecture & Technical Specs** *(when backend, AI/ML, algorithms, or code shape change)* | Technical & code shape (`target/systems/` -> `services/<repo>/systems/`) | Author delta `target/systems/<area>/<page>.md` specs (algorithms, AI runtimes, data/ranking pipelines, cost/latency/eval budgets, kill-switches — promoted into `services/<repo>/systems/` as stories land) and update `services/<repo>/systems/` with `[[decompose]]` + receivers check ("what must not move"). | 8. **Technical & Algorithmic Architecture Critic** (`[[self-grill]]` on `target/systems/**/*.md`).<br>9. **Decompose & Receivers Check** + cold reader per changed page. | Autonomous (surfaces new design words and technical tradeoffs at Gate 2). |
-| **5. Join & Final Approval** | Whole-release coherence | Run `ostler doctor`, `check_page.py`, and `diff(S_0, M/target)`. | 10. **Cold Reader** (small model reads `milestone.md` alone).<br>11. **Join Griller** (shared records, words, cross-flow handoffs, system-to-feature seams). | **Gate 2 (Mandatory, ≤20 lines + screenshots):** Ephemeral L0 Approval Card. Owner sets `status: approved`. |
+| **4. System Architecture & Technical Specs** *(when backend, AI/ML, algorithms, or code shape change)* | Technical & code shape (`target/systems/` -> `services/<repo>/systems/`) | Author domain-named multi-page design trees (e.g. `ml-matching-system-design.md` + sub-pages, never `how-*`) passing the 4-question reviewer bar (business goal, tangible outcome, problem dimensions, mechanism), apply the 4-piece experimentation pattern for uncertain algorithms/models, and update `services/<repo>/systems/` (`## Shape`, `## Contract`, `## Use Cases` manual links) with `[[decompose]]` + receivers check. | 8. **Technical & Algorithmic Architecture Critic** (`[[self-grill]]` + 4-question reviewer bar + non-hardcoding check).<br>9. **Decompose & Receivers Check** + `ostler milestone check-docs` + cold reader per changed page. | Autonomous (surfaces new design words and technical tradeoffs at Gate 2). |
+| **5. Join & Final Approval** | Whole-release coherence | Run `ostler doctor`, `ostler milestone check-docs <slug>`, `check_page.py`, `design_tree.py check`, and `diff(S_0, M/target)`. | 10. **Cold Reader** (small model reads `milestone.md` alone).<br>11. **Join Griller** (shared records, words, cross-flow handoffs, system-to-feature seams). | **Gate 2 (Mandatory, ≤20 lines + screenshots):** Ephemeral L0 Approval Card. Owner sets `status: approved`. |
 
 **Altitude escalation:** Stage 3 or Stage 4 never patches around a missing rule — it sends a
 three-line upward amendment to Stage 1 or Stage 2. Any challenger failing three rounds triggers
@@ -295,10 +295,46 @@ Challengers: Cold-Start PASS | Rivals <N kept/skipped> | Grill 0 open | Traveler
 Decision: Set status: approved? (Pull L1: target/ | L2: <page> | L3: artifacts/self-grill.md)
 ```
 
+## Complex feature design pages and experimentation
+
+When a feature involves complex domain logic, ranking/ML, AI runtimes, or empirical uncertainty,
+a single terse bullet list is never enough for review or implementation:
+
+- **Domain-named multi-page trees (never `how-*.md`):** Name the overview page after the domain
+  system (for example `ml-matching-system-design.md` or `on-device-llm-system-design.md`) and
+  spread deep mechanics across focused sub-pages linked from the overview so every page stays
+  readable in a Markdown previewer from the root.
+- **Four-question reviewer bar:** Handing the overview page (and its sub-pages) to a fresh
+  reviewer must let them state all four without reading code:
+  1. **Business Goal** — why this exists for the product and business.
+  2. **Concrete Tangible Outcome** — observable results with numbers and promotion/acceptance bars.
+  3. **Dimensions of the Problem** — the competing forces, constraints, privacy/cost/latency/cold-start
+     axes, and failure modes.
+  4. **Mechanism** — how the system actually works end-to-end (math, worked examples, state
+     transitions, and tradeoffs).
+- **Four-piece experimentation pattern (for features with empirical uncertainty):** Never
+  hardcode tunable weights, thresholds, prompts, or model identities in code, and keep
+  experiment knobs operator-configured (never user-selectable UI pickers unless the product
+  explicitly asks for one):
+  1. **Declarative experiment artifact (`Recipe` / `Manifest`)** loaded from startup-validated
+     config behind a `*Provider` port so swapping variants needs zero code changes or app releases.
+  2. **Pluggable strategy or engine port** (`Open/Closed`) so adding Variant B adds one adapter
+     and one config entry without editing the pipeline.
+  3. **Offline benchmark harness (`eval`)** replaying fixed realistic fixtures/dialogues against
+     any candidate variant before live users ever see it.
+  4. **`off | shadow | active` rollout + PII-free audit telemetry** proving lift on north-star
+     metrics without regressing safety, latency, or fairness guardrails before promotion.
+
 ## Ready gate
 
 - `ostler doctor` reports no error on the milestone (`milestone.md`, `target/manuals/`,
   `target/features/`, `target/systems/`, valid `services:` books, zero dangling links, no `Open Decisions`).
+- `ostler milestone check-docs <milestone>` exits 0: crawling Markdown links from the root
+  (`milestone.md` and linked `services/<repo>/systems/<system>.md`) reaches every target page and
+  proves **each feature has at least 1 manual, at least 1 product page, a `## Shape`, and a public
+  interface (`## Contract`)**.
+- `[design-guard]` and `file-length` policies are configured in `.agent-checks.toml` before
+  `workhorse-coder` launches so agents cannot bypass domain abstractions or grow god-classes.
 - The page check of [[contract-writing]] (`check_page.py`) exits 0 on `milestone.md` and every
   target Markdown page (`target/manuals/`, `target/features/`, `target/systems/`), and
   `milestone.md` passes its cold reader.

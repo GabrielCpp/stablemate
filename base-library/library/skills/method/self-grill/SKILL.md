@@ -219,11 +219,19 @@ and service contracts:
    kill-switch or feature flag that reverts without a deploy.
 5. **Contract alignment with real APIs & services:** exact fit with live OpenAPI/RPC schemas,
    storage tables, background workers, and privacy or protected-attribute boundaries.
+6. **Four-question reviewer bar (multi-page product designs):** verify a cold reviewer reading
+   the domain-named design tree (e.g. `*-system-design.md` + sub-pages, never `how-*.md`) can
+   state cleanly: (a) the **business goal**, (b) the **concrete tangible outcome** with numbers,
+   (c) the **dimensions of the problem**, and (d) the **mechanism** with worked examples.
+7. **Experimentation & non-hardcoding check:** whenever ranking weights, thresholds, prompts, or
+   ML/LLM models carry empirical uncertainty, refuse hardcoded constants in code and require a
+   declarative `Recipe`/`Manifest` behind a `*Provider` port, a pluggable Strategy/Engine port,
+   an offline benchmark suite, and `off | shadow | active` audit telemetry with promotion criteria.
 
 Done when: every feature is used by a flow, every step links a design item, the Cold-Start
 Walkthrough Critic reports zero missing seams, every touched production-readiness limit is
-classified `Carried / Designed / Inherited / Accepted`, and the Technical & Algorithmic
-Architecture Critic reports zero critical flaws on every `target/systems/` page.
+classified `Carried / Designed / Inherited / Accepted`, `ostler milestone check-docs` passes, and
+the Technical & Algorithmic Architecture Critic reports zero critical flaws on every design page.
 
 ## 5. Ask three readers about each manual
 
