@@ -81,19 +81,31 @@ def build_report(spec_dir: Path, *, label: str | None = None, qa_dirname: str | 
 
     scenarios = _scenarios(log)
     attach_plan(spec_dir, scenarios)
-    recordings = [
-        {
-            "target": str(record.get("target", "")),
-            "path": str(record.get("path", "")),
-            "durationSeconds": record.get("durationSeconds"),
-            "width": record.get("width"),
-            "height": record.get("height"),
-            "actionStartOffsetMs": record.get("actionStartOffsetMs"),
-            "actionEndOffsetMs": record.get("actionEndOffsetMs"),
-        }
-        for record in log
-        if record.get("kind") == "video" and record.get("path")
-    ]
+    recordings: list[dict[str, Any]] = []
+    recordings_by_path: dict[str, dict[str, Any]] = {}
+    for record in log:
+        if record.get("kind") != "video" or not record.get("path"):
+            continue
+        path = str(record["path"])
+        existing = recordings_by_path.get(path)
+        if existing is None:
+            entry: dict[str, Any] = {
+                "target": str(record.get("target", "")),
+                "path": path,
+                "durationSeconds": record.get("durationSeconds"),
+                "width": record.get("width"),
+                "height": record.get("height"),
+                "actionStartOffsetMs": record.get("actionStartOffsetMs"),
+                "actionEndOffsetMs": record.get("actionEndOffsetMs"),
+            }
+            recordings_by_path[path] = entry
+            recordings.append(entry)
+        else:
+            if not existing["target"] and record.get("target"):
+                existing["target"] = str(record["target"])
+            for key in ("durationSeconds", "width", "height", "actionStartOffsetMs", "actionEndOffsetMs"):
+                if existing[key] is None and record.get(key) is not None:
+                    existing[key] = record.get(key)
     _place_in_recordings(scenarios, recordings)
     asserts = [record for record in log if record.get("kind") == "assert"]
     aborted = {scenario["id"] for scenario in scenarios if scenario["aborted"]}

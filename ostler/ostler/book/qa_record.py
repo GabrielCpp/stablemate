@@ -135,11 +135,6 @@ class BookQaRecorder:
         if target == "page":
             video = Path(result.video) if result.video else None
             if video is not None and video.is_file():
-                try:
-                    rel = video.resolve().relative_to(self.spec_dir.resolve()).as_posix()
-                except ValueError:
-                    rel = str(video)
-                self.session.append({"kind": "video", "target": "page", "path": rel})
                 self.session.register_artifact(video, kind="video", scenario=scenario_id, target="page")
             if trace_path is not None and trace_path.is_file():
                 self.session.register_artifact(trace_path, kind="playwright-trace", scenario=scenario_id, target="page")

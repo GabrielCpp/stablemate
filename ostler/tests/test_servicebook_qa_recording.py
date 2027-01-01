@@ -80,6 +80,26 @@ def test_servicebook_recorder_page_and_append(tmp_path: Path) -> None:
     assert "services.predykt.web.WebFlow" in ids
     assert _load_check_qa_proof()(spec_dir) == []
 
+    ledger = [
+        json.loads(line)
+        for line in (spec_dir / "qa" / "qa-run.ndjson").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    video_records = [r for r in ledger if r.get("kind") == "video"]
+    assert len(video_records) == 1
+    assert video_records[0]["scenario"] == sid2
+    video_rel = video_records[0]["path"]
+
+    manifest = json.loads((spec_dir / "qa" / "run-manifest.json").read_text(encoding="utf-8"))
+    assert [a["path"] for a in manifest["artifacts"] if a["kind"] == "video"] == [video_rel]
+
+    report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
+    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`page`) |")]
+    assert len(recording_rows) == 1
+    assert video_rel in recording_rows[0]
+    scenarios_section = report_md.split("## Scenarios, step by step", 1)[1]
+    assert f"({video_rel})" in scenarios_section
+
 
 def test_servicebook_recorder_command_emits_proof(tmp_path: Path) -> None:
     spec_dir = tmp_path / "spec"
@@ -169,6 +189,12 @@ def test_servicebook_recorder_mobile_reuses_window_and_emits_video_and_screensho
     assert "screenshot" in kinds
     assert "video" in kinds
     assert "playwright-trace" not in kinds
+    video_records = [r for r in ledger if r.get("kind") == "video"]
+    assert len(video_records) == 2
+    assert len({r["path"] for r in video_records}) == 2
+    report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
+    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`mobile`) |")]
+    assert len(recording_rows) == 2
     assert _load_check_qa_proof()(spec_dir) == []
 
 
@@ -191,6 +217,11 @@ def test_servicebook_recorder_desktop_emits_desktop_target_proof(tmp_path: Path)
     starts = [r for r in ledger if r.get("kind") == "scenario_start"]
     assert [s["target"] for s in starts] == ["desktop"]
     assert [s["driver"] for s in starts] == ["servicebook-desktop"]
+    video_records = [r for r in ledger if r.get("kind") == "video"]
+    assert len(video_records) == 1
+    report_md = (spec_dir / "qa-report.md").read_text(encoding="utf-8")
+    recording_rows = [line for line in report_md.splitlines() if line.startswith("| Recording (`desktop`) |")]
+    assert len(recording_rows) == 1
     assert _load_check_qa_proof()(spec_dir) == []
 
 
