@@ -369,6 +369,7 @@ def test_every_new_control_has_a_role_an_accessible_name_and_keyboard_operation(
             page.get_by_role("button", name="Close run").focus()
             page.keyboard.press("Enter")
             page.wait_for_selector("#history table.ht")
+            page.wait_for_function("document.activeElement?.dataset.run === 'hist-b'")
             back = page.evaluate("document.activeElement.dataset.run")
             tabs = page.locator("#history tr.hrow", has_text="hist-a")
             tabs.focus()
