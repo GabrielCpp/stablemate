@@ -159,6 +159,7 @@ def _place(run: RunTelemetry, node: str, attrs: dict[str, Any] | None = None) ->
     run.current_node = node
     run.current_flow = str(attrs.get("flow") or "")
     run.current_state = str(attrs.get("state") or "")
+    run.current_work_id = str(attrs.get("work_id") or attrs.get("wf.work_id") or "")
 
 
 def _accept_session(run: RunTelemetry, record: dict[str, Any], now: float) -> bool:
@@ -179,8 +180,8 @@ def _accept_session(run: RunTelemetry, record: dict[str, Any], now: float) -> bo
     run.activity = ""
     run.node_elapsed_s = 0.0
     run.turn_active = None
-    run.turn_idle_s = 0.0
-    run.turn_elapsed_s = 0.0
+    run.turn_idle_s = run.turn_elapsed_s = 0.0
+    run.turn_session_id = ""
     run.wait_kind = run.wait_id = run.wait_gate_path = run.wait_gate_question = ""
     run.wait_elapsed_s = 0.0
     run.terminal = ""
@@ -425,6 +426,7 @@ def ingest_metrics(points: list[dict[str, Any]], now: float | None = None) -> li
                 run.wait_elapsed_s = value
         elif name == "workhorse.turn.active":
             run.turn_active = value >= 1
+            run.turn_session_id = str(attrs.get("session_id") or attrs.get("session.id") or "") if run.turn_active else ""
             if not run.turn_active:
                 run.turn_idle_s = 0.0
                 run.turn_elapsed_s = 0.0

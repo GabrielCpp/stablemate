@@ -715,20 +715,19 @@ def running_node(
         if live_wait
         else (0.0 if tel is not None else float(facts.get("wait_elapsed_s") or 0.0))
     )
-    since = (
-        _wait_started_at(tel, wait_elapsed, now)
-        if wait_kind
-        else started_at(tel, "workhorse.node.elapsed_s", elapsed, now)
-    )
+    node_since = started_at(tel, "workhorse.node.elapsed_s", elapsed, now)
+    since = _wait_started_at(tel, wait_elapsed, now) if wait_kind else node_since
     return {
         "node": node,
         "flow": tel.current_flow if tel else "",
         "state": tel.current_state if tel else "",
+        "work_id": tel.current_work_id if tel else "",
+        "session_id": tel.turn_session_id if tel and tel.turn_active is True else "",
         "elapsed_s": elapsed,
         "wait_kind": wait_kind,
         "wait_elapsed_s": wait_elapsed,
         "since_ts": since,
-        "node_since_ts": started_at(tel, "workhorse.node.elapsed_s", elapsed, now),
+        "node_since_ts": node_since,
     }
 
 

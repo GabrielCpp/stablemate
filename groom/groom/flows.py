@@ -65,6 +65,19 @@ class _Flow:
         self.states: dict[str, _State] = defaultdict(_State)
 
 
+def _session_ids(turns: list[dict[str, Any]]) -> list[str]:
+    ordered = sorted(
+        turns,
+        key=lambda t: (float(t.get("start_ts") or 0.0), float(t.get("end_ts") or 0.0), str(t.get("span_id") or "")),
+    )
+    seen: list[str] = []
+    for turn in ordered:
+        sid = str((turn.get("attrs") or {}).get("session.id") or "").strip()
+        if sid and sid not in seen:
+            seen.append(sid)
+    return seen
+
+
 def _node_row(name: str, acc: _Node) -> dict[str, Any]:
     turns = acc.turns
     costs = [t["profile_cost_usd"] for t in turns if t["profile_cost_usd"] is not None]
@@ -90,6 +103,7 @@ def _node_row(name: str, acc: _Node) -> dict[str, Any]:
         "est_cost_usd": sum(estimates) if estimates else None,
         "output_tokens": sum(t["profile_output_tokens"] or 0 for t in turns),
         "retries": len(turns) - len(groups),
+        "session_ids": _session_ids(turns),
         "children": [],
     }
 
