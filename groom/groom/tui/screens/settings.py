@@ -141,19 +141,24 @@ class SettingsScreen(Panel):
             return
         self.run_worker(self._save({"enabled": event.value}, focus_id="#settings-switch"), exit_on_error=False)
 
-    @on(Select.Changed, "#settings-cli")
-    def _cli_changed(self, event: Select.Changed) -> None:
+    def _select_value(self, event: Select.Changed, *, allow_empty: bool = False) -> str | None:
         event.stop()
         if (
             self.value is None
             or self.saving
             or not self.query_one("#settings-panel").display
             or not isinstance(event.value, str)
-            or not event.value
+            or (not allow_empty and not event.value)
             or event.value != event.select.value
         ):
+            return None
+        return event.value
+
+    @on(Select.Changed, "#settings-cli")
+    def _cli_changed(self, event: Select.Changed) -> None:
+        next_cli = self._select_value(event)
+        if next_cli is None or self.value is None:
             return
-        next_cli = event.value
         if next_cli == (clean(self.value.get("cli")) or "claude"):
             return
         current_profile = clean(self.value.get("profile"))
@@ -166,20 +171,14 @@ class SettingsScreen(Panel):
 
     @on(Select.Changed, "#settings-profile")
     def _profile_changed(self, event: Select.Changed) -> None:
-        event.stop()
-        if (
-            self.value is None
-            or self.saving
-            or not self.query_one("#settings-panel").display
-            or not isinstance(event.value, str)
-            or event.value != event.select.value
-        ):
+        next_profile = self._select_value(event, allow_empty=True)
+        if next_profile is None or self.value is None:
             return
-        if event.value == clean(self.value.get("profile")):
+        if next_profile == clean(self.value.get("profile")):
             return
         current_cli = clean(self.value.get("cli")) or "claude"
         self.run_worker(
-            self._save({"cli": current_cli, "profile": event.value}, focus_id="#settings-profile"),
+            self._save({"cli": current_cli, "profile": next_profile}, focus_id="#settings-profile"),
             exit_on_error=False,
         )
 

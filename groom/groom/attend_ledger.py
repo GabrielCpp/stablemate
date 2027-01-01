@@ -44,17 +44,27 @@ register_table("attend_sessions", _ATTEND_DDL, _ATTEND_ADDED)
 ATTEND_RUNNING, ATTEND_COMPLETED = "running", "completed"
 
 
-def _attend_row(row: sqlite3.Row) -> dict[str, Any]:
-    """A row with ``session_ids`` back as the ordered list it is stored as JSON for."""
-    record = dict(row)
-    raw = record.get("session_ids") or ""
+def _parse_session_ids(raw: str | None) -> list[str]:
     try:
         parsed = json.loads(raw) if raw else []
     except ValueError:
         parsed = []
-    record["session_ids"] = (
-        [str(item) for item in parsed] if isinstance(parsed, list) else []
-    )
+    return [str(item) for item in parsed] if isinstance(parsed, list) else []
+
+
+def _load_session_ids(conn: sqlite3.Connection, job_id: str) -> list[str] | None:
+    row = conn.execute(
+        "SELECT session_ids FROM attend_sessions WHERE job_id = ?", (job_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    return _parse_session_ids(row["session_ids"])
+
+
+def _attend_row(row: sqlite3.Row) -> dict[str, Any]:
+    """A row with ``session_ids`` back as the ordered list it is stored as JSON for."""
+    record = dict(row)
+    record["session_ids"] = _parse_session_ids(record.get("session_ids"))
     return record
 
 
@@ -120,17 +130,9 @@ def attend_record_session(job_id: str, session_id: str) -> None:
     if not session_id:
         return
     with STORE.writing() as conn:
-        row = conn.execute(
-            "SELECT session_ids FROM attend_sessions WHERE job_id = ?", (job_id,)
-        ).fetchone()
-        if row is None:
+        existing = _load_session_ids(conn, job_id)
+        if existing is None:
             return
-        try:
-            existing = json.loads(row["session_ids"] or "[]")
-        except ValueError:
-            existing = []
-        if not isinstance(existing, list):
-            existing = []
         if session_id not in existing:
             existing.append(session_id)
             conn.execute(
@@ -143,17 +145,9 @@ def attend_record_session(job_id: str, session_id: str) -> None:
 def attend_append_session(job_id: str, session_id: str, pid: int | None = None) -> None:
     """Re-arm an existing row with a fresh session and pid, keeping its history."""
     with STORE.writing() as conn:
-        row = conn.execute(
-            "SELECT session_ids FROM attend_sessions WHERE job_id = ?", (job_id,)
-        ).fetchone()
-        if row is None:
+        existing = _load_session_ids(conn, job_id)
+        if existing is None:
             return
-        try:
-            existing = json.loads(row["session_ids"] or "[]")
-        except ValueError:
-            existing = []
-        if not isinstance(existing, list):
-            existing = []
         if session_id:
             existing.append(session_id)
         conn.execute(

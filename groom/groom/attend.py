@@ -165,8 +165,10 @@ class Spawner(Protocol):
     def __call__(self, job: AttendJob) -> None: ...
 
 
-def _record_pid(job_id: str, pid: int) -> None:
+def _record_pid(job_id: str, pid: int | None) -> None:
     """Record a spawned attendant's pid, or kill it if the attendance already finished."""
+    if pid is None:
+        return
     if attend_ledger.attend_set_pid(job_id, pid):
         live.mark_fleet_threadsafe()
         return
@@ -180,16 +182,14 @@ def _launch(job: AttendJob, session_id: str) -> Any:
     cfg = None if job.cli else settings()
     cli, profile = (cfg.cli, cfg.profile) if cfg is not None else (job.cli, job.profile)
 
-    def _on_pid(pid: int) -> None:
-        _record_pid(job.job_id, pid)
-
     def _on_sid(sid: str) -> None:
         attend_ledger.attend_record_session(job.job_id, sid)
         live.mark_fleet_threadsafe()
 
     return attend_runner.start_attendant(
         job.prompt(), job_id=job.job_id, cli=cli, profile=profile,
-        cwd=job.cwd(), initial_session_id=session_id, on_pid=_on_pid, on_session_id=_on_sid,
+        cwd=job.cwd(), initial_session_id=session_id,
+        on_pid=lambda pid: _record_pid(job.job_id, pid), on_session_id=_on_sid,
     )
 
 
@@ -215,12 +215,11 @@ def _released_state(job: AttendJob) -> str:
             data = json.loads((Path(job.run_dir) / "checkpoint.json").read_text())
         except (OSError, ValueError):
             return ""
-        if isinstance(data, dict):
-            return str(data.get("state") or "")
+        return str(data.get("state") or "") if isinstance(data, dict) else ""
     return ""
 
 
-def _own(job: AttendJob, proc: Any, session_id: str, cli: str = "") -> None:
+def _own(job: AttendJob, proc: Any) -> None:
     """Wait on the attendant, bring its transcript home, and flip its row."""
 
     def _wait() -> None:
@@ -229,10 +228,10 @@ def _own(job: AttendJob, proc: Any, session_id: str, cli: str = "") -> None:
             code = proc.wait()
         except Exception:
             logger.exception("attend: lost the attendant for %s", job.run_id)
-        final_sid = str(getattr(proc, "session_id", "") or session_id)
+        final_sid = str(getattr(proc, "session_id", "") or "")
         if final_sid:
             attend_ledger.attend_record_session(job.job_id, final_sid)
-            attend_transcript.copy_session(final_sid, cli=cli)
+            attend_transcript.copy_session(final_sid, cli=job.cli)
         row = attend_ledger.attend_get(job.job_id)
         if row is None or row.get("status") == attend_ledger.ATTEND_RUNNING:
             attend_ledger.attend_finish(job.job_id, exit_code=code, released_state=_released_state(job))
@@ -257,10 +256,9 @@ def spawn_headless(job: AttendJob) -> None:
         attend_ledger.attend_finish(job.job_id, exit_code=None, released_state="failed")
         live.mark_fleet_threadsafe()
         raise
-    if proc.pid is not None:
-        _record_pid(job.job_id, proc.pid)
+    _record_pid(job.job_id, proc.pid)
     live.mark_fleet_threadsafe()
-    _own(job, proc, "", cli=job.cli)
+    _own(job, proc)
 
 
 def stop(job_id: str) -> bool:
@@ -303,11 +301,10 @@ def recover_orphans() -> int:
             attend_ledger.attend_finish(job_id, exit_code=None, released_state="lost")
             live.mark_fleet_threadsafe()
             continue
-        if proc.pid is not None:
-            _record_pid(job_id, proc.pid)
+        _record_pid(job_id, proc.pid)
         live.mark_fleet_threadsafe()
         _LEDGER.by_run[job.run_id] = job_id
-        _own(job, proc, "", cli=cli)
+        _own(job, proc)
         restarted += 1
     return restarted
 
