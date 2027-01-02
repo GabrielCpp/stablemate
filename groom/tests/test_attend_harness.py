@@ -9,6 +9,7 @@ import pytest
 from litestar.testing import TestClient
 from workhorse.runner import backends as agent_cli
 from workhorse.runner import transcript as wh_transcript
+from workhorse.runner.backends.registry import backend_names
 
 from groom import app as groom_app
 from groom import attend, attend_ledger, attend_runner, attend_transcript, state
@@ -35,7 +36,7 @@ def test_http_settings_round_trip_filters_resets_and_rejects_invalid(env):
         assert body["profiles"]["claude"] == ["claude-deep"]
         assert body["profiles"]["codex"] == ["codex-fast"]
         assert body["profiles"]["opencode"] == ["opencode-pro"]
-        assert set(body["clis"]) >= {"antigravity", "claude", "codex", "copilot", "opencode", "pi"}
+        assert set(body["clis"]) >= set(backend_names())
 
         saved_claude = client.post(
             "/api/settings/attend",

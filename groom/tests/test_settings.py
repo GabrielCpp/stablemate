@@ -9,6 +9,7 @@ import pytest
 from groom import attend
 from groom import settings as groom_settings
 from workhorse._vendor.stablemate_core import config as cfgmod
+from workhorse.runner.backends.registry import backend_names
 
 _NEIGHBOURS = """\
 config_version = 2
@@ -137,7 +138,7 @@ def test_profile_resolves_from_config_over_env_over_default(cfg_file, monkeypatc
     assert defaulted.sources["profile"] == groom_settings.DEFAULT_SOURCE
     assert defaulted.profiles["claude"] == ("claude", "fast")
     assert defaulted.profiles["codex"] == ("codex-fast",)
-    assert set(defaulted.clis) >= {"antigravity", "claude", "codex", "copilot", "opencode", "pi"}
+    assert set(defaulted.clis) >= set(backend_names())
 
     monkeypatch.setenv(groom_settings.ATTEND_PROFILE_ENV, "fast")
     from_env = groom_settings.resolve_attend_settings()
