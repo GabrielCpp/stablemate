@@ -37,7 +37,8 @@ true (created/edited via `ostler create story` / `ostler story edit <id>` with f
 
 - `manuals/<slug>/manual#U<n> steps <first>-<last>` (or `step <k>`, or `#U<n>` for the full use
   case or a `[REMOVE]` deletion; sibling versions use `manuals/<slug>/<file-stem>#...`)
-- `features/<area>/<page>#<section-slug>` (for an added, modified, or `[REMOVE]` rule or design section)
+- `features/<slug-path>/page#<section-slug>` (or whole-page `features/<slug-path>/page`; nested
+  product pages follow `features/<parent>/<child>/page#<section-slug>`)
 - `mockups/<slug>/mockup#<unit>` (matching `data-delivers="<unit>"`) or
   `mockups/<slug>/mockup#layout` (matching `data-delivers-layout`)
 - `systems/<system>/<page>#<ContractItem>` (for every `### \`Name\`` public interface contract item

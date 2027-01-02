@@ -53,7 +53,8 @@ products/<product>/
   mockups/<slug>/
     mockup.html                        current active mockup (`<!-- ostler: expires_when_done=... replaced_by=... -->`)
     <next-version>.html                upcoming version(s) grouped beside `mockup.html`
-  features/<area>/<page>.md            product rules and multi-page domain system designs
+  features/<slug>/
+    page.md                            current product rule or domain design page (supports nested `<child>/page.md` sub-pages and `<next-version>.md` siblings)
   milestones/NNNN-<slug>/
     milestone.md                       thin L0 release contract, approved alone
     grills/<topic>.md                  settled grill records
@@ -92,10 +93,13 @@ Four first-class canonical pillars are registered in `milestone.md` (`materials:
   never a bare `U0` or uncaptioned `[U0](...)`), with observable numbered steps and a `**Result:**`
   line. When an active manual evolves across stories, put the upcoming version beside `manual.md`
   and set `expires_when_done` + `replaced_by` in frontmatter.
-- **Product feature & domain design pages (`products/<product>/features/<area>/<page>.md`)** hold
-  product rules (`## <Section>`) and multi-page domain system designs (for example
-  `ml-matching-system-design.md` + sub-pages, never `how-*.md`). Rules are cited by manual routes
-  and linked from `services/<repo>/systems/`.
+- **Product feature & domain design pages (`products/<product>/features/<slug-path>/page.md`)**
+  follow the same folder-per-page pattern as manuals (with `<next-version>.md` siblings beside
+  `page.md` for `ostler gc`), and allow **nested product pages** (for example
+  `features/matching/ml-matching-system-design/page.md` with nested
+  `features/matching/ml-matching-system-design/dual-space-representation/page.md`). Create and
+  edit every product page through `ostler feature create|edit <slug-path> [--version <v>]`
+  (body on `stdin`). Rules are cited by manual routes and linked from `services/<repo>/systems/`.
 - **Mockups (`products/<product>/mockups/<slug>/mockup.html`)** draw one complete screen per
   screen folder (edited free-form after `ostler mockup init`). Mark each deliverable control/region
   with `data-delivers="<unit>"` (claimed in stories as `mockups/<slug>/mockup#<unit>`), or mark a
@@ -169,7 +173,7 @@ The outcomes hold what the owner asked for, and they bound the milestone. Any un
 decision that serves none is a non-goal until the owner asks for it. The owner widens the release.
 
 A rule that binds the whole release is a point of the release boundary. A rule of one feature stays
-in `products/<product>/features/<area>/<page>.md`.
+in `products/<product>/features/<slug-path>/page.md`.
 
 ### Legacy `areas/<area>/` pages
 

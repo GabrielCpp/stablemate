@@ -56,7 +56,7 @@ Everything else an agent writes outside the code also goes to the artifacts fold
 | repo-to-product binding | `services/<repo>/product.yml` (`product: <product>`) | `ostler milestone bind-product` |
 | manual (folder per manual; non-current versions beside `manual.md` with `expires_when_done` + `replaced_by`) | `products/<product>/manuals/<slug>/manual.md` | `ostler path manual <slug>` |
 | mockup (folder per mockup; non-current versions beside `mockup.html` with `<!-- ostler: expires_when_done=... replaced_by=... -->`) | `products/<product>/mockups/<slug>/mockup.html` | `ostler gc [--dry-run]` |
-| product page, and the design of what the product does or produces | `products/<product>/<slug>.md` or `products/<product>/features/<feature>/` | the folder above the one `ostler path manual <slug>` prints |
+| product page, and the design of what the product does or produces (folder per page; nested sub-pages & sibling versions beside `page.md` with `ostler gc`) | `products/<product>/features/<slug-path>/page.md` | `ostler feature create\|edit <slug-path>` |
 | system design page, for the shape of code a check enforces | `services/<repo>/systems/<system>.md` and the folder `<system>/` | `ostler path systems` |
 | working notes, untracked | `notes/<repo>/<slug>/` | `ostler path notes <slug>` |
 | a story's working notes, `notes.md` in its folder | the story's folder under the artifacts folder | `ostler path notes <story-id>` |
@@ -91,8 +91,10 @@ free-form editable.**
 - **`ostler manual create|edit <slug> --services <book>... [--version <name>] [--expires-when-done <id>] [--replaced-by <file>] [--milestone <m>]`**
   reads Markdown body from stdin, enforces captioned `U<n>` links, writes
   `products/<p>/manuals/<slug>/manual.md` (or `<version>.md`), and registers it in `<m>`.
-- **`ostler feature create|edit <area>/<slug> --title "<title>" [--milestone <m>]`** reads
-  Markdown body from stdin, writes `products/<p>/features/<area>/<slug>.md`, and registers it.
+- **`ostler feature create|edit <slug-path> --title "<title>" [--version <name>] [--expires-when-done <id>] [--replaced-by <file>] [--milestone <m>]`**
+  reads Markdown body from stdin, writes `products/<p>/features/<slug-path>/page.md` (or
+  `<version>.md`; supports nested paths like `matching/ml-matching-system-design/dual-space-representation`),
+  and registers it.
 - **`ostler system create|edit <rel-path> [--milestone <m>]`** reads Markdown body from stdin,
   writes `services/<repo>/systems/<rel-path>`, and registers it.
 - **`ostler mockup init <slug> [--version <name>] [--milestone <m>]`** creates
