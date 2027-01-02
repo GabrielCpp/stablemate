@@ -12,8 +12,12 @@ Three levels organize release work:
 - **Milestone**: regroups many epics into one release or product outcome under a single release
   gate. It states what the release makes true and which decisions every epic preserves.
 - **Epic**: a bundle of related features supporting one capability within a milestone.
-- **Story**: a chunk of a feature (or one small self-contained feature) delivered vertically in
-  one build, review, and QA pass.
+- **Story**: a vertically sliced chunk of a feature (or one small self-contained feature)
+  delivered in one build, review, and QA pass, **presumed to be shipped individually to
+  production**. Each story leaves code, service books, manuals, and system-design contracts
+  in a coherent, individually deployable state — including staged **Expand -> Migrate ->
+  Contract** stories where Story 1 expands a contract/schema for dual-write, Story 2 switches
+  readers, and Story 3 contracts the old path and temporary parameters.
 
 ```text
 one milestone -> ordered epics -> vertical stories

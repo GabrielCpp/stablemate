@@ -2,8 +2,12 @@
 
 A story asks one person to approve one unit of work. That person reads it once, with
 no code open. A story serves them when it states the problem it takes, the changes
-it delivers, and where the work starts. This skill holds the three parts, the title,
-where the rest of what you know goes, and the check.
+it delivers, and where the work starts. **Every story is a vertically sliced increment
+presumed to be shipped individually to production:** never rely on a later story to make a
+migration safe, finish a half-wired entry point, or reconcile a temporary public interface.
+For Expand -> Migrate -> Contract rollouts or multi-story manual evolutions, each story
+explicitly owns and updates its own valid `## Contract`, manual state, and service book.
+This skill holds the three parts, the title, where the rest of what you know goes, and the check.
 
 [[contract-writing]] holds the sorting of each claim to its layer. Run its step 2 on
 your claims before you write a part.

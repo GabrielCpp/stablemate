@@ -24,6 +24,15 @@ scraping its JSON. Each face has its own reference below.
 
 ## Core model
 
+**Ostler Story Shippability Principle:** Every story in the graph is a vertically sliced
+unit of work **presumed to be shipped individually to production**. Each story transitions
+the live system — code, service books, manuals, and system-design `## Contract` pages —
+from one valid production state to the next. Multi-step migrations or interface evolutions
+(**Expand -> Migrate -> Contract**) are sliced as separate shippable stories where each
+story explicitly records its own public interface, manual behaviour, and book proofs (for
+example: Story 1 expands with a temporary parameter and dual-write, Story 2 switches reads,
+Story 3 removes the old path and temporary parameter).
+
 Everything under `docs/` is markdown: a **Concept** is one `.md` file with a YAML frontmatter
 block (only hard requirement: non-empty `type`) plus a markdown body. **Identity is the path**:
 a Concept's id is its bundle-relative path minus `.md`.

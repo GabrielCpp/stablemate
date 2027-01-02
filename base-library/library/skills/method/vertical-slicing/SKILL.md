@@ -10,6 +10,26 @@ A story earns its place by moving one **user-observable journey step** through t
 stack. "Whole" is whatever this system has: UI to API to storage, CLI to engine to disk,
 ingest to model to report.
 
+## Every story is presumed shippable to production
+
+**Every story is presumed to be shipped individually to production on its own.** Never slice
+work assuming a later story in the same milestone will hide an unsafe migration, finish a
+half-wired screen, or clean up an uncontracted interface before users or traffic hit it.
+
+- **Expand -> Migrate -> Contract:** When a change requires a staged migration or temporary
+  public interface evolution, slice it into individually shippable stories where **each
+  story updates the live system design (`## Contract`), manuals, and service book to its own
+  shippable state**:
+  1. **Expand story:** adds the new column/path and any temporary parameter to the public
+     interface (documented in `## Contract`) and dual-writes safely in production.
+  2. **Migrate story:** switches readers to the new column/path while keeping the old write
+     path safely populated for rollback.
+  3. **Contract story:** removes the unused old path and drops the temporary parameter from
+     both code and `## Contract`.
+- **Manual evolution:** Each story leaves every exposed entry point and manual journey
+  coherent and usable on its own; later stories evolve the manual cleanly from that live
+  state rather than leaving broken controls waiting for a future story.
+
 A story that builds one layer for many future steps is a **horizontal** slice. "The data
 model", "all the endpoints" and "the component library" are the usual names. A horizontal
 slice costs three things:
