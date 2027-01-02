@@ -15,7 +15,7 @@ from typing import Callable
 
 import yaml
 
-from ostler import crud, crud_generic, doc_cli, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, product_gc, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
+from ostler import artifacts_schema, crud, crud_generic, doc_cli, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, product_gc, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
 from ostler import checks as checks_mod, mcp as mcp_mod, vet as vet_mod, artifact as artifact_mod, qa as qa_mod, index as index_mod, textindex as textindex_mod
 from ostler.hybrid import commands as index_commands
 from ostler import textanswers, textrows
@@ -78,11 +78,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     env_cli.add_parser(sub)
     design_cli.add_parser(sub)
-    lay = sub.add_parser("layout", help="bring the epics shelf to the current layout")
-    lay.add_argument("op", choices=["apply"],
-                     help="apply: rename every epic and story folder to its id, record each "
-                          "epic's slug, repoint the queue and move each story's spec folder "
-                          "into its story folder")
+    artifacts_schema.register_layout_parser(sub)
 
     sub.add_parser(
         "book", parents=[book_cli.build_parser(embedded=True)], add_help=False,
@@ -1232,6 +1228,8 @@ def _main(argv: list[str] | None) -> int:
     if args.command == "system-design":
         return design_cli.run(args, cwd if cwd is not None else Path.cwd())
     if args.command == "layout":
+        if args.op == "check":
+            return artifacts_schema.dispatch_layout_check(core_config.resolve_artifacts_dir(), args)
         return _cmd_layout()
     if args.command == "path" and args.what == "systems":
         _out(str(books.systems_home(cwd if cwd is not None else Path.cwd())))

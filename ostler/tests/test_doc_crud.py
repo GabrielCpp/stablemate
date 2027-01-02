@@ -152,3 +152,60 @@ def test_ostler_manual_feature_system_mockup_and_milestone_register_via_stdin(
     assert report_ok.feature_sections == 2
     assert report_ok.system_sections == 1
     assert report_ok.mockup_units == 1
+
+    # Clean canonical artifacts tree passes `ostler layout check`!
+    assert cli.main(["-C", str(code), "layout", "check", "--json"]) == 0
+    clean_out = json.loads(capsys.readouterr().out)
+    assert clean_out["ok"] is True
+    assert clean_out["stray_count"] == 0
+
+
+def test_layout_check_detects_stray_files_and_supports_scoping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    artifacts, code = _setup_repo(tmp_path, monkeypatch)
+    # Canonical files that must pass
+    (artifacts / "products" / "acme" / "manuals" / "entry").mkdir(parents=True)
+    (artifacts / "products" / "acme" / "manuals" / "entry" / "manual.md").write_text("# Entry\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "features" / "auth" / "login").mkdir(parents=True)
+    (artifacts / "products" / "acme" / "features" / "auth" / "login" / "page.md").write_text("# Login\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "features" / "auth" / "login" / "v2.md").write_text("# Login v2\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "mockups" / "login").mkdir(parents=True)
+    (artifacts / "products" / "acme" / "mockups" / "login" / "mockup.html").write_text("<h1>Login</h1>\n", encoding="utf-8")
+    (artifacts / "services" / "acme_app" / "app" / "STAMPS").write_text("stamp\n", encoding="utf-8")
+    (artifacts / "backlogs" / "acme_app" / "app" / "debt-1").mkdir(parents=True)
+    (artifacts / "backlogs" / "acme_app" / "app" / "debt-1" / "record.md").write_text("# Debt\n", encoding="utf-8")
+
+    assert cli.main(["-C", str(code), "layout", "check", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["stray_count"] == 0
+
+    # Drop stray / non-canonical files across several categories
+    (artifacts / "handoffs").mkdir()
+    (artifacts / "handoffs" / "stray.md").write_text("# Stray\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "manuals" / "flat.md").write_text("# Flat\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "mockups" / "flat.html").write_text("<h1>Flat</h1>\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "features" / "auth" / "flat.md").write_text("# Flat feat\n", encoding="utf-8")
+    (artifacts / "products" / "acme" / "milestones" / "0001-mvp" / "target" / "manuals").mkdir(parents=True)
+    (artifacts / "products" / "acme" / "milestones" / "0001-mvp" / "target" / "manuals" / "a.md").write_text("# Old\n", encoding="utf-8")
+
+    assert cli.main(["-C", str(code), "layout", "check", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False
+    stray_paths = {item["path"] for item in report["stray"]}
+    assert stray_paths == {
+        "handoffs/stray.md",
+        "products/acme/manuals/flat.md",
+        "products/acme/mockups/flat.html",
+        "products/acme/features/auth/flat.md",
+        "products/acme/milestones/0001-mvp/target/manuals/a.md",
+    }
+
+    # Scoping to a clean path passes even when other folders hold stray files
+    assert cli.main(["-C", str(code), "layout", "check", "--path", "services/acme_app", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+    # Scoping by --product flags only that product's stray files
+    assert cli.main(["-C", str(code), "layout", "check", "--product", "acme", "--json"]) == 1
+    prod_report = json.loads(capsys.readouterr().out)
+    assert "handoffs/stray.md" not in {item["path"] for item in prod_report["stray"]}
+    assert "products/acme/features/auth/flat.md" in {item["path"] for item in prod_report["stray"]}
