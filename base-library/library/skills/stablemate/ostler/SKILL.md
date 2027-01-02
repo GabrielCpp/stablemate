@@ -105,10 +105,14 @@ free-form editable.**
   writes `grills/<topic>.md` / `decisions/<topic>.md` from stdin.
 - **`ostler story edit <story-id> [--title ...] [--delivers ...] [--status ...]`** updates a
   story's frontmatter and/or body from stdin.
-- **`ostler gc [--dry-run]`** promotes any `manuals/<slug>/manual.md` or
-  `mockups/<slug>/mockup.html` whose `expires_when_done` story or epic is done into `replaced_by`
+- **`ostler gc [--dry-run]`** promotes any `manuals/<slug>/manual.md`, `features/<slug-path>/page.md`,
+  or `mockups/<slug>/mockup.html` whose `expires_when_done` story or epic is done into `replaced_by`
   and removes the old sibling (or deletes the expired file when `replaced_by` is omitted). Also
   runs automatically when `workhorse-coder` closes a story.
+- **`ostler layout check [--product <slug>] [--path <rel>] [--tracked-only] [--json]`** audits the
+  artifacts folder for stray or non-canonical files (unknown top-level folders, flat manuals,
+  flat mockups, flat feature pages without `page.md`, retired `milestones/*/target/`, stray
+  milestone files) and exits non-zero when any are found.
 - **`ostler milestone check-docs <name>`** crawls Markdown and HTML links from `milestone.md` (or
   `--root <system.md>`), verifying every registered material is reachable and every feature has
   >=1 manual, >=1 product page, `## Shape`, and a public interface (`## Contract`).
