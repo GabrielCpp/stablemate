@@ -81,28 +81,33 @@ def check_layout(graph: Graph, f: list[Finding]) -> None:
 
 def check_milestone(graph: Graph, milestone: Milestone) -> list[Finding]:
     """The readiness findings of one milestone, error or warn by its status, none once superseded."""
+    from ostler import milestone_docs, milestone_registry
+
     if milestone.status in SKIPPED_STATUSES:
         return []
     if not milestone.path.is_file():
         return []
     folder = milestone.path.parent
     by_target = milestone_target.has_target(folder)
-    by_area = not by_target and milestone_areas.is_by_area(folder)
+    by_registry = not by_target and bool(milestone_registry.registered_materials(milestone))
+    by_area = not by_target and not by_registry and milestone_areas.is_by_area(folder)
     if milestone.kind == registry.MILESTONE_TECHNICAL:
         sections = registry.TECHNICAL_MILESTONE_SECTIONS
-    elif by_target:
+    elif by_target or by_registry:
         sections = registry.MILESTONE_TARGET_SECTIONS
     else:
         sections = registry.MILESTONE_BY_AREA_SECTIONS if by_area else registry.MILESTONE_SECTIONS
     found = _missing_sections(graph, milestone, milestone.path, sections)
     if by_target:
         found += milestone_target.validate_target_milestone(graph, milestone, service_books(graph))
+    elif by_registry:
+        found += milestone_docs.doctor_findings(graph, milestone)
     elif by_area:
         found += _area_findings(graph, milestone)
     for page in milestone_areas.contract_pages(folder):
         found += _open_decisions(graph, milestone, page)
         found += _dangling_links(graph, page)
-    if not by_target:
+    if not by_target and not by_registry:
         found += _journey_findings(graph, folder)
     if milestone.status in BLOCKING_STATUSES:
         return found

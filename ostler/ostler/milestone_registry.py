@@ -265,7 +265,17 @@ def extract_registered_units(graph: Graph, milestone: Milestone) -> milestone_ta
             else:
                 active, removed = milestone_target.feature_sections_from_text(path.read_text(encoding="utf-8"))
                 for slug in (*active, *removed):
-                    if slug not in {"never-knows", "lexicon", "outside", "parts", "interfaces", "how-it-works", "use-cases"}:
+                    if slug not in {
+                        "never-knows",
+                        "lexicon",
+                        "outside",
+                        "parts",
+                        "interfaces",
+                        "how-it-works",
+                        "use-cases",
+                        "shape",
+                        "invariants",
+                    }:
                         system_sections.add(f"{stem}#{slug}")
         elif ref.startswith("mockups/") and path.suffix == ".html":
             text = path.read_text(encoding="utf-8")
@@ -356,3 +366,29 @@ def expand_registered_entry(
     else:
         errs.append(f"unrecognized registered delivery `{entry}`")
     return ms, mr, fs, mk, ss, errs
+
+
+REGISTERED_PREFIXES = ("manuals/", "features/", "systems/", "mockups/")
+
+
+def check_registered_delivery(
+    graph: Graph,
+    entry: str,
+    milestones: list[Milestone],
+    units_cache: dict[Path, milestone_target.TargetUnits],
+) -> tuple[Path | None, set[str], str]:
+    """Validate *entry* against *milestones*' registered materials; return `(folder, manual_steps, err)`."""
+    first_err = ""
+    for m in milestones:
+        if not registered_materials(m):
+            continue
+        folder = m.path.parent
+        units = units_cache.get(folder)
+        if units is None:
+            units = extract_registered_units(graph, m)
+            units_cache[folder] = units
+        ms, _, _, _, _, errs = expand_registered_entry(entry, units)
+        if not errs:
+            return folder, ms, ""
+        first_err = first_err or errs[0]
+    return None, set(), first_err or f"`{entry}` matches no registered milestone material"

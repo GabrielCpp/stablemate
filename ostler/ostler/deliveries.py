@@ -7,7 +7,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from ostler import markdown
+from ostler import delivery_check, markdown, milestone_registry, milestone_target
 from ostler._vendor.stablemate_core import books, config as core_config
 from ostler.finding import Finding
 from ostler.model import Graph, Milestone, Story, document_anchors, read_doc
@@ -195,8 +195,10 @@ def faults(frontmatter: Mapping, code: Path) -> list[str]:
 
 def deliveries(graph: Graph, pages: Pages) -> Iterator[Delivery]:
     """Each place each story delivers. An entry that leads nowhere is left to `check`."""
+    from ostler import milestone_registry
+
     for epic, story, entry in _written(graph):
-        if entry.startswith("target/"):
+        if entry.startswith("target/") or entry.startswith(milestone_registry.REGISTERED_PREFIXES):
             continue
         try:
             yield Delivery(story, epic, pages.place(entry))
@@ -212,70 +214,18 @@ def _written(graph: Graph) -> Iterator[tuple[str, Story, str]]:
                     yield epic.name, story, entry
 
 
-def _check_target_delivery(
-    entry: str,
-    folders: list[Path],
-    units_cache: dict[Path, object],
-    target_owners: dict[tuple[Path, str, str, int], Story],
-    epic: str,
-    story: Story,
-    findings: list[Finding],
-) -> None:
-    from ostler import milestone_target
-
-    matched_folder: Path | None = None
-    matched_steps: set[str] = set()
-    first_err = ""
-    for folder in folders:
-        try:
-            units = units_cache.get(folder)
-            if units is None:
-                units = milestone_target.extract_target_units(folder)
-                units_cache[folder] = units
-        except BookError as exc:
-            first_err = first_err or str(exc)
-            continue
-        assert isinstance(units, milestone_target.TargetUnits)
-        ms, _, _, _, _, errs = milestone_target.expand_target_entry(entry, units)
-        if not errs:
-            matched_folder, matched_steps = folder, ms
-            break
-        first_err = first_err or errs[0]
-    if matched_folder is None:
-        err_msg = (
-            f"`delivers:` entry {first_err}"
-            if first_err
-            else f"`delivers:` entry `{entry}` names a target unit, and the story's milestone has no `target/` folder"
-        )
-        findings.append(Finding(
-            "error", "unknown-delivery", f"story '{story.slug}' delivers a place that is not there: {err_msg}",
-            epic, story.slug, path=story.path, line=1, suggestion="name an existing unit under `target/`"))
-        return
-    for key in sorted(matched_steps):
-        page_uc, num_s = key.rsplit(" step ", 1)
-        page, code = page_uc.split("#", 1)
-        step_num = int(num_s)
-        other = target_owners.setdefault((matched_folder, page, code, step_num), story)
-        if other is not story:
-            findings.append(Finding(
-                "error", "step-delivered-twice",
-                f"stories '{other.slug}' and '{story.slug}' both deliver {Place(page, code, (step_num,))}",
-                epic, story.slug, path=story.path, line=1, suggestion="leave the step to one story"))
-            return
-
-
 def check(graph: Graph, findings: list[Finding]) -> None:
     """Refuse an open story's entry that leads nowhere, and a use case step two open stories deliver."""
-    from ostler import milestone_target
-
     pages = Pages(book_root(graph))
     active_target = [m.path.parent for m in graph.milestones if m.status != "superseded" and milestone_target.has_target(m.path.parent)]
+    active_reg = [m for m in graph.milestones if m.status != "superseded" and milestone_registry.registered_materials(m)]
     epic_milestones: dict[str, list[Milestone]] = {}
     for m in graph.milestones:
         for ref in m.epics:
             resolved = graph.epic_by_ref(ref)
             epic_milestones.setdefault(resolved.name if resolved is not None else ref, []).append(m)
     units_cache: dict[Path, object] = {}
+    reg_cache: dict[Path, milestone_target.TargetUnits] = {}
     owners: dict[tuple[str, str, int], Story] = {}
     target_owners: dict[tuple[Path, str, str, int], Story] = {}
     for epic, story, entry in _written(graph):
@@ -286,7 +236,11 @@ def check(graph: Graph, findings: list[Finding]) -> None:
                 [m.path.parent for m in epic_milestones[epic] if m.status != "superseded" and milestone_target.has_target(m.path.parent)]
                 if epic in epic_milestones else active_target
             )
-            _check_target_delivery(entry, folders, units_cache, target_owners, epic, story, findings)
+            delivery_check.check_target_delivery(entry, folders, units_cache, target_owners, epic, story, findings)
+            continue
+        if entry.startswith(milestone_registry.REGISTERED_PREFIXES) and active_reg:
+            ms_list = [m for m in epic_milestones.get(epic, active_reg) if m.status != "superseded"]
+            delivery_check.check_registered_delivery(graph, entry, ms_list, reg_cache, target_owners, epic, story, findings)
             continue
         try:
             place = pages.place(entry)
