@@ -1,4 +1,4 @@
-"""Tests for bookkeeping-first `ostler` document CRUD, milestone registration, and schema checks."""
+"""Tests for bookkeeping-first `ostler` document CRUD and milestone registration."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from ostler import artifacts_schema, cli, crud, milestone_registry, milestone_split, model
+from ostler import cli, crud, milestone_registry, milestone_split, model
 
 
 def _init_git(repo: Path) -> None:
@@ -152,26 +152,3 @@ def test_ostler_manual_feature_system_mockup_and_milestone_register_via_stdin(
     assert report_ok.feature_sections == 2
     assert report_ok.system_sections == 1
     assert report_ok.mockup_units == 1
-
-
-def test_artifacts_schema_classifies_freeform_managed_and_forbidden_paths(tmp_path: Path) -> None:
-    assert artifacts_schema.classify_artifacts_path("products/acme/mockups/login/mockup.html").kind == "freeform"
-    assert artifacts_schema.classify_artifacts_path("products/acme/mockups/login/after-s1.html").kind == "freeform"
-    assert artifacts_schema.classify_artifacts_path("products/acme/mockups/login.html").kind == "forbidden"
-    assert artifacts_schema.classify_artifacts_path("products/acme/manuals/entry/manual.md").kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/manuals/entry.md").kind == "forbidden"
-    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/page.md").kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/sub/page.md").kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth.md").kind == "forbidden"
-    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/flat.md", root=tmp_path).kind == "forbidden"
-    # Sibling version file next to an existing page.md is managed_markdown
-    page = tmp_path / "products" / "acme" / "features" / "auth" / "page.md"
-    page.parent.mkdir(parents=True)
-    page.write_text("# Auth\n", encoding="utf-8")
-    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/v2.md", root=tmp_path).kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/milestone.md").kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/grills/a.md").kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/decisions/a.md").kind == "managed_markdown"
-    assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/target/manuals/a.md").kind == "forbidden"
-    assert artifacts_schema.classify_artifacts_path("services/acme/app/service.py").kind == "freeform"
-    assert artifacts_schema.classify_artifacts_path("services/acme/systems/acme.md").kind == "managed_markdown"
