@@ -68,9 +68,7 @@ Build what the pages say at the places this story delivers. **Presume this story
 page says otherwise: that place waits for its own story. When a criterion and a page disagree at a place this story
 delivers, build the page and name both sides in `conflicts`. Never edit a system page to settle it.
 
-When this story's `delivers:` lists `target/` units, promote every delivered unit on the run's book branch:
-- Promote delivered `target/{manuals,features,mockups}/` units into `products/<product>/{manuals,features,mockups}/` (or `product/` when `book.home: repo`).
-- Promote delivered `target/systems/` units into `services/<repo>/systems/`. Run `ostler system-design check` only on `systems/` pages, never on product pages.
+When this story's `delivers:` claims canonical registered materials (`manuals/`, `features/`, `mockups/`, `systems/`), those files already live in their canonical product/system folders — update markdown strictly via `ostler` commands (`ostler manual|feature|system edit`) and let `ostler gc` switch any `expires_when_done` versions automatically on story close. Only when a legacy story's `delivers:` lists `target/` units do you promote those `target/` units on the run's book branch into `products/<product>/` and `services/<repo>/systems/`. Run `ostler system-design check` only on `systems/` pages, never on product pages.
 
 ## 2. Plan
 
