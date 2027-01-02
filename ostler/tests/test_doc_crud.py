@@ -67,13 +67,23 @@ def test_ostler_manual_feature_system_mockup_and_milestone_register_via_stdin(
     assert out["ok"] is False
     assert not (artifacts / "products" / "acme" / "manuals" / "next-flow" / "manual.md").exists()
 
-    # Create feature, system page, mockup init, grill, and decision.
+    # Create feature (writes features/<slug>/page.md), nested sub-page, system page, mockup init, and grill.
     monkeypatch.setattr("sys.stdin", io.StringIO("# Auth Design\n\n## Business Goal\n\nSafe entry.\n"))
     assert cli.main([
         "-C", str(code), "feature", "create", "auth/auth-system-design", "--title", "Auth System Design",
         "--milestone", "0001-mvp", "--json",
     ]) == 0
     capsys.readouterr()
+    assert (artifacts / "products" / "acme" / "features" / "auth" / "auth-system-design" / "page.md").is_file()
+
+    # Nested product page under the parent page folder
+    monkeypatch.setattr("sys.stdin", io.StringIO("# Tokens\n\n## Rotation\n\nShort-lived.\n"))
+    assert cli.main([
+        "-C", str(code), "feature", "create", "auth/auth-system-design/tokens", "--title", "Token Rotation",
+        "--milestone", "0001-mvp", "--json",
+    ]) == 0
+    capsys.readouterr()
+    assert (artifacts / "products" / "acme" / "features" / "auth" / "auth-system-design" / "tokens" / "page.md").is_file()
 
     monkeypatch.setattr("sys.stdin", io.StringIO("# Auth\n\nHandles auth.\n\n## Never knows\n\nBilling.\n"))
     assert cli.main([
@@ -95,7 +105,8 @@ def test_ostler_manual_feature_system_mockup_and_milestone_register_via_stdin(
     mats = milestone_registry.registered_materials(milestone)
     assert mats == [
         "manuals/entry/manual.md",
-        "features/auth/auth-system-design.md",
+        "features/auth/auth-system-design/page.md",
+        "features/auth/auth-system-design/tokens/page.md",
         "systems/acme/entry/auth.md",
         "mockups/login/mockup.html",
     ]
@@ -128,7 +139,8 @@ def test_ostler_manual_feature_system_mockup_and_milestone_register_via_stdin(
     assert cli.main([
         "-C", str(code), "story", "edit", s1.entity_id,
         "--delivers", "manuals/entry/manual#U0 step 1",
-        "--delivers", "features/auth/auth-system-design#business-goal",
+        "--delivers", "features/auth/auth-system-design/page#business-goal",
+        "--delivers", "features/auth/auth-system-design/tokens/page#rotation",
         "--delivers", "systems/acme/entry/auth#Verify",
         "--delivers", "mockups/login/mockup#layout",
         "--json",
@@ -137,17 +149,26 @@ def test_ostler_manual_feature_system_mockup_and_milestone_register_via_stdin(
     report_ok = milestone_split.check_split(model.load(code), "0001-mvp", final=True)
     assert report_ok.ok is True
     assert report_ok.manual_steps == 1
-    assert report_ok.feature_sections == 1
+    assert report_ok.feature_sections == 2
     assert report_ok.system_sections == 1
     assert report_ok.mockup_units == 1
 
 
-def test_artifacts_schema_classifies_freeform_managed_and_forbidden_paths() -> None:
+def test_artifacts_schema_classifies_freeform_managed_and_forbidden_paths(tmp_path: Path) -> None:
     assert artifacts_schema.classify_artifacts_path("products/acme/mockups/login/mockup.html").kind == "freeform"
     assert artifacts_schema.classify_artifacts_path("products/acme/mockups/login/after-s1.html").kind == "freeform"
     assert artifacts_schema.classify_artifacts_path("products/acme/mockups/login.html").kind == "forbidden"
     assert artifacts_schema.classify_artifacts_path("products/acme/manuals/entry/manual.md").kind == "managed_markdown"
     assert artifacts_schema.classify_artifacts_path("products/acme/manuals/entry.md").kind == "forbidden"
+    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/page.md").kind == "managed_markdown"
+    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/sub/page.md").kind == "managed_markdown"
+    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth.md").kind == "forbidden"
+    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/flat.md", root=tmp_path).kind == "forbidden"
+    # Sibling version file next to an existing page.md is managed_markdown
+    page = tmp_path / "products" / "acme" / "features" / "auth" / "page.md"
+    page.parent.mkdir(parents=True)
+    page.write_text("# Auth\n", encoding="utf-8")
+    assert artifacts_schema.classify_artifacts_path("products/acme/features/auth/v2.md", root=tmp_path).kind == "managed_markdown"
     assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/milestone.md").kind == "managed_markdown"
     assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/grills/a.md").kind == "managed_markdown"
     assert artifacts_schema.classify_artifacts_path("products/acme/milestones/0001-mvp/decisions/a.md").kind == "managed_markdown"

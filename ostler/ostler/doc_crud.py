@@ -130,6 +130,7 @@ def write_feature(
     rel_slug: str,
     *,
     body: str | None,
+    version: str = "page",
     title: str = "",
     milestone: str = "",
     expires_when_done: str = "",
@@ -137,15 +138,19 @@ def write_feature(
     clear_expiry: bool = False,
     create_only: bool = False,
 ) -> DocResult:
-    """Create or edit `products/<product>/features/<rel_slug>.md` with frontmatter & registration."""
+    """Create or edit `products/<product>/features/<rel_slug>/<version>.md` (supports nested pages)."""
     clean = rel_slug.strip().strip("/").removesuffix(".md")
-    if not clean or ".." in clean.split("/") or any(not _SLUG_RE.match(p) for p in clean.split("/")):
-        return DocResult(False, f"invalid feature page path `{rel_slug}`")
+    if clean.endswith("/page"):
+        clean = clean.removesuffix("/page")
+    parts = [p for p in clean.split("/") if p]
+    if not parts or ".." in parts or any(not _SLUG_RE.match(p) for p in parts) or not _SLUG_RE.match(version):
+        return DocResult(False, f"invalid feature page path `{rel_slug}` or version `{version}`")
     product_root = _product_dir(graph)
     if product_root is None:
         return DocResult(False, "run from a code repository bound to a product (`ostler -C <repo>`)")
 
-    target = product_root / "features" / f"{clean}.md"
+    rel_norm = "/".join(parts)
+    target = product_root / "features" / rel_norm / f"{version}.md"
     if create_only and target.exists():
         return DocResult(False, f"feature page already exists: {target}")
     if not create_only and not target.exists():
@@ -158,7 +163,7 @@ def write_feature(
         fm = dict(split.frontmatter or {})
         existing_body = split.body
     else:
-        fm = {"type": "feature", "product": product_root.name, "title": title or clean.split("/")[-1], "status": "active"}
+        fm = {"type": "feature", "product": product_root.name, "title": title or parts[-1], "status": "active"}
 
     if title:
         fm["title"] = title
@@ -174,13 +179,14 @@ def write_feature(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(milestone_registry.dump_markdown(fm, final_body), encoding="utf-8")
 
+    ref = f"features/{rel_norm}/{version}.md"
     paths: list[Path] = [target]
     if milestone:
-        reg = milestone_registry.register_milestone_materials(graph, milestone, [f"features/{clean}.md"])
+        reg = milestone_registry.register_milestone_materials(graph, milestone, [ref])
         if not reg.ok:
             return DocResult(False, reg.message, reg.paths, reg.errors)
         paths.extend(reg.paths)
-    return DocResult(True, f"wrote features/{clean}.md", tuple(paths))
+    return DocResult(True, f"wrote {ref}", tuple(paths))
 
 
 def write_system(

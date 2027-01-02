@@ -45,11 +45,15 @@ def register_doc_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
         p.add_argument("--clear-expiry", action="store_true", dest="clear_expiry")
         p.add_argument("--json", action="store_true")
 
-    feat = sub.add_parser("feature", help="create or edit product feature/design markdown (body via stdin)")
+    feat = sub.add_parser("feature", help="create or edit folder-per-page product feature markdown (body via stdin)")
     feats = feat.add_subparsers(dest="doc_op", required=True)
     for op in ("create", "edit"):
         p = feats.add_parser(op)
-        p.add_argument("path", help="path under products/<product>/features/, e.g. matching/ml-matching-system-design")
+        p.add_argument(
+            "path",
+            help="slug path under products/<product>/features/ (writes features/<path>/<version>.md; nested paths allowed)",
+        )
+        p.add_argument("--version", default="page", help="filename stem inside features/<path>/ (default: page)")
         p.add_argument("--title", default="")
         p.add_argument("--milestone", default="", help="register this feature page in milestone.md")
         p.add_argument("--expires-when-done", default="", dest="expires_when_done")
@@ -145,6 +149,7 @@ def dispatch_doc(graph: Graph, args: argparse.Namespace) -> int:
             graph,
             args.path,
             body=body,
+            version=args.version,
             title=args.title,
             milestone=args.milestone,
             expires_when_done=args.expires_when_done,

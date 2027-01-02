@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 PathClass = Literal["freeform", "managed_markdown", "forbidden"]
@@ -34,7 +35,7 @@ class PathVerdict:
     hint: str = ""
 
 
-def classify_artifacts_path(rel_posix: str) -> PathVerdict:
+def classify_artifacts_path(rel_posix: str, *, root: Path | None = None) -> PathVerdict:
     """Classify *rel_posix* inside `ai-artifacts` as `freeform`, `managed_markdown`, or `forbidden`."""
     clean = rel_posix.strip().lstrip("/")
     if not clean:
@@ -50,7 +51,7 @@ def classify_artifacts_path(rel_posix: str) -> PathVerdict:
         return PathVerdict(clean, "freeform", "untracked working notes")
 
     if top == "products":
-        return _classify_product(clean, parts)
+        return _classify_product(clean, parts, root=root)
     if top == "services":
         return _classify_service(clean, parts)
     if top == "epics":
@@ -64,7 +65,7 @@ def classify_artifacts_path(rel_posix: str) -> PathVerdict:
     )
 
 
-def _classify_product(clean: str, parts: list[str]) -> PathVerdict:
+def _classify_product(clean: str, parts: list[str], *, root: Path | None = None) -> PathVerdict:
     if len(parts) < 3:
         return PathVerdict(clean, "forbidden", "files under `products/` must live inside `products/<product>/`")
     product, area = parts[1], parts[2]
@@ -119,14 +120,44 @@ def _classify_product(clean: str, parts: list[str]) -> PathVerdict:
         )
 
     if area == "features":
-        if len(parts) >= 4 and parts[-1].endswith(".md"):
+        if not parts[-1].endswith(".md"):
+            return PathVerdict(clean, "forbidden", f"only `.md` pages are allowed under `products/{product}/features/`")
+        if len(parts) == 4:
+            slug = parts[3].removesuffix(".md")
+            return PathVerdict(
+                clean,
+                "forbidden",
+                f"flat feature page `{clean}` is forbidden; every product page lives in its own folder `features/<slug>/page.md` (nested folders allowed)",
+                f"Run `ostler feature create {slug} --title ...` (pass full body on stdin).",
+            )
+        folders = parts[3:-1]
+        if any(not _SLUG_RE.match(seg) for seg in folders):
+            return PathVerdict(clean, "forbidden", f"invalid feature folder segment in `{clean}`")
+        slug_path = "/".join(folders)
+        if parts[-1] == "page.md":
             return PathVerdict(
                 clean,
                 "managed_markdown",
                 "product feature and domain design pages are managed by ostler",
-                "Run `ostler feature create|edit <area>/<slug> --title ...` (pass full body on stdin).",
+                f"Run `ostler feature create|edit {slug_path} --title ...` (pass full body on stdin).",
             )
-        return PathVerdict(clean, "forbidden", f"only `.md` pages are allowed under `products/{product}/features/`")
+        # Sibling version file next to an existing `page.md` (e.g. `features/<slug>/v2.md`)
+        has_sibling_page = root is not None and (root / Path(*parts[:-1]) / "page.md").is_file()
+        if has_sibling_page:
+            ver = parts[-1].removesuffix(".md")
+            return PathVerdict(
+                clean,
+                "managed_markdown",
+                "versioned product feature page is managed by ostler",
+                f"Run `ostler feature create|edit {slug_path} --version {ver} ...` (pass full body on stdin).",
+            )
+        stem = parts[-1].removesuffix(".md")
+        return PathVerdict(
+            clean,
+            "forbidden",
+            f"flat feature page `{clean}` is forbidden; every product page lives in its own folder `features/<slug-path>/page.md` (only sibling versions sit beside an existing `page.md`)",
+            f"Run `ostler feature create {slug_path}/{stem} --title ...` (pass full body on stdin).",
+        )
 
     if area == "milestones":
         if len(parts) < 5 or not _MILESTONE_DIR_RE.match(parts[3]):
