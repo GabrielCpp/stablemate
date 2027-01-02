@@ -72,33 +72,49 @@ order. `okf.milestone_epics()` returns that list. Several milestones can be `app
 once, and `okf.select_milestone(status, name)` picks the one a run works. `create milestone --technical`
 makes one that removes debt and changes nothing a person sees.
 
-## Target-only milestones (`M/target/`), `delivers:`, and product binding
+## Single-source-of-truth milestones, `ostler` CRUD, and material registry
 
-New feature milestones stage only their delta inside `products/<product>/milestones/NNNN-<slug>/target/`
-across four first-class pillars so shipped trunk (`products/<product>/{manuals,features,mockups}/`
-and `services/<repo>/systems/`) stays 100% shipped reality:
+Milestones hold **only** `milestone.md`, `grills/`, and `decisions/`. Manuals
+(`products/<product>/manuals/<slug>/manual.md`), mockups
+(`products/<product>/mockups/<slug>/mockup.html`), feature pages
+(`products/<product>/features/`), and system designs (`services/<repo>/systems/`) live once in
+their canonical folders — never duplicated under `M/target/`.
 
-- **`ostler create milestone <slug> --title "<title>" --target`** scaffolds `milestone.md` plus
-  `target/{manuals,features,mockups,systems}/` and syncs `services/<repo>/product.yml`.
-- **`services/<repo>/product.yml`** stores `product: <product>` (synced from `agents.yml`
-  `book.product` by `ostler milestone bind-product` or `create milestone --target`). Service books
-  stay under `services/<repo>/<name>/` (keeping `services.<repo>.<name>` imports intact) while
-  `ostler` resolves shipped manuals from `products/<product>/manuals/`.
-- **Story `delivers: [target/...]`** binds each story to exact target units (checked by
-  `ostler doctor` and `ostler milestone check-split`):
-  - `target/manuals/<flow>#U<n> steps <first>-<last>` (or `step <k>`, or `#U<n>` for full case / `[REMOVE]`)
-  - `target/features/<area>/<page>#<section-slug>` (new, changed, or `[REMOVE]` rule sections)
-  - `target/mockups/<screen>#<unit>` (`data-delivers="<unit>"`) or `target/mockups/<screen>#layout` (`data-delivers-layout`)
-  - `target/systems/<area>/<page>#<section-slug>` (new, changed, or `[REMOVE]` backend, AI/ML, or
-    algorithmic architecture sections — promoted into `services/<repo>/systems/` as stories land;
-    `## Production Readiness` and `## Pointers` are skipped as non-delivery sections)
-- **`ostler milestone check-split <name>`** mechanically verifies 100% coverage of every `target/`
-  manual step, `[REMOVE]` deletion, feature section, mockup unit, and system section, zero duplicate
-  step ownership, and contiguous step-prefix dependencies across stories. Pass `--final` to also
-  verify promoted parity in `products/<product>/` and `services/<repo>/systems/`.
-- **`ostler milestone impact <name> --changed <unit>...`** (or `--run-branch`) classifies stories
-  into `unaffected_done`, `affected_done`, `unaffected_pending`, `affected_pending`, and
-  `amendment_units` when any `target/{manuals,features,mockups,systems}/` unit changes mid-milestone.
+**Write all managed Markdown through `ostler` (full body via `stdin`, title & metadata via flags):**
+`forbidden-shapes` blocks raw `Write`/`Edit` and shell redirects into managed Markdown inside
+`ai-artifacts` so frontmatter, captioned `U<n>` links, and milestone registration never drift.
+**Only HTML mockups inside `mockups/<slug>/` (plus service book `.py` files and `notes/`) are
+free-form editable.**
+
+- **`ostler create milestone <slug> --title "<title>"`** creates `milestone.md`, `grills/`,
+  `decisions/`, and syncs `services/<repo>/product.yml`.
+- **`ostler manual create|edit <slug> --services <book>... [--version <name>] [--expires-when-done <id>] [--replaced-by <file>] [--milestone <m>]`**
+  reads Markdown body from stdin, enforces captioned `U<n>` links, writes
+  `products/<p>/manuals/<slug>/manual.md` (or `<version>.md`), and registers it in `<m>`.
+- **`ostler feature create|edit <area>/<slug> --title "<title>" [--milestone <m>]`** reads
+  Markdown body from stdin, writes `products/<p>/features/<area>/<slug>.md`, and registers it.
+- **`ostler system create|edit <rel-path> [--milestone <m>]`** reads Markdown body from stdin,
+  writes `services/<repo>/systems/<rel-path>`, and registers it.
+- **`ostler mockup init <slug> [--version <name>] [--milestone <m>]`** creates
+  `products/<p>/mockups/<slug>/mockup.html` (or `<version>.html`) and registers it so you can edit
+  the HTML free-form.
+- **`ostler milestone register|unregister <m> <ref>...`** updates `materials:` frontmatter and the
+  `## Registered Material` link table in `milestone.md`. **`ostler milestone grill|decision <m> <topic>`**
+  writes `grills/<topic>.md` / `decisions/<topic>.md` from stdin.
+- **`ostler story edit <story-id> [--title ...] [--delivers ...] [--status ...]`** updates a
+  story's frontmatter and/or body from stdin.
+- **`ostler gc [--dry-run]`** promotes any `manuals/<slug>/manual.md` or
+  `mockups/<slug>/mockup.html` whose `expires_when_done` story or epic is done into `replaced_by`
+  and removes the old sibling (or deletes the expired file when `replaced_by` is omitted). Also
+  runs automatically when `workhorse-coder` closes a story.
+- **`ostler milestone check-docs <name>`** crawls Markdown and HTML links from `milestone.md` (or
+  `--root <system.md>`), verifying every registered material is reachable and every feature has
+  >=1 manual, >=1 product page, `## Shape`, and a public interface (`## Contract`).
+- **`ostler milestone check-split <name>`** mechanically verifies **100% claiming** across stories'
+  `delivers:` for every material registered in `milestone.md` (`manuals/<slug>/manual#U<n> steps ...`,
+  `features/<area>/<page>#<section>`, `mockups/<slug>/mockup#<unit>`,
+  `systems/<system>/<page>#<ContractItem>`), zero step collisions, and valid contiguous step-prefix
+  dependencies. (Legacy `M/target/` milestones remain supported for backward compatibility.)
 
 ## `epic.md` — single source of truth for an epic
 

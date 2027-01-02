@@ -31,30 +31,31 @@ tool writes and reads, such as dependencies, do not count.
 
 The story stays under 350 words above its notes.
 
-The front matter names under `delivers:` each target unit or design section the story makes true:
+The front matter names under `delivers:` each registered milestone material unit the story makes
+true (created/edited via `ostler create story` / `ostler story edit <id>` with full body on stdin;
+`forbidden-shapes` blocks raw writes to `story.md`):
 
-- `target/manuals/<flow>#U<n> steps <first>-<last>` (or `step <k>`, or `#U<n>` for the full use
-  case or a `[REMOVE]` deletion)
-- `target/features/<area>/<page>#<section-slug>` (for an added, modified, or `[REMOVE]` rule)
-- `target/mockups/<screen>#<unit>` (matching `data-delivers="<unit>"`) or
-  `target/mockups/<screen>#layout` (matching `data-delivers-layout`)
-- `target/systems/<area>/<page>#<section-slug>` (for an added, modified, or `[REMOVE]` backend,
-  AI/ML, or algorithmic architecture section — promoted into `services/<repo>/systems/` as stories
-  land)
-- `<page>#<anchor>` for linked shipped `services/<repo>/systems/` design pages
+- `manuals/<slug>/manual#U<n> steps <first>-<last>` (or `step <k>`, or `#U<n>` for the full use
+  case or a `[REMOVE]` deletion; sibling versions use `manuals/<slug>/<file-stem>#...`)
+- `features/<area>/<page>#<section-slug>` (for an added, modified, or `[REMOVE]` rule or design section)
+- `mockups/<slug>/mockup#<unit>` (matching `data-delivers="<unit>"`) or
+  `mockups/<slug>/mockup#layout` (matching `data-delivers-layout`)
+- `systems/<system>/<page>#<ContractItem>` (for every `### \`Name\`` public interface contract item
+  or `## <Section>` on a registered `services/<repo>/systems/` page)
 
 An open story owns each manual step alone, and a story delivering later steps (`3-5`) depends on
 the story delivering the preceding prefix (`1-2`). Technical or algorithmic stories slice alongside
 user-facing stories inside the same milestone: a backend or runtime story can land as a standalone
-prerequisite delivering `target/systems/<area>/<page>#<section>` (blocking downstream UI stories via
-`## Dependencies`), or co-deliver a system section with the manual step, feature rule, and mockup
-control that expose it. Either way, its acceptance criteria state observable behaviour or
+prerequisite delivering `systems/<system>/<page>#<ContractItem>` (blocking downstream UI stories
+via `## Dependencies`), or co-deliver a system contract with the manual step, feature rule, and
+mockup control that expose it. Either way, its acceptance criteria state observable behaviour or
 repeatable checks (offline eval threshold, latency or fallback behaviour, API contract response),
 never unit-test counts. A part that stays planned after the story ships is left out of its list.
 When the story needs something a page contradicts, the page changes first, with its owner's
-approval. `ostler milestone check-split <milestone>` mechanically proves 100% coverage across all
-four `M/target/` pillars (`manuals/`, `features/`, `mockups/`, `systems/`) with zero collisions;
-`ostler system-design gaps <milestone>` reports uncovered places on linked `systems/` pages.
+approval. `ostler milestone check-split <milestone>` mechanically proves **100% claiming of every
+material registered in `milestone.md`** (`manuals/`, `features/`, `mockups/`, `systems/`) with
+zero collisions; `ostler system-design gaps <milestone>` reports uncovered places on linked
+`systems/` pages.
 
 ## The title
 
