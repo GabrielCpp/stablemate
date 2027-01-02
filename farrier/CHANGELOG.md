@@ -1,5 +1,57 @@
 # Changelog
 
+## [9.0.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.1.0...farrier-v9.0.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **farrier:** `farrier checks` prints one command per line with no budget, and a `budget` key is ignored.
+
+### Features
+
+* **base-library:** add bottleneck resolution to pursue-goal ([90bc67a](https://github.com/GabrielCpp/stablemate/commit/90bc67ab17920136458ac50b36eb6ffffdd9812d))
+* **base-library:** add drive-plan skill for single-agent plan execution ([3b71793](https://github.com/GabrielCpp/stablemate/commit/3b71793e59b5630781162873943f890b1e18f6af))
+* **base-library:** add perf-tune method skill ([b5a2fed](https://github.com/GabrielCpp/stablemate/commit/b5a2fed51d2cd212df812228eeed8b1b088ff545))
+* **base-library:** audit a service book with a skill a subagent loads ([3f44850](https://github.com/GabrielCpp/stablemate/commit/3f44850e9d1e734b2ff1cd145ae713b3d018160c))
+* **base-library:** start pursue-goal bets from known practice ([7027b70](https://github.com/GabrielCpp/stablemate/commit/7027b7039ad3f9623870e90557d73ffa10a11b9c))
+* **core:** add attendant profile field to home schema ([2de7d35](https://github.com/GabrielCpp/stablemate/commit/2de7d356c8a09acbed411caa47eb4125e344a126))
+* **core:** bind repositories to products and track epics ([9a69924](https://github.com/GabrielCpp/stablemate/commit/9a6992437c4563e859e0304d46eeb65568f3b693))
+* **core:** let a manifest name behaviour pages and words of one meaning ([771222f](https://github.com/GabrielCpp/stablemate/commit/771222f2b3d3d8fb85b9983e2f75d17967da2f86))
+* **farrier:** run every check at once over finished work ([dc75cb9](https://github.com/GabrielCpp/stablemate/commit/dc75cb9419f3176777204605e1dbe83337259eff))
+* **farrier:** support glob patterns in commit-lint allowlist ([332ca50](https://github.com/GabrielCpp/stablemate/commit/332ca50874001eb3ac215b6821c51fa71cab8735))
+* **ostler:** hold what a counted call asks in its query ([027b019](https://github.com/GabrielCpp/stablemate/commit/027b019465b8b8d6d91740c4e53bc51f1483ee8c))
+* **ostler:** let a journey step name the case it expects ([353ee29](https://github.com/GabrielCpp/stablemate/commit/353ee295005dd0de779cdd79aad3fe9f9d6a793d))
+* **ostler:** let an act press a heading that opens for editing ([d461bad](https://github.com/GabrielCpp/stablemate/commit/d461bad841eb3edbb64834ef1b2ca3cfa4e1f25b))
+* **ostler:** play the redirects a page makes and a dropped file ([3986335](https://github.com/GabrielCpp/stablemate/commit/398633561385920627b78b2359aa32e1aecd2be6))
+* **ostler:** read a desktop app's files for secrets and its shared ids ([1b6b74c](https://github.com/GabrielCpp/stablemate/commit/1b6b74c18012c9a0671d3fbf86f83b9773dea876))
+* **ostler:** read a saved workbook and compare two saved files ([35c13c0](https://github.com/GabrielCpp/stablemate/commit/35c13c0e7ed5c0d996515b4cb303d99f4b685cc8))
+* **ostler:** read the records a page keeps in the browser ([9d7b59e](https://github.com/GabrielCpp/stablemate/commit/9d7b59edd9d9b3e6ab2a75791264ed0c5ea99032))
+* **ostler:** read what a desktop control says beside its name ([1a2d016](https://github.com/GabrielCpp/stablemate/commit/1a2d01689fef1b8e473d05902ccaa3072c1089d6))
+
+
+### Bug Fixes
+
+* **base-library:** install the book skill's stack page ([d5105d0](https://github.com/GabrielCpp/stablemate/commit/d5105d020621feb2c986460b59c0241d5ed69e7d))
+* **core:** give a nested service its own book folder ([9becac8](https://github.com/GabrielCpp/stablemate/commit/9becac8f9cd306069d4dffd6374a8de448c70e6d))
+* **core:** initialize artifacts repo with main branch ([aa2833b](https://github.com/GabrielCpp/stablemate/commit/aa2833b3573f55478a60f2f1996a38b4ef5165f2))
+* **farrier:** pass check paths as shell args to avoid E2BIG ([97d6f6f](https://github.com/GabrielCpp/stablemate/commit/97d6f6f945ae71032eb8c0618c4b8765f9c4b85b))
+* **farrier:** refresh base_library vendored digest ([60f8503](https://github.com/GabrielCpp/stablemate/commit/60f85039e340038a95a6df0ec2ed5fc97b3a4614))
+* **farrier:** refresh base_library vendored digest ([8bdb26d](https://github.com/GabrielCpp/stablemate/commit/8bdb26d92152fa8ee7836b8c79d9881210df5117))
+* **farrier:** refresh base_library vendored digest ([a329640](https://github.com/GabrielCpp/stablemate/commit/a3296408eab8f803ddb2a30d2b8949194d723787))
+* **ostler:** count a call its service never answers ([eb71e39](https://github.com/GabrielCpp/stablemate/commit/eb71e3984a5398520a08991376a89e8a810801ef))
+* **ostler:** hold an answer to a header the book says is absent ([61cec31](https://github.com/GabrielCpp/stablemate/commit/61cec315127ec6955f550f86e3d560f813d2b829))
+* **ostler:** let a vendor's book state its address on the web ([c4fa26e](https://github.com/GabrielCpp/stablemate/commit/c4fa26edfc8154d42d98177dba0a98af45d07def))
+* **ostler:** name a control that carries no accessibility id ([0f76de9](https://github.com/GabrielCpp/stablemate/commit/0f76de9288227e3b2c4f6a18ba367928ce1435f5))
+* **ostler:** prove code that features share once ([4efe8f7](https://github.com/GabrielCpp/stablemate/commit/4efe8f7b38e53f442679c9eac35254cb8f6c6be5))
+* **ostler:** rest the pointer on a plain text in a browser play ([b4e8853](https://github.com/GabrielCpp/stablemate/commit/b4e8853d0969e70022b0881fe423ab2078b880c0))
+* **ostler:** say which program a stray command line started ([3f52b20](https://github.com/GabrielCpp/stablemate/commit/3f52b2019a519e5eb7526eda19617bbb8c8d6a83))
+* **ostler:** tell the book which unknown words were typed ([cba1155](https://github.com/GabrielCpp/stablemate/commit/cba115540f83b7370a550ffbbd41833e0358b32a))
+
+
+### Code Refactoring
+
+* **farrier:** reuse stablemate_core frontmatter and git runner ([c946f7f](https://github.com/GabrielCpp/stablemate/commit/c946f7fb5b7a63503abc04ceb85925a5c28036d6))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/farrier-v8.0.0...farrier-v8.1.0) (2026-11-30)
 
 

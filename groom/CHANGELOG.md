@@ -1,5 +1,46 @@
 # Changelog
 
+## [2.5.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.4.0...groom-v2.5.0) (2027-01-02)
+
+
+### Features
+
+* **groom:** add DELETE /api/runs to clear persisted and live runs ([e71ecb7](https://github.com/GabrielCpp/stablemate/commit/e71ecb7749d3f07cc8fbbd70e41ac4eafe734bb1))
+* **groom:** forward remote control requests over machine link ([3cb6a05](https://github.com/GabrielCpp/stablemate/commit/3cb6a055caa0e3a6be949bf33432956519e69847))
+* **groom:** run a workflow on another machine and follow it here ([ca2098e](https://github.com/GabrielCpp/stablemate/commit/ca2098e7846fcbb8f41e8585aa80baf45cfb9eab))
+* **groom:** support any agent harness and profile for attendants ([ad68150](https://github.com/GabrielCpp/stablemate/commit/ad68150c47608509b9c3142c87ba945bb08345cb))
+* **groom:** sync dashboard navigation state with url query params ([a52b379](https://github.com/GabrielCpp/stablemate/commit/a52b3790819a88ddd5defa3b6cc7548152bdf8ab))
+* **groom:** unfold a work item into its steps in the terminal ([4d34fb1](https://github.com/GabrielCpp/stablemate/commit/4d34fb157e58d5001f662c886ddcc5c15f178bd8))
+* **groom:** unfold a work item into its steps on the run page ([c15c8fe](https://github.com/GabrielCpp/stablemate/commit/c15c8fe5fce8ba4e877b46d2b652a7a25fd3d9a5))
+
+
+### Bug Fixes
+
+* **groom:** allow turning off misconfigured attendant ([b6b7c38](https://github.com/GabrielCpp/stablemate/commit/b6b7c386855ba7351c80ce9304cfd9715cc2a1d9))
+* **groom:** clear turn work cursor and pending beats on run reset ([f2a47f4](https://github.com/GabrielCpp/stablemate/commit/f2a47f4f9d799f04a8f7a8ba64304a6f75e9cabb))
+* **groom:** deduplicate antigravity tokens and normalize model names ([9d806d9](https://github.com/GabrielCpp/stablemate/commit/9d806d90833f1c87a547e1a39a117b1905d410c4))
+* **groom:** fix attendant recovery, start race, resume quoting, toggle ([6b0e817](https://github.com/GabrielCpp/stablemate/commit/6b0e817566f7c1875d11b3d62ea26a6ccc75a63d))
+* **groom:** keep recovery pid and drop ghost claude session id ([9b9b13d](https://github.com/GabrielCpp/stablemate/commit/9b9b13da796c2213d39cbc38ceea6ed42b00c310))
+* **groom:** keep the terminal up on a server that sends no item steps ([7362265](https://github.com/GabrielCpp/stablemate/commit/73622653785fea30d99c7a8eeb37268ddb84b356))
+* **groom:** keep validate_attend_choice messages for non-strings ([8b8583b](https://github.com/GabrielCpp/stablemate/commit/8b8583bb15a1001e82a0a76c7c3d0a514536a4c5))
+* **groom:** kill late attendant pid and ignore updates after stop ([532e526](https://github.com/GabrielCpp/stablemate/commit/532e5265763272a90f7a369f995a2e04ac64d69d))
+* **groom:** open telemetry sink before spawning remote run ([b88074e](https://github.com/GabrielCpp/stablemate/commit/b88074e193fb3b088aa398851d83b32902f450d4))
+* **groom:** reject non-string cli and profile in attend settings ([454365d](https://github.com/GabrielCpp/stablemate/commit/454365d55e442ceaaaba97986057d46c7894f732))
+* **groom:** resolve trunk lint, type, and test-harness checks ([abbbb7e](https://github.com/GabrielCpp/stablemate/commit/abbbb7e93ea8de503a5dd93ba59dd3c3fcfda276))
+* **groom:** show estimated cost in breakdown, models and fleet row ([818941b](https://github.com/GabrielCpp/stablemate/commit/818941b0969f24ea904c5b9ddff6bd1b812544a8))
+* **groom:** show estimated cost per item without reported price ([3249541](https://github.com/GabrielCpp/stablemate/commit/324954145601e1a13e54fd1545b85a2f4eaf157d))
+* **groom:** subscribe dashboard islands before first socket state ([e176382](https://github.com/GabrielCpp/stablemate/commit/e176382f9b4deb10b60f503067ab5bbe0da6b75c))
+* **groom:** tell a search that broke from one that found nothing ([db6e407](https://github.com/GabrielCpp/stablemate/commit/db6e407fd0503769ac5a39daa4e3d3c64333ff59))
+* **groom:** use agy resume binary and lowercase attend cli ([cc7c53a](https://github.com/GabrielCpp/stablemate/commit/cc7c53aee5a9acb1d86a3c43b843aa059484d9f1))
+* **groom:** use antigravity token deltas in breakdown queries ([4d40a8d](https://github.com/GabrielCpp/stablemate/commit/4d40a8ddecf0423511b40c897e22306fb45429c6))
+* **groom:** write only mode and last_mode when turning attendant off ([0a11d86](https://github.com/GabrielCpp/stablemate/commit/0a11d862d432663f774e120a92c5ecb83ec4cf37))
+* **workhorse:** answer and act on a control request at any moment ([03a60c1](https://github.com/GabrielCpp/stablemate/commit/03a60c1b70aa521d71ec829fb067c95a36c2df9e))
+
+
+### Code Refactoring
+
+* **groom:** extract shared attend ledger and settings helpers ([de7b79a](https://github.com/GabrielCpp/stablemate/commit/de7b79a81d1836d16b36b4c1b6a9dbd3edecea2d))
+
 ## [2.4.0](https://github.com/GabrielCpp/stablemate/compare/groom-v2.3.0...groom-v2.4.0) (2026-11-30)
 
 

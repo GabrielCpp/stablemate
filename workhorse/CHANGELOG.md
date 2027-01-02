@@ -1,5 +1,39 @@
 # Changelog
 
+## [8.2.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.1.0...workhorse-agent-v8.2.0) (2027-01-02)
+
+
+### Features
+
+* **core:** add attendant profile field to home schema ([2de7d35](https://github.com/GabrielCpp/stablemate/commit/2de7d356c8a09acbed411caa47eb4125e344a126))
+* **core:** bind repositories to products and track epics ([9a69924](https://github.com/GabrielCpp/stablemate/commit/9a6992437c4563e859e0304d46eeb65568f3b693))
+* **core:** let a manifest name behaviour pages and words of one meaning ([771222f](https://github.com/GabrielCpp/stablemate/commit/771222f2b3d3d8fb85b9983e2f75d17967da2f86))
+* **workhorse:** draw each if of a state as a choice between its steps ([1b4295b](https://github.com/GabrielCpp/stablemate/commit/1b4295b8e5f9ddc8af69adafa51e126292aac2c9))
+* **workhorse:** promote churn_detector into pyflow ([f78ccd4](https://github.com/GabrielCpp/stablemate/commit/f78ccd49f314e3e17a96a4917aa68ee9685d84a0))
+* **workhorse:** show in a diagram which session each turn uses ([62c6655](https://github.com/GabrielCpp/stablemate/commit/62c6655b4cd7f9bbd470572f3c78cd95118aef7a))
+
+
+### Bug Fixes
+
+* **core:** give a nested service its own book folder ([9becac8](https://github.com/GabrielCpp/stablemate/commit/9becac8f9cd306069d4dffd6374a8de448c70e6d))
+* **core:** initialize artifacts repo with main branch ([aa2833b](https://github.com/GabrielCpp/stablemate/commit/aa2833b3573f55478a60f2f1996a38b4ef5165f2))
+* **workhorse:** answer a dry run's list with an empty list ([c2ee114](https://github.com/GabrielCpp/stablemate/commit/c2ee11483b8ea25865d64fc325ffc67d41394b5d))
+* **workhorse:** answer and act on a control request at any moment ([03a60c1](https://github.com/GabrielCpp/stablemate/commit/03a60c1b70aa521d71ec829fb067c95a36c2df9e))
+* **workhorse:** draw the steps a state runs through a shared function ([3a08c0b](https://github.com/GabrielCpp/stablemate/commit/3a08c0b36c708d421b0918739bf1751963edb672))
+* **workhorse:** emit per-turn usage deltas for antigravity ([0f3c3aa](https://github.com/GabrielCpp/stablemate/commit/0f3c3aa79bfaf5c2ba278307b4c64552ac88a5c6))
+* **workhorse:** escape embedded null bytes in argv prompts ([6adfbc7](https://github.com/GabrielCpp/stablemate/commit/6adfbc7d6b3d89e2ada4dc500cf83ded30242335))
+* **workhorse:** export log lines on an install with the newest SDK ([ef3e966](https://github.com/GabrielCpp/stablemate/commit/ef3e9667866ad5a106d0bfb04c05014143a8b7b1))
+* **workhorse:** prevent duplicate stop interrupt from skipping reap ([8523765](https://github.com/GabrielCpp/stablemate/commit/85237657ba06d85ef97618609ab764f7f731fd51))
+* **workhorse:** resolve trunk type and file-length checks ([f9dd13a](https://github.com/GabrielCpp/stablemate/commit/f9dd13abf1c47159756d1748f2c7a47101aae6b6))
+* **workhorse:** say on the diagram why a churn gate is taken ([6f84c03](https://github.com/GabrielCpp/stablemate/commit/6f84c03859f8301ca50b4c77e783c4e5282f6d74))
+
+
+### Code Refactoring
+
+* **workhorse:** expose NullTelemetry and OtelTelemetry ([60e3a93](https://github.com/GabrielCpp/stablemate/commit/60e3a9320f7404d22994ef95f31be9b3e5c3251e))
+* **workhorse:** move turn deadline helpers to waits module ([97478fa](https://github.com/GabrielCpp/stablemate/commit/97478fae13bb545f745b9762bd7c79fd2acc6af6))
+* **workhorse:** rename WorkListStore and consolidate branching ([00bd95b](https://github.com/GabrielCpp/stablemate/commit/00bd95b0101ec1f9a51e5dd212bf17d4df395e14))
+
 ## [8.1.0](https://github.com/GabrielCpp/stablemate/compare/workhorse-agent-v8.0.0...workhorse-agent-v8.1.0) (2026-11-30)
 
 
