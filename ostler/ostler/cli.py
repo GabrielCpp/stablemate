@@ -15,7 +15,7 @@ from typing import Callable
 
 import yaml
 
-from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
+from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, product_gc, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
 from ostler import checks as checks_mod, mcp as mcp_mod, vet as vet_mod, artifact as artifact_mod, qa as qa_mod, index as index_mod, textindex as textindex_mod
 from ostler.hybrid import commands as index_commands
 from ostler import textanswers, textrows
@@ -319,6 +319,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bll.add_argument("--json", action="store_true")
 
     milestone_cli.register_milestone_parser(sub)
+    product_gc.register_gc_parser(sub)
 
     write_parent = argparse.ArgumentParser(add_help=False)
     write_parent.add_argument(
@@ -1206,7 +1207,8 @@ def _cmd_path_kept(cwd: Path, args) -> int:
     if home is None:
         _out(f"error: run from the code repository the {args.what} is for (`ostler -C <repo>`)")
         return 1
-    _out(str(home / f"{args.slug}.md"))
+    legacy = home / f"{args.slug}.md"
+    _out(str(legacy if legacy.is_file() else home / args.slug / "manual.md"))
     return 0
 
 
@@ -1260,6 +1262,8 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
 
     if c == "doctor":
         return _cmd_doctor(graph, args, store)
+    if c == "gc":
+        return product_gc.dispatch_gc(graph, args)
     if c == "list":
         valid_types = _TYPES + tuple(k.name for k in graph.template_kinds)
         if args.etype is not None and args.etype not in valid_types:

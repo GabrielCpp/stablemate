@@ -111,11 +111,14 @@ def check_milestone(graph: Graph, milestone: Milestone) -> list[Finding]:
 
 def check_milestones(graph: Graph, f: list[Finding]) -> None:
     """Layout, the milestones this checkout does not read, then the readiness check of every milestone."""
+    from ostler import product_gc
+
     check_layout(graph, f)
     check_unread(graph, f)
     for milestone in graph.milestones:
         f.extend(check_milestone(graph, milestone))
         f.extend(check_epic_list(graph, milestone))
+    f.extend(product_gc.doctor_findings(graph))
 
 
 def check_unread(graph: Graph, f: list[Finding]) -> None:
