@@ -9,15 +9,14 @@ from pathlib import Path
 
 from ostler import milestone_target
 from ostler.finding import Finding
+from ostler.milestone_docs_links import (
+    check_manual_use_case_links,
+    iter_md_links as _iter_md_links,
+    rel_display as _rel_display,
+    table_row_groups as _table_row_groups,
+)
 from ostler.model import Graph, Milestone
 
-_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
-_MD_LINK_FULL_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-_INLINE_CODE_RE = re.compile(r"`[^`]+`")
-_USE_CASE_CODE_RE = re.compile(r"\b((?:[A-Z]+-)?U\d+)\b")
-_BARE_UC_LABEL_RE = re.compile(r"^\s*((?:[A-Z]+-)?U\d+)\.?\s*$")
-_HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
-_SLUG_STRIP_RE = re.compile(r"[^a-z0-9\s-]")
 _CONTRACT_ITEM_RE = re.compile(r"^### `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`\s*$")
 _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 _SYSTEM_PARTS_RE = re.compile(r"^##\s+Parts\s*$", re.MULTILINE)
@@ -101,48 +100,6 @@ class DocsCheckReport:
         }
 
 
-def _iter_md_links(page: Path) -> list[tuple[str, Path, int]]:
-    """Every relative `.md` link in *page* outside fenced code blocks."""
-    found: list[tuple[str, Path, int]] = []
-    fenced = False
-    for lineno, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
-        for href in _LINK_RE.findall(line):
-            if href.startswith(("#", "http://", "https://", "mailto:", "file://")):
-                continue
-            target_part = href.split("#", 1)[0].strip()
-            if not target_part.endswith(".md"):
-                continue
-            found.append((href, (page.parent / target_part).resolve(), lineno))
-    return found
-
-
-def _table_row_groups(page: Path) -> list[set[Path]]:
-    """Sets of resolved `.md` targets linked together on the same markdown table row."""
-    groups: list[set[Path]] = []
-    fenced = False
-    for line in page.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced or not line.lstrip().startswith("|"):
-            continue
-        targets: set[Path] = set()
-        for href in _LINK_RE.findall(line):
-            if href.startswith(("#", "http://", "https://", "mailto:", "file://")):
-                continue
-            target_part = href.split("#", 1)[0].strip()
-            if target_part.endswith(".md"):
-                targets.add((page.parent / target_part).resolve())
-        if len(targets) >= 2:
-            groups.append(targets)
-    return groups
-
-
 def _is_manual(path: Path) -> bool:
     return path.suffix == ".md" and path.name != "index.md" and "manuals" in path.parts
 
@@ -204,78 +161,6 @@ def _shape_and_contract(path: Path) -> tuple[bool, int]:
         elif section == "contract" and _CONTRACT_ITEM_RE.match(line):
             contract_items += 1
     return has_shape, contract_items
-
-
-def _rel_display(path: Path, base: Path) -> str:
-    try:
-        return path.resolve().relative_to(base.resolve()).as_posix()
-    except ValueError:
-        return path.resolve().as_posix()
-
-
-def _heading_anchors(page: Path) -> set[str]:
-    """GitHub-style heading anchors defined in *page*."""
-    anchors: set[str] = set()
-    fenced = False
-    for line in page.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
-        if hit := _HEADING_RE.match(line):
-            slug = _SLUG_STRIP_RE.sub("", hit.group(1).strip().lower()).strip()
-            slug = re.sub(r"\s+", "-", slug)
-            if slug:
-                anchors.add(slug)
-    return anchors
-
-
-def check_manual_use_case_links(manual: Path, *, base: Path | None = None) -> list[str]:
-    """Refuse bare `U<n>` mentions, uncaptioned `[U<n>](...)` links, or broken anchors in *manual*."""
-    resolved = manual.resolve()
-    rel = _rel_display(resolved, base or resolved.parent)
-    issues: list[str] = []
-    lines = resolved.read_text(encoding="utf-8").splitlines()
-    in_frontmatter = bool(lines and lines[0].strip() == "---")
-    fenced = False
-    anchor_cache: dict[Path, set[str]] = {}
-
-    for lineno, line in enumerate(lines, 1):
-        if lineno == 1 and in_frontmatter:
-            continue
-        if in_frontmatter:
-            if line.strip() == "---":
-                in_frontmatter = False
-            continue
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced or line.lstrip().startswith("#"):
-            continue
-
-        for match in _MD_LINK_FULL_RE.finditer(line):
-            label, href = match.group(1), match.group(2)
-            if bare := _BARE_UC_LABEL_RE.match(label):
-                code = bare.group(1)
-                issues.append(
-                    f"{rel}:{lineno}: link `[{label}]({href})` must include a descriptive caption telling the reader what `{code}` is"
-                )
-            if "#" in href and not href.startswith(("http://", "https://", "mailto:", "file://")):
-                file_part, anchor = href.split("#", 1)
-                target = resolved if not file_part else (resolved.parent / file_part).resolve()
-                if target.is_file() and target.suffix == ".md":
-                    anchors = anchor_cache.setdefault(target, _heading_anchors(target))
-                    if anchor.lower() not in anchors:
-                        issues.append(f"{rel}:{lineno}: link anchor `{href}` matches no heading in `{target.name}`")
-
-        plain = _INLINE_CODE_RE.sub(" ", _MD_LINK_FULL_RE.sub(" ", line))
-        for code in dict.fromkeys(_USE_CASE_CODE_RE.findall(plain)):
-            issues.append(
-                f"{rel}:{lineno}: bare use-case reference `{code}` must be a Markdown link with a descriptive caption "
-                f"(e.g. `[{code}. <caption text>](<manual>.md#<anchor>)`)"
-            )
-    return issues
 
 
 def _crawl(root: Path) -> tuple[set[Path], dict[Path, set[Path]], dict[Path, set[Path]], list[set[Path]], list[str]]:
