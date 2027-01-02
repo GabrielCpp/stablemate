@@ -39,27 +39,38 @@ milestones. The reverse test catches one that is too small:
 
 Areas never replace this test. An area is a part of one release, approved with the others.
 
-## The folder (`M/target/` target-only layout)
+## The folder (Single Source of Truth + versioned product folders)
 
-Shipped trunk (`products/<product>/{manuals,features,mockups}/`) holds **100% shipped reality
-(`S_0`)** — never unbuilt rules or `due=` blindfolds on `main`. A milestone stages only its delta
-inside `M/target/` so unrelated work never sees unbuilt rules and unchanged use cases never rot.
-
-`ostler create milestone <slug> --title "<title>" --target` makes the folder, picks its number,
-mints its id, creates `target/{manuals,features,mockups,systems}/`, and syncs `services/<repo>/product.yml`.
-`ostler path milestone <slug>` prints the folder. The number carries the order of the milestones.
+A milestone keeps **only** `milestone.md`, `grills/`, and `decisions/` (plus optional `artifacts/`
+evidence). Manuals, mockups, feature pages, and system designs live in **one canonical tree**
+inside `products/<product>/` and `services/<repo>/systems/` — never duplicated in a parallel tree.
 
 ```text
-milestones/NNNN-<slug>/
-  milestone.md                         thin L0 contract, approved alone
-  target/
-    manuals/<flow>.md                  ONLY new or modified ## U<n>. use cases
-    features/<area>/<page>.md          ONLY new or modified rule sections (## <Section>)
-    mockups/<screen>.html              ONE complete target mockup per changed screen
-    systems/<area>/<page>.md           ONLY new or modified backend/AI/algorithmic specs (## <Section>)
-  grills/<topic>.md                    settled grill records (optional L3 evidence)
-  artifacts/<subject>.md               measurements, inventories, grill logs (optional L3)
+products/<product>/
+  manuals/<slug>/
+    manual.md                          current active manual (carries `expires_when_done` + `replaced_by` when evolving)
+    <next-version>.md                  upcoming version(s) grouped beside `manual.md`
+  mockups/<slug>/
+    mockup.html                        current active mockup (`<!-- ostler: expires_when_done=... replaced_by=... -->`)
+    <next-version>.html                upcoming version(s) grouped beside `mockup.html`
+  features/<area>/<page>.md            product rules and multi-page domain system designs
+  milestones/NNNN-<slug>/
+    milestone.md                       thin L0 release contract, approved alone
+    grills/<topic>.md                  settled grill records
+    decisions/<topic>.md               milestone decisions
 ```
+
+- **Versioned expiration & automatic GC (`ostler gc`):** When a story or epic evolves a manual
+  or mockup, place the new version next to `manual.md` (or `mockup.html`) inside its folder and
+  set `expires_when_done: <story-or-epic-id>` and `replaced_by: <sibling-filename>` in the
+  current file's frontmatter (or top HTML comment `<!-- ostler: expires_when_done=<id> replaced_by=<file> -->`).
+  Omit `replaced_by` to delete an expired file when done. When that story or epic completes,
+  `ostler gc` (also run automatically on story close) updates `manual.md` / `mockup.html` with
+  its replacement and deletes the old sibling file. `ostler doctor` refuses unknown IDs, missing
+  replacements, or cycles.
+- **Legacy layouts (`M/target/` and `areas/`):** Existing in-flight milestones using `M/target/`
+  or `areas/` remain supported by `ostler` (`check-split`, `impact`, `doctor`) for backward
+  compatibility; use the folder-per-manual/mockup + `expires_when_done` model for new milestones.
 
 Four first-class pillars sit inside `M/target/`:
 

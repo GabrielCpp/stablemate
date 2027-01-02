@@ -52,9 +52,10 @@ Everything else an agent writes outside the code also goes to the artifacts fold
 
 | Document | Lives under the artifacts folder at | Command |
 |---|---|---|
-| milestone, target-only (`--target`) or legacy `areas/` | `products/<product>/milestones/NNNN-<slug>/milestone.md` with `target/{manuals,features,mockups,systems}/` beside it | `ostler path milestone <slug>` |
+| milestone folder | `products/<product>/milestones/NNNN-<slug>/` (`milestone.md`, `grills/`, `decisions/`) | `ostler path milestone <slug>` |
 | repo-to-product binding | `services/<repo>/product.yml` (`product: <product>`) | `ostler milestone bind-product` |
-| manual | `products/<product>/manuals/<slug>.md` | `ostler path manual <slug>` |
+| manual (folder per manual; non-current versions beside `manual.md` with `expires_when_done` + `replaced_by`) | `products/<product>/manuals/<slug>/manual.md` | `ostler path manual <slug>` |
+| mockup (folder per mockup; non-current versions beside `mockup.html` with `<!-- ostler: expires_when_done=... replaced_by=... -->`) | `products/<product>/mockups/<slug>/mockup.html` | `ostler gc [--dry-run]` |
 | product page, and the design of what the product does or produces | `products/<product>/<slug>.md` or `products/<product>/features/<feature>/` | the folder above the one `ostler path manual <slug>` prints |
 | system design page, for the shape of code a check enforces | `services/<repo>/systems/<system>.md` and the folder `<system>/` | `ostler path systems` |
 | working notes, untracked | `notes/<repo>/<slug>/` | `ostler path notes <slug>` |
