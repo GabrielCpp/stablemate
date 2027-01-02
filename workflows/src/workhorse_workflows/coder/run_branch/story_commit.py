@@ -241,6 +241,15 @@ def stamp_story_passed(
     root, docs_root = _stamp_root(repo_dir)
     remapped = _remap_story_path(story_path, docs_root, root, epic=epic, slug=slug)
     stamped, superseded = _stamp_status(logger, root, docs_root, epic, slug, story_id, remapped, DONE_STATUS)
+    if stamped:
+        from ostler import model as ostler_model, product_gc
+
+        gc_report = product_gc.run_gc(ostler_model.load(docs_root, plans=False))
+        touched = sorted({p for a in gc_report.actions for p in (a.current, a.replaced_by) if p})
+        if touched:
+            gc_msg = commit.message("docs", commit.scope_of(root), f"gc expired product docs after {slug}", story=story_id or slug)
+            commit_paths(root, gc_msg, *touched, verify=False)
+            logger.info("ostler gc processed %d expired product doc(s) after %s", len(gc_report.actions), slug)
     return StoryStamped(stamped=stamped, superseded_outcome=superseded)
 
 
