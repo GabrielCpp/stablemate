@@ -10,12 +10,12 @@ This turn leaves every story of the epic written in its story file, and returns 
 
 Milestone folder: `{{ workhorse_var('milestone') }}`.
 
-- When `target/` exists under the milestone folder, it holds the four target pillars:
-  - `target/manuals/*.md`: target user manuals (`U1..Un`, numbered steps, and `[REMOVE]` markers for removed use cases).
-  - `target/features/**/*.md`: target feature rule pages (`## <section>` headings, including `[REMOVE]` sections).
-  - `target/mockups/*.html`: target HTML screen mockups (`data-delivers="<unit>"` regions and `data-delivers-layout` for `#layout`).
-  - `target/systems/**/*.md`: target system architecture pages (`## <section>` headings for algorithms, runtimes, and contracts).
-- Otherwise, `areas/<area>/` folders hold one page per journey in `journeys/` and, when it exists, the mockup of the same name in `mockups/`. An older milestone has no `areas/` folder: its journeys are in `milestone.md` and its mockups in `mockups/`.
+- When `milestone.md` declares `materials:` (single-source-of-truth layout), every registered material lives in its canonical product or system folder:
+  - `manuals/<slug>/<file>.md`: folder-per-manual journeys (`U0..Un`, numbered steps, captioned cross-links, and optional `expires_when_done` / `replaced_by`).
+  - `features/<area>/<page>.md`: product feature rules and multi-page domain system designs (`## <section>`).
+  - `mockups/<slug>/<file>.html`: folder-per-mockup screens (`data-delivers="<unit>"` and `data-delivers-layout` for `#layout`).
+  - `systems/<rel>.md`: system design pages (`## Shape` and `## Contract` items `#<ItemName>`).
+- Legacy milestones with `target/` or `areas/` remain readable in their existing layout.
 
 Epic:
 
@@ -37,12 +37,13 @@ Books of the services the epic touches are under `{{ workhorse_var('book_root') 
 
 ## What to write
 
-Create each story with `ostler -C {{ workhorse_var('code_root') }} create story {{ workhorse_var('epic_id') }} <kebab-slug> --title "<title>" [--depends <slug>,<slug>]`, then edit its `story.md`. Put `lines: [R1]` in the front matter, the request lines of the epic the story covers. Put `services: [<book>]` beside it, each service whose behaviour the story changes, named as its book is. The coder writes the story into those books before any code and proves it by playing them. Write `services: []` only for a story that changes no service with a book. Put `delivers: ["<place>"]` beside them, each place above the story makes true, copied as it is written there. For a `target/` milestone, use the exact `target/...` forms:
+Create each story with `ostler -C {{ workhorse_var('code_root') }} create story {{ workhorse_var('epic_id') }} <kebab-slug> --title "<title>" [--depends <slug>,<slug>]`, then update its metadata and body through `ostler -C {{ workhorse_var('code_root') }} story edit <story-id> --lines ... --services ... --delivers ...` (body piped on stdin — never raw-write markdown inside `ai-artifacts`). Every single registered material in `milestone.md` MUST be claimed across stories' `delivers:` lists:
 
-- `target/manuals/<flow>#U<n> steps <a>-<b>` (or `target/manuals/<flow>#U<n>` for every step or a `[REMOVE]` use case)
-- `target/features/<area>/<page>#<section>`
-- `target/mockups/<screen>#<unit>` (matching `data-delivers="<unit>"`) or `target/mockups/<screen>#layout` (when `data-delivers-layout` is set)
-- `target/systems/<area>/<page>#<section>`
+- `manuals/<slug>/<file>#U<n> steps <a>-<b>` (or `#U<n>` for every step)
+- `features/<area>/<page>#<section>`
+- `mockups/<slug>/<file>#<unit>` (matching `data-delivers="<unit>"`) or `#layout` (when `data-delivers-layout` is set)
+- `systems/<rel>#<ContractItem>` (or `#<section>`)
+- (For legacy `target/` milestones, keep the exact `target/...` forms.)
 
 Narrow manual steps to the ones this story makes true, because one step belongs to one story (zero step overlap) and a story delivering step `k` must depend on the story delivering step `k-1` (contiguous step-prefix DAG). Two stories may name the same feature, mockup, or system section. Write `delivers: []` when the story makes no place true. The coder builds from the pages only what this list names, and keeps today's behaviour for the rest. Keep the title line and every section `create story` left, which includes `## Dependencies`, `## Fixtures` and `## Implementation Status`, and fill the three sections below in this shape:
 
