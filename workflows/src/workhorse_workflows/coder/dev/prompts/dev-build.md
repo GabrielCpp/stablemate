@@ -64,7 +64,7 @@ The linked system design pages bind the code structure and patterns below. Follo
 {{ workhorse_var('design_contract') }}
 {% endif %}
 
-Build what the pages say at the places this story delivers. Everywhere else, keep what the book says, also where a
+Build what the pages say at the places this story delivers. **Presume this story ships individually to production:** leave every exposed route, migration, public interface (`## Contract`), manual step, and service book in a valid, self-contained production state (including Expand -> Migrate -> Contract steps where this story's own temporary parameter or dual-write is explicitly reflected in the contract and book rather than left invisible). Everywhere else, keep what the book says, also where a
 page says otherwise: that place waits for its own story. When a criterion and a page disagree at a place this story
 delivers, build the page and name both sides in `conflicts`. Never edit a system page to settle it.
 
