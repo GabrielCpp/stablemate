@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 from pathlib import Path
 
-from ostler import crud, ids as ids_mod, milestone_docs, milestone_split
+from ostler import crud, ids as ids_mod, milestone_docs, milestone_registry, milestone_split
 from ostler._vendor.stablemate_core import books
 from ostler.model import Graph
 
@@ -65,6 +65,23 @@ def register_milestone_parser(sub: argparse._SubParsersAction[argparse.ArgumentP
         help="write `services/<repo>/product.yml` from this repository's `agents.yml` `book.product`",
     )
     mlbp.add_argument("--json", action="store_true")
+
+    mlrg = mls.add_parser("register", help="register manuals, mockups, feature pages, or system pages in milestone.md")
+    mlrg.add_argument("name", help="milestone folder name or id")
+    mlrg.add_argument("refs", nargs="+", help="material paths (e.g. manuals/<slug>/manual.md, mockups/<slug>/mockup.html)")
+    mlrg.add_argument("--json", action="store_true")
+
+    mlur = mls.add_parser("unregister", help="remove material references from milestone.md")
+    mlur.add_argument("name", help="milestone folder name or id")
+    mlur.add_argument("refs", nargs="+")
+    mlur.add_argument("--json", action="store_true")
+
+    for note_kind in ("grill", "decision"):
+        mln = mls.add_parser(note_kind, help=f"write milestones/<m>/{note_kind}s/<topic>.md (body via stdin)")
+        mln.add_argument("name", help="milestone folder name or id")
+        mln.add_argument("topic", help="topic slug")
+        mln.add_argument("--title", default="")
+        mln.add_argument("--json", action="store_true")
 
 
 def dispatch_milestone(
@@ -166,4 +183,22 @@ def dispatch_milestone(
                 args.json,
             )
         return emit_result(crud.Result(True, f"bound {bound}", [bound]), args.json)
+    if args.op in ("register", "unregister"):
+        res = milestone_registry.register_milestone_materials(graph, args.name, list(args.refs), remove=(args.op == "unregister"))
+        if args.json:
+            sys.stdout.write(json.dumps(res.to_dict(), indent=2) + "\n")
+        else:
+            sys.stdout.write(f"{'ok' if res.ok else 'error'}: {res.message}\n")
+        return 0 if res.ok else 1
+    if args.op in ("grill", "decision"):
+        body = "" if sys.stdin.isatty() else sys.stdin.read()
+        if not body.strip():
+            sys.stdout.write(f"error: pipe {args.op} markdown body on stdin\n")
+            return 1
+        res = milestone_registry.write_milestone_note(graph, args.name, f"{args.op}s", args.topic, body=body, title=args.title)
+        if args.json:
+            sys.stdout.write(json.dumps(res.to_dict(), indent=2) + "\n")
+        else:
+            sys.stdout.write(f"{'ok' if res.ok else 'error'}: {res.message}\n")
+        return 0 if res.ok else 1
     return 2

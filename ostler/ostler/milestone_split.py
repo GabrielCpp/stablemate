@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ostler import milestone_registry, product_gc
 from ostler._vendor.stablemate_core import books
 from ostler.milestone_parity import changed_target_units, check_final_parity
 from ostler.milestone_target import (
@@ -194,11 +195,12 @@ def check_split(
             (f"milestone '{milestone.name}' is already delivered; pass --including-delivered to check it",),
         )
     folder = milestone.path.parent
-    if not has_target(folder):
-        return SplitReport(milestone.name, False, 0, 0, 0, 0, (f"milestone '{milestone.name}' has no `target/` folder",))
+    use_registry = bool(milestone_registry.registered_materials(milestone))
+    if not use_registry and not has_target(folder):
+        return SplitReport(milestone.name, False, 0, 0, 0, 0, (f"milestone '{milestone.name}' has no registered `materials:` or `target/` folder",))
 
     try:
-        units = extract_target_units(folder)
+        units = milestone_registry.extract_registered_units(graph, milestone) if use_registry else extract_target_units(folder)
     except BookError as exc:
         return SplitReport(milestone.name, False, 0, 0, 0, 0, (str(exc),))
 
@@ -216,9 +218,14 @@ def check_split(
     for rec in stories:
         lbl = label_of[rec.key]
         for entry in rec.delivers:
-            if not entry.startswith(f"{TARGET_DIR}/"):
-                continue
-            ms, mr, fs, mk, ss, errs = expand_target_entry(entry, units)
+            if use_registry:
+                if not entry.startswith(("manuals/", "features/", "systems/", "mockups/")):
+                    continue
+                ms, mr, fs, mk, ss, errs = milestone_registry.expand_registered_entry(entry, units)
+            else:
+                if not entry.startswith(f"{TARGET_DIR}/"):
+                    continue
+                ms, mr, fs, mk, ss, errs = expand_target_entry(entry, units)
             errors.extend(f"{lbl}: {e}" for e in errs)
             for key in sorted(ms):
                 page_uc, num_s = key.rsplit(" step ", 1)
@@ -267,9 +274,12 @@ def check_split(
                 )
 
     if final:
-        sys_roots: list[Path] = [books.systems_home(graph.code)] if graph.code is not None else []
-        parity_errors, drift = check_final_parity(folder, system_roots=sys_roots)
-        errors.extend(parity_errors)
+        if use_registry:
+            errors.extend(f.message for f in product_gc.doctor_findings(graph) if f.code == "gc-pending-expiry")
+        else:
+            sys_roots: list[Path] = [books.systems_home(graph.code)] if graph.code is not None else []
+            parity_errors, drift = check_final_parity(folder, system_roots=sys_roots)
+            errors.extend(parity_errors)
 
     return SplitReport(
         milestone=milestone.name,

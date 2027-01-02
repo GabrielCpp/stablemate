@@ -15,7 +15,7 @@ from typing import Callable
 
 import yaml
 
-from ostler import crud, crud_generic, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, product_gc, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
+from ostler import crud, crud_generic, doc_cli, doctor, edit, ids as ids_mod, layout as layout_mod, milestone_cli, path as path_mod, product_gc, query as query_mod, register as register_mod, register_import, registry, select, templates as templates_mod
 from ostler import checks as checks_mod, mcp as mcp_mod, vet as vet_mod, artifact as artifact_mod, qa as qa_mod, index as index_mod, textindex as textindex_mod
 from ostler.hybrid import commands as index_commands
 from ostler import textanswers, textrows
@@ -320,6 +320,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     milestone_cli.register_milestone_parser(sub)
     product_gc.register_gc_parser(sub)
+    doc_cli.register_doc_parsers(sub)
 
     write_parent = argparse.ArgumentParser(add_help=False)
     write_parent.add_argument(
@@ -1264,6 +1265,8 @@ def _dispatch(graph, args, store: index_mod.IndexStore) -> int:  # noqa: C901 â€
         return _cmd_doctor(graph, args, store)
     if c == "gc":
         return product_gc.dispatch_gc(graph, args)
+    if c in ("manual", "feature", "system", "mockup", "story"):
+        return doc_cli.dispatch_doc(graph, args)
     if c == "list":
         valid_types = _TYPES + tuple(k.name for k in graph.template_kinds)
         if args.etype is not None and args.etype not in valid_types:

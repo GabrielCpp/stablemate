@@ -13,6 +13,10 @@ _USE_CASE_CODE_RE = re.compile(r"\b((?:[A-Z]+-)?U\d+)\b")
 _BARE_UC_LABEL_RE = re.compile(r"^\s*((?:[A-Z]+-)?U\d+)\.?\s*$")
 _HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
 _SLUG_STRIP_RE = re.compile(r"[^a-z0-9\s-]")
+_CONTRACT_ITEM_RE = re.compile(r"^### `([A-Za-z][A-Za-z0-9_-]*)([^`]*)`\s*$")
+_SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
+_SYSTEM_PARTS_RE = re.compile(r"^##\s+Parts\s*$", re.MULTILINE)
+_SYSTEM_IFACES_RE = re.compile(r"^##\s+Interfaces\s*$", re.MULTILINE)
 _EXTERNAL_SCHEMES = frozenset({"http", "https", "mailto", "file"})
 
 
@@ -20,8 +24,71 @@ def _is_external(href: str) -> bool:
     return urlsplit(href).scheme.lower() in _EXTERNAL_SCHEMES
 
 
-def iter_md_links(page: Path) -> list[tuple[str, Path, int]]:
-    """Every relative `.md` link in *page* outside fenced code blocks."""
+def is_manual(path: Path) -> bool:
+    return path.suffix == ".md" and path.name != "index.md" and "manuals" in path.parts
+
+
+def is_product_page(path: Path) -> bool:
+    return path.suffix == ".md" and path.name != "index.md" and "features" in path.parts
+
+
+def is_technical_spec(path: Path) -> bool:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return False
+    for line in lines[1:25]:
+        stripped = line.strip()
+        if stripped == "---":
+            return False
+        if stripped == "kind: technical":
+            return True
+    return False
+
+
+def is_system_root(path: Path) -> bool:
+    if path.suffix != ".md" or path.name == "index.md" or "systems" not in path.parts:
+        return False
+    idx = len(path.parts) - 1 - path.parts[::-1].index("systems")
+    if len(path.parts) - idx != 2:
+        return False
+    text = path.read_text(encoding="utf-8")
+    return bool(_SYSTEM_PARTS_RE.search(text) and _SYSTEM_IFACES_RE.search(text))
+
+
+def is_system_concept(path: Path, system_roots: set[Path]) -> bool:
+    if path.suffix != ".md" or path.name == "index.md" or "manuals" in path.parts:
+        return False
+    for root in system_roots:
+        folder = root.with_suffix("")
+        if path.is_relative_to(folder) and not is_technical_spec(path):
+            return True
+    return False
+
+
+def shape_and_contract(path: Path) -> tuple[bool, int]:
+    """Return `(has_shape, contract_item_count)` for *path*."""
+    has_shape = False
+    contract_items = 0
+    section = ""
+    fenced = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if hit := _SECTION_RE.match(line):
+            section = hit.group(1).strip().lower()
+            continue
+        if section == "shape" and line.strip():
+            has_shape = True
+        elif section == "contract" and _CONTRACT_ITEM_RE.match(line):
+            contract_items += 1
+    return has_shape, contract_items
+
+
+def iter_relative_links(page: Path, *, suffixes: tuple[str, ...]) -> list[tuple[str, Path, int]]:
+    """Every relative link in *page* outside fenced code blocks whose target ends in *suffixes*."""
     found: list[tuple[str, Path, int]] = []
     fenced = False
     for lineno, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
@@ -34,7 +101,7 @@ def iter_md_links(page: Path) -> list[tuple[str, Path, int]]:
             if href.startswith("#") or _is_external(href):
                 continue
             target_part = href.split("#", 1)[0].strip()
-            if not target_part.endswith(".md"):
+            if not target_part.endswith(suffixes):
                 continue
             found.append((href, (page.parent / target_part).resolve(), lineno))
     return found
