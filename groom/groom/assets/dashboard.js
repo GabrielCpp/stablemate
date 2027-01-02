@@ -123,7 +123,12 @@ function setIn(key, patch) {
 
 function useStore() {
   const [snap, setSnap] = useState(store.get());
-  useEffect(() => store.subscribe(setSnap), []);
+  useLayoutEffect(() => {
+    const unsubscribe = store.subscribe(setSnap);
+    const current = store.get();
+    setSnap((prev) => (prev === current ? prev : current));
+    return unsubscribe;
+  }, []);
   return snap;
 }
 
